@@ -1,0 +1,41 @@
+# ---------------------------------------------------------------------------
+# MFG VisualIQ — local development artefacts
+# ---------------------------------------------------------------------------
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.python-version
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Backend local data (SQLite DB, uploads, generated POC artefacts)
+backend/data/
+backend/.env
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+
+# Logs
+*.log

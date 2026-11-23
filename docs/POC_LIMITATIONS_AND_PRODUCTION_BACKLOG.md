@@ -1,0 +1,52 @@
+# POC Limitations & Production Backlog
+
+This project is a **proof of concept**. It is deliberately local, offline-capable
+and honest about what is real, simulated, optional and future work. Read this
+before interpreting any screen or metric.
+
+## Capability classification
+
+| Capability | Status | What it actually is |
+| --- | --- | --- |
+| Dashboard metrics, assets, components, BOM references | **Real (local)** | Seeded synthetic records in SQLite. Clearly labelled Demo data. |
+| 3D pump viewer and component selection | **Real (local)** | Procedurally generated illustrative geometry in Three.js. Selection, highlight and context hand-off genuinely work. |
+| Geometry accuracy | **Simulated** | Illustrative shapes only. Not CAD truth, not a dimensional inspection model, not engineering-validated. |
+| PDF / TXT / Markdown ingestion and chunking | **Real (local)** | Text extracted locally (PyMuPDF for PDF), chunked, stored with source/page/section metadata. |
+| Search / retrieval | **Real (local)** | SQLite FTS5 full-text retrieval over ingested chunks with basic scoring. Not a production vector/semantic RAG stack. |
+| Copilot answers without Azure credentials | **Real (local fallback)** | Deterministic local logic that returns *actual retrieved excerpts*, builds citations only from real chunk IDs, and abstains when evidence is weak. |
+| Copilot answers with Azure OpenAI configured | **Optional (real if configured)** | Azure OpenAI via the official SDK, grounded in retrieved excerpts. Unconfigured = local mode. |
+| Azure AI Search | **Optional adapter** | Stub/adapter only; not required locally, not exercised in local mode. |
+| Citations | **Real (local)** | Every citation references a chunk that was actually retrieved. The client never invents citations. |
+| Specialist workflow trace | **Real (bounded orchestration)** | An explicit, typed 5-step orchestrator in Python. Durations are labelled simulated. Not unrestricted autonomous agents. |
+| Parts lookup | **Mock** | In-process ERP/BOM adapter with realistic sample data. No real ERP/PLM call. |
+| Work orders and approvals | **Real (local state machine), simulated approval** | Draft → pending approval → approved/rejected with history. The approver is a demo user; no real CMMS is called. |
+| Asset Studio image-to-3D | **Simulated** | File intake, validation, persisted job record and a generated/downloadable task package. No uploaded file is executed and no model is actually generated. |
+| ERP/BOM & CMMS integrations | **Mock** | Clearly labelled mock integrations with realistic data. "Test" performs a local check, not a real connection. |
+| Object storage | **Local** | Filesystem under `backend/data/uploads` with generated names. Azure Blob is optional/future. |
+| Plant telemetry / PLC / machine control | **None** | No connection to any machine, PLC, historian or safety system. Ever. |
+| Identity, tenants, RBAC | **Out of scope** | Single local demo context. Plant/tenant concepts exist in the model but are not enforced. Do not use for multiple real customers. |
+
+## Explicit POC boundaries
+
+- No live ERP / PLM / MES / CMMS connections.
+- No engineering-accurate 3D reconstruction or CAD validation.
+- No production-grade vector RAG, embeddings evaluation or model benchmarking.
+- No real-time OT connectivity or machine-control writes.
+- No production HA, SRE, compliance certification or scale testing.
+- No autonomous maintenance execution — consequential actions require human review.
+- No OIDC, enterprise RBAC, row-level security or multi-tenancy.
+
+## What would be needed for real use (productionization backlog)
+
+1. **Identity & access** — OIDC/SSO, enterprise RBAC, tenant isolation and row-level security; audit logging.
+2. **Engineering truth** — authoritative CAD/PLM ingestion, reviewed model ↔ component mappings, revision control and model validation against approved engineering records.
+3. **AI quality** — production RAG with semantic/vector retrieval, reranking, embeddings evaluation, groundedness/citation-precision/abstention metrics, prompt management and regression evaluation sets.
+4. **Enterprise integrations** — real ERP/BOM, PLM, CMMS/EAM and MES/historian adapters with retries, idempotency, credential management and IT/OT boundary controls.
+5. **Security & safety** — secret management, hardened upload pipeline/malware scanning, full audit trail, human-in-the-loop enforcement, and strict read-only guarantees toward operational technology.
+6. **Reliability & operations** — managed database, object storage, observability, HA/DR, backups, rate limiting and SLOs.
+7. **Measurement** — controlled pilot with baselines for time-to-identify, time-to-find-procedure, work-order completeness/rework, first-time-right / MTTR, AI groundedness and workflow override rates. **No productivity or cost-saving claim should be made until measured against a customer baseline.**
+
+## Legal / branding note
+
+Working concept / POC. Not an official Infosys product or endorsement. All
+names, plants, assets, documents and metrics are synthetic demo data.

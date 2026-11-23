@@ -1,0 +1,93 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-line;
+  }
+
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'ss01';
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: rgba(45, 212, 191, 0.28);
+    color: #e6edf7;
+  }
+
+  /* Scrollbars tuned for the dark engineering console. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a3b57 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: #263550;
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: #344967;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid #2dd4bf;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-line bg-card shadow-panel;
+  }
+
+  .panel-flat {
+    @apply rounded-xl border border-line bg-surface;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-subtle;
+  }
+
+  .hairline {
+    @apply border-t border-line;
+  }
+
+  .data-row {
+    @apply border-b border-line/70 last:border-b-0;
+  }
+
+  .grid-backdrop {
+    background-image:
+      linear-gradient(rgba(45, 212, 191, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(45, 212, 191, 0.045) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
