@@ -1,0 +1,143 @@
+# 2D → 3D CAD Conversion
+
+This project includes a **real, local, dimensionally-correct** vector-to-solid
+converter. It is not a simulation and not a rendered illusion: it reads the
+coordinates and units from a 2D vector drawing, constructs a B-rep solid, and
+writes actual mesh files.
+
+> Scope: **vector drawings only** — DXF and SVG. Raster photos are not traced
+> locally; external image-to-3D services are optional and never claim
+> dimensional accuracy.
+
+---
+
+## Why vector-first
+
+The input that carries trustworthy measurements is a vector CAD drawing, not a
+photograph. A DXF file has exact entity coordinates plus a `$INSUNITS` header;
+an SVG has a `viewBox` and a physical `width` with units. Those are ground
+truth. Raster tracing would have to *guess* scale and edges, so this converter
+deliberately refuses raster input rather than produce a plausible-looking but
+wrong model.
+
+---
+
+## What it does
+
+1. **Parse** — DXF: `LWPOLYLINE`, `POLYLINE`, `CIRCLE`, `ARC`, chained `LINE`
+   entities; SVG: paths via `svgpathtools`, flattened with a high sample count.
+2. **Scale to millimetres** — DXF `$INSUNITS` (inch, feet, mm, cm, m, yards,
+   mils …) or an explicit `unit_override`; SVG `width`/`viewBox` with `mm`,
+   `cm`, `in`, `pt`, `px` (96 dpi).
+3. **Build** — select the largest closed profile as the outer shell, other
+   closed profiles as holes; build with `shapely.Polygon`, then extrude or
+   revolve with `trimesh` (manifold triangulation engine).
+4. **Verify** — compare the generated mesh bounding box with the source 2D
+   dimensions, and with any DXF `DIMENSION` measurements; report
+   `measurement_error_mm`.
+5. **Export** — real `.obj`, `.glb` and `.stl` files under
+   `backend/data/conversions/{id}/`.
+
+Result: an actual solid with a measurable bounding box, volume, face count and
+watertightness flag — not a decorative mesh.
+
+---
+
+## API
+
+Base: `http://localhost:8000/api/v1/conversion`
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/convert` | multipart upload → `ConversionResult` |
+| GET | `/jobs` | previous conversions |
+| GET | `/{id}` | one result |
+| GET | `/{id}/download/{obj\|glb\|stl}` | download generated file |
+| GET | `/capabilities` | local converter + optional providers state |
+
+Example:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/conversion/convert \
+  -F "file=@flange.dxf" \
+  -F "operation=extrude" \
+  -F "depth_mm=12" \
+  -F "name=Flange"
+```
+
+`ConversionResult` includes `output_bbox_mm`, `source_dimensions_mm`,
+`declared_dimensions_mm`, `measurement_error_mm`, `watertight`, `volume_mm3`,
+`vertex_count`, `face_count`, `warnings`, and `downloads.{obj,glb,stl}`.
+
+The UI exposes this at **`/cad-converter`** with a live GLB preview and
+download buttons.
+
+---
+
+## Dimensional verification
+
+The method was validated with a bounded 7-case matrix before implementation
+(see the results in `docs/VERIFICATION.md`). The cases and the guarantee they
+prove:
+
+| Case | Input | Expected bbox (mm) | Result |
+| --- | --- | --- | --- |
+| Trivial | 10 × 10 rectangle, depth 5 | 10 × 10 × 5 | exact |
+| Typical | Ø140 flange, 4 × Ø12 holes, depth 12 | 140 × 140 × 12 | exact, watertight |
+| Boundary (units) | 2 × 3 inches drawing | 50.8 × 76.2 × 6.35 | exact after ×25.4 |
+| Adversarial | open polyline | clear rejection | rejected, no mesh |
+| SVG | viewBox 200 × 100, `width="200mm"` | 200 × 100 × 7 | exact |
+| Revolution | annular profile | 40 × 40 × 30 | exact |
+| Impossible | raster `.png` | clear rejection | rejected, no mesh |
+
+Tolerance used: 0.01 mm for DXF, 0.05 mm for SVG (curve sampling).
+
+Two honest notes from the implementation:
+
+- `unit_override` applies to DXF only. For SVG, scale comes from `viewBox` plus
+  physical `width`/`height`; supplying an override adds an explicit warning
+  rather than silently changing the result.
+- Revolved solids report `watertight: false` (a limitation of trimesh's
+  revolve output). Their extents are still exact — the flag is reported
+  truthfully rather than concealed.
+
+### Observed bounds of the method
+
+Proven for: closed polylines and circles, simple holes, explicit DXF units,
+SVG with physical width, straight extrusion and revolution, OBJ/GLB/STL export
+with round-trip dimension checks, and graceful rejection of open profiles and
+raster files.
+
+**Not proven** (do not assume): DWG (DXF only), spline/ellipse-heavy drawings,
+self-intersecting or nested outlines beyond simple shell+holes, GD&T tolerance
+semantics, multi-body assemblies, drawing-scale-vs-model-scale mismatches, and
+very large drawings. Those need engineering review or a real CAD kernel.
+
+---
+
+## Other routes (from the wider 2D→3D tooling landscape)
+
+The local converter is the only route that is both offline and dimensional.
+The others are documented honestly and are reported as `not_configured` by
+`/capabilities` unless actually set up:
+
+- **Blender via MCP** — drive Blender Python live to import/build/export; needs
+  Blender + an MCP bridge. Dimensional fidelity only if the source geometry is.
+- **Rodin / external image-to-3D** — photos → visual meshes; no measurements.
+- **Claude Design / design-to-3D** — prompts or images → OBJ/GLB for visual
+  use; no engineering accuracy.
+- **Three.js scene code** — procedural interactive scenes (see `PumpScene.tsx`);
+  illustrative by definition.
+
+The repo ships an OpenCode/Claude Code skill at
+`.opencode/skill/cad-2d-to-3d/SKILL.md` (mirrored in `.claude/skills/`) that
+teaches an agent which route to choose and how to verify the result.
+
+---
+
+## Still required for manufacturing use
+
+A correct bounding box does not make a part manufacturable. See
+`docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md`: authoritative CAD/PLM
+ingestion, feature recognition, revision control, tolerance/GD&T validation,
+and sign-off by a responsible engineer remain productionization work.

@@ -212,3 +212,68 @@ export interface CreateWorkOrderRequest {
   requested_date: string
   evidence_refs: string[]
 }
+
+/** Vector 2D → 3D conversion contract (real local converter, not simulated). */
+export type ConversionSourceFormat = 'dxf' | 'svg'
+export type ConversionOperation = 'extrude' | 'revolve'
+export type ConversionUnitOverride = 'mm' | 'cm' | 'm' | 'in' | 'ft'
+
+export interface ConversionDownloads {
+  obj: string
+  glb: string
+  stl: string
+}
+
+export interface ConversionResult {
+  id: string
+  name: string
+  source_filename: string
+  source_format: ConversionSourceFormat
+  operation: ConversionOperation
+  status: 'completed'
+  source_units: string
+  unit_scale_to_mm: number
+  source_dimensions_mm: number[]
+  output_bbox_mm: [number, number, number]
+  declared_dimensions_mm: number[]
+  measurement_error_mm: number | null
+  depth_mm: number
+  profile_count: number
+  hole_count: number
+  vertex_count: number
+  face_count: number
+  watertight: boolean
+  volume_mm3: number
+  warnings: string[]
+  created_at: string
+  downloads: ConversionDownloads
+}
+
+export interface ConversionLocalConverter {
+  status: string
+  formats: string[]
+  operations: string[]
+  exports: string[]
+  description: string
+}
+
+export interface ConversionProvider {
+  key: string
+  name: string
+  status: string
+  kind: string
+  description: string
+}
+
+export interface ConversionCapabilities {
+  local_vector_converter: ConversionLocalConverter
+  providers: ConversionProvider[]
+}
+
+export interface ConvertDrawingRequest {
+  file: File
+  operation: ConversionOperation
+  depth_mm: number
+  unit_override?: ConversionUnitOverride | ''
+  name?: string
+}

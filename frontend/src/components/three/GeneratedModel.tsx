@@ -1,0 +1,255 @@
+import {
+  Component as ReactComponent,
+  Suspense,
+  forwardRef,
+  useCallback,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react'
+import { Canvas } from '@react-three/fiber'
+import { ContactShadows, Grid, Html, OrbitControls, useGLTF } from '@react-three/drei'
+import * as THREE from 'three'
+import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react'
+import { resolveApiUrl } from '../../lib/api'
+import { cn } from '../../lib/utils'
+
+export interface GeneratedModelHandle {
+  reset: () => void
+}
+
+export interface GeneratedModelProps {
+  /** Relative `/api/...` download path (or absolute URL) for a generated GLB. */
+  url: string
+  className?: string
+}
+
+interface ViewerBoundaryProps {
+  children: ReactNode
+  resetKey: string
+  onRetry: () => void
+}
+
+interface ViewerBoundaryState {
+  error: string | null
+}
+
+/** Keeps a failed GLB fetch from taking down the rest of the page. */
+class ViewerErrorBoundary extends ReactComponent<ViewerBoundaryProps, ViewerBoundaryState> {
+  state: ViewerBoundaryState = { error: null }
+
+  static getDerivedStateFromError(error: unknown): ViewerBoundaryState {
+    return {
+      error: error instanceof Error ? error.message : 'The generated GLB could not be loaded.',
+    }
+  }
+
+  componentDidUpdate(previous: ViewerBoundaryProps): void {
+    if (previous.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: null })
+    }
+  }
+
+  render(): ReactNode {
+    const { error } = this.state
+    if (error) {
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-danger/30 bg-danger/10 text-danger">
+            <AlertTriangle className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-ink">3D preview unavailable</p>
+            <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted">
+              The generated GLB could not be displayed. The model files may still be downloadable
+              below. Detail: {error}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={this.props.onRetry}
+            className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-canvas/85 px-2.5 py-1.5 text-[11px] text-muted transition-colors hover:text-ink"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Retry preview
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+/** Loads the generated GLB and normalises it into a comfortable, centred view. */
+function GeneratedMesh({ url }: { url: string }) {
+  const { scene } = useGLTF(url)
+
+  const model = useMemo(() => {
+    const copy = scene.clone(true)
+    const box = new THREE.Box3().setFromObject(copy)
+    const size = box.getSize(new THREE.Vector3())
+    const center = box.getCenter(new THREE.Vector3())
+    const maxDimension = Math.max(size.x, size.y, size.z)
+    const scale = Number.isFinite(maxDimension) && maxDimension > 0 ? 3 / maxDimension : 1
+
+    // Centre on X/Z, rest the lowest point on the grid, and normalise display size.
+    // Physical millimetre dimensions are reported separately from the source result.
+    copy.position.set(
+      -center.x * scale,
+      -center.y * scale + (size.y * scale) / 2,
+      -center.z * scale,
+    )
+    copy.scale.setScalar(scale)
+    copy.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = true
+        object.receiveShadow = true
+      }
+    })
+    return copy
+  }, [scene])
+
+  // Each conversion has a unique URL, so the GLTF cache needs no manual clearing.
+  // Clearing it during unmount races with React/R3F teardown in development.
+
+  return <primitive object={model} />
+}
+
+export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelProps>(
+  function GeneratedModel({ url, className }, ref) {
+    const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null)
+    const [retryKey, setRetryKey] = useState(0)
+    const resolvedUrl = resolveApiUrl(url)
+
+    const reset = useCallback(() => {
+      controlsRef.current?.reset()
+    }, [])
+
+    useImperativeHandle(ref, () => ({ reset }), [reset])
+
+    if (!url) {
+      return (
+        <div
+          className={cn(
+            'flex h-[380px] items-center justify-center rounded-xl border border-line bg-[#0c1424] text-sm text-muted md:h-[440px]',
+            className,
+          )}
+        >
+          No 3D model is available for this conversion.
+        </div>
+      )
+    }
+
+    const boundaryKey = `${resolvedUrl}::${retryKey}`
+
+    return (
+      <div
+        className={cn(
+          'relative h-[380px] w-full overflow-hidden rounded-xl border border-line bg-[#0c1424] md:h-[440px]',
+          className,
+        )}
+      >
+        <ViewerErrorBoundary
+          resetKey={boundaryKey}
+          onRetry={() => setRetryKey((value) => value + 1)}
+        >
+          <Canvas
+            camera={{ position: [4.4, 3.2, 5], fov: 42, near: 0.01, far: 500 }}
+            dpr={[1, 1.75]}
+            shadows
+          >
+            <color attach="background" args={['#0c1424']} />
+            <fog attach="fog" args={['#0c1424', 12, 30]} />
+            <ambientLight intensity={0.9} />
+            <hemisphereLight args={['#bcd7ff', '#0b1220', 0.55]} />
+            <directionalLight
+              position={[5, 9, 6]}
+              intensity={2.2}
+              castShadow
+              shadow-mapSize={[1024, 1024]}
+              shadow-camera-left={-6}
+              shadow-camera-right={6}
+              shadow-camera-top={6}
+              shadow-camera-bottom={-6}
+            />
+            <pointLight position={[-4, 3, 4]} intensity={14} color="#5eead4" distance={18} />
+
+            <Suspense
+              key={boundaryKey}
+              fallback={
+                <Html center>
+                  <div className="flex items-center gap-2 whitespace-nowrap rounded-md border border-line-strong bg-canvas/90 px-3 py-2 text-xs text-muted shadow-lg">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                    Loading generated model…
+                  </div>
+                </Html>
+              }
+            >
+              <GeneratedMesh url={resolvedUrl} />
+            </Suspense>
+
+            <Grid
+              position={[0, 0, 0]}
+              args={[16, 16]}
+              cellSize={0.25}
+              cellThickness={0.5}
+              cellColor="#1d2c42"
+              sectionSize={1}
+              sectionThickness={1}
+              sectionColor="#215253"
+              fadeDistance={16}
+              fadeStrength={1.4}
+              infiniteGrid
+            />
+            <ContactShadows
+              position={[0, 0.001, 0]}
+              opacity={0.55}
+              scale={12}
+              blur={2.4}
+              far={4}
+              color="#000000"
+            />
+
+            <OrbitControls
+              ref={controlsRef}
+              makeDefault
+              enableDamping
+              dampingFactor={0.08}
+              minDistance={1.8}
+              maxDistance={14}
+              maxPolarAngle={Math.PI / 2.05}
+              target={[0, 0.9, 0]}
+            />
+          </Canvas>
+        </ViewerErrorBoundary>
+
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
+          <div className="flex max-w-[78%] items-center gap-2 rounded-md border border-warn/30 bg-canvas/85 px-2.5 py-1.5 text-[10px] font-medium leading-snug text-warn backdrop-blur-sm">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+            Generated from source drawing coordinates · not engineering-validated
+          </div>
+          <button
+            type="button"
+            onClick={reset}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-canvas/85 px-2.5 py-1.5 text-[11px] text-muted backdrop-blur-sm transition-colors hover:text-ink"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset view
+          </button>
+        </div>
+
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">
+          <span className="rounded-md border border-line-strong bg-canvas/80 px-2.5 py-1.5 text-[10px] text-subtle backdrop-blur-sm">
+            Drag to orbit · scroll to zoom
+          </span>
+          <span className="rounded-md border border-line-strong bg-canvas/80 px-2.5 py-1.5 text-[10px] text-subtle backdrop-blur-sm">
+            Auto-scaled for display · actual dimensions in mm below
+          </span>
+        </div>
+      </div>
+    )
+  },
+)

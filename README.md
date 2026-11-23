@@ -189,6 +189,31 @@ A full end-to-end story is supported:
 10. Upload an image in **Asset Studio**, create a job and download its task prompt.
 11. See which integrations are mock versus configured in **Integrations**.
 12. Restart locally without losing persisted SQLite records.
+13. Open **CAD Converter** to turn a real DXF/SVG vector drawing into a
+    dimensionally-correct 3D solid, preview it, verify its measurements, and
+    download OBJ/GLB/STL.
+
+---
+
+## CAD conversion (real, dimensional)
+
+The **CAD Converter** (`/cad-converter`) is not a simulation. It reads exact
+coordinates and units from **DXF/SVG vector drawings**, builds a solid by
+extrusion or revolution, checks the output bounding box against the source
+dimensions, and exports real **OBJ / GLB / STL** files.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/conversion/convert \
+  -F "file=@part.dxf" -F "operation=extrude" -F "depth_mm=20"
+```
+
+For a 100 × 60 mm rectangle extruded 20 mm, the result reports
+`output_bbox_mm: [100, 60, 20]`. Raster photos are deliberately rejected —
+they cannot carry trustworthy measurements. External routes (Blender MCP,
+Rodin, Claude Design) are listed as `not_configured` and are visual only.
+
+See [docs/CAD_CONVERSION.md](docs/CAD_CONVERSION.md) for the workflow,
+verification matrix, and the limits of what is proven.
 
 ---
 
@@ -247,6 +272,7 @@ visualiq/
 │       └── lib/             API client + utilities
 ├── docs/
 │   ├── CONCEPT.md                              Concept & relevance (from PPTX)
+│   ├── CAD_CONVERSION.md                       2D→3D converter workflow & limits
 │   ├── POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md
 │   └── VERIFICATION.md                         Actually-run test/build results
 ├── .env.example
@@ -276,6 +302,7 @@ visualiq/
 ## Documentation
 
 - [Solution concept & relevance](docs/CONCEPT.md)
+- [CAD conversion (2D→3D)](docs/CAD_CONVERSION.md)
 - [POC limitations & production backlog](docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md)
 - [Verification results](docs/VERIFICATION.md)
 

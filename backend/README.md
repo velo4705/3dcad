@@ -88,6 +88,32 @@ chunk ID that came from retrieval.
 | POST | `/api/v1/work-orders/{id}/submit\|approve\|reject` | state machine |
 | GET | `/api/v1/integrations` | mock/optional integration status |
 
+## Vector 2D → 3D conversion (real, offline)
+
+`POST /api/v1/conversion/convert` accepts a DXF or SVG vector drawing and builds a
+dimensionally-correct solid. Multipart fields: `file` (required, `.dxf`/`.svg`),
+`operation` (`extrude` default, or `revolve`), `depth_mm` (default `10.0`),
+`unit_override` (`mm`/`cm`/`m`/`in`/`inch`/`ft`) and `name`. DXF units come from
+`$INSUNITS`; SVG units come from `viewBox` plus `width`/`height`. It returns a
+`ConversionResult` with `output_bbox_mm`, `measurement_error_mm`, watertight/volume
+metrics, and `downloads.{obj,glb,stl}`. The source bbox and exported files are
+verified before the job is marked completed. Raster files are rejected — only
+vector input is metrically convertible.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/v1/conversion/convert` | convert a DXF/SVG upload (multipart, 201) |
+| GET | `/api/v1/conversion/jobs` | list conversions, newest first |
+| GET | `/api/v1/conversion/capabilities` | local converter + optional providers |
+| GET | `/api/v1/conversion/{id}` | conversion metadata |
+| GET | `/api/v1/conversion/{id}/download/{obj\|glb\|stl}` | download exported mesh |
+
+Artifacts and JSON metadata are stored under `data/conversions/{id}/` (gitignored
+via `data/`). On this Nix machine, imports may need `LD_LIBRARY_PATH` pointing at a
+GCC lib directory containing `libstdc++.so.6`; this is environment setup, not a
+code dependency. External Blender/Rodin/Design-to-3D routes remain `not_configured`
+and are listed only in `/capabilities`.
+
 ## Quality checks
 
 ```bash

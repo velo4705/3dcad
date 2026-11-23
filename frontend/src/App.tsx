@@ -9,6 +9,7 @@ import { KnowledgeHub } from './pages/KnowledgeHub'
 import { Copilot } from './pages/Copilot'
 import { Maintenance } from './pages/Maintenance'
 import { Integrations } from './pages/Integrations'
+import { CadConverter } from './pages/CadConverter'
 import { Settings } from './pages/Settings'
 
 const queryClient = new QueryClient({
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="assets" element={<AssetExplorer />} />
             <Route path="assets/:assetId" element={<AssetDetail />} />
             <Route path="asset-studio" element={<AssetStudio />} />
+            <Route path="cad-converter" element={<CadConverter />} />
             <Route path="knowledge" element={<KnowledgeHub />} />
             <Route path="copilot" element={<Copilot />} />
             <Route path="maintenance" element={<Maintenance />} />

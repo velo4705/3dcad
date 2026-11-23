@@ -1,0 +1,47 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../lib/api'
+import type {
+  ConversionCapabilities,
+  ConversionResult,
+  ConvertDrawingRequest,
+} from '../types/api'
+import { queryKeys } from './useAssets'
+
+export const conversionKeys = {
+  jobs: ['conversion', 'jobs'] as const,
+  capabilities: ['conversion', 'capabilities'] as const,
+}
+
+export function useConversionJobs() {
+  return useQuery({
+    queryKey: conversionKeys.jobs,
+    queryFn: () => api.get<ConversionResult[]>('/conversion/jobs'),
+  })
+}
+
+export function useConversionCapabilities() {
+  return useQuery({
+    queryKey: conversionKeys.capabilities,
+    queryFn: () => api.get<ConversionCapabilities>('/conversion/capabilities'),
+    staleTime: 5 * 60_000,
+  })
+}
+
+export function useConvertDrawing() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (request: ConvertDrawingRequest) => {
+      const form = new FormData()
+      form.append('file', request.file)
+      form.append('operation', request.operation)
+      form.append('depth_mm', String(request.depth_mm))
+      if (request.unit_override) form.append('unit_override', request.unit_override)
+      if (request.name?.trim()) form.append('name', request.name.trim())
+      return api.postForm<ConversionResult>('/conversion/convert', form)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: conversionKeys.jobs })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard })
+    },
+  })
+}

@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import {
   Activity,
   BookOpen,
+  Box,
   Boxes,
   ChevronLeft,
   Gauge,
@@ -30,6 +31,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
       { to: '/', label: 'Overview', icon: Gauge, end: true },
       { to: '/assets', label: 'Asset Explorer', icon: Boxes },
       { to: '/asset-studio', label: 'Asset Studio', icon: Layers3 },
+      { to: '/cad-converter', label: 'CAD Converter', icon: Box },
     ],
   },
   {

@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import (
     asset_jobs,
     assets,
+    conversion,
     copilot,
     dashboard,
     health,
@@ -52,6 +53,7 @@ for module in (
     dashboard,
     assets,
     asset_jobs,
+    conversion,
     knowledge,
     copilot,
     work_orders,

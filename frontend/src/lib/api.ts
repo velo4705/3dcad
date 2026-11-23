@@ -6,6 +6,17 @@ export const apiBaseUrl = BASE_URL
 export const apiEndpoint = (path: string): string =>
   `${BASE_URL}${API_PREFIX}${path.startsWith('/') ? path : `/${path}`}`
 
+/**
+ * Resolve a URL returned by the API (e.g. a generated GLB download link).
+ * Handles absolute URLs, full `/api/...` paths and bare conversion paths.
+ */
+export const resolveApiUrl = (path: string): string => {
+  if (/^https?:\/\//i.test(path)) return path
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  if (normalized.startsWith('/api/')) return `${BASE_URL}${normalized}`
+  return apiEndpoint(normalized)
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly details: unknown
@@ -114,6 +125,45 @@ export const api = {
       )
     }
     return response.text()
+  },
+
+  /** Binary fetch for generated exports (OBJ/GLB/STL) or other file endpoints. */
+  getBlob: async (path: string): Promise<Blob> => {
+    let response: Response
+    try {
+      response = await fetch(resolveApiUrl(path), {
+        method: 'GET',
+        headers: { Accept: 'application/octet-stream' },
+      })
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : 'Unknown network error'
+      throw new ApiError(`Could not download the file. (${detail})`, 0, cause)
+    }
+    if (!response.ok) {
+      const body = await parseBody(response)
+      throw new ApiError(
+        errorMessage(body, `Download failed with status ${response.status}`),
+        response.status,
+        body,
+      )
+    }
+    return response.blob()
+  },
+
+  /** Fetch a binary export and trigger a browser save with a sensible name. */
+  download: async (path: string, filename: string): Promise<void> => {
+    const blob = await api.getBlob(path)
+    const url = URL.createObjectURL(blob)
+    try {
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+    } finally {
+      URL.revokeObjectURL(url)
+    }
   },
 }
 

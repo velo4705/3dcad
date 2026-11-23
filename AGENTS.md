@@ -13,6 +13,9 @@ intake. It runs locally with **no Docker and no cloud credentials**.
 See `docs/CONCEPT.md` for the product narrative and
 `docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md` for what is real vs simulated.
 
+**CAD conversion is real, not simulated:** `app/convert/` turns DXF/SVG vectors
+into dimensionally-correct OBJ/GLB/STL meshes. See `docs/CAD_CONVERSION.md`.
+
 ## Non-negotiable guardrails
 
 1. **Never fabricate citations.** Every citation must come from a chunk actually
@@ -27,6 +30,9 @@ See `docs/CONCEPT.md` for the product narrative and
    read-only by default. Consequential actions require human review.
 6. **Never overclaim.** Do not describe this POC as production-ready or imply
    measured productivity gains.
+7. **CAD conversion is vector-only.** Only DXF/SVG are metrically convertible.
+   Never present raster/image-to-3D output as dimensionally correct; external
+   Blender/Rodin/Design routes stay `not_configured` unless actually set up.
 
 ## Layout
 
@@ -34,6 +40,7 @@ See `docs/CONCEPT.md` for the product narrative and
   - `app/api/routes/` thin HTTP handlers; keep logic in `services/`.
   - `app/agents/`, `app/providers/`, `app/adapters/` — orchestration and
     replaceable providers/adapters.
+  - `app/convert/` — real vector 2D→3D converter (DXF/SVG → OBJ/GLB/STL).
   - `app/seed/` — synthetic demo records. `tests/` — pytest + HTTPX.
 - `frontend/` — React 19 + TypeScript + Vite + Tailwind.
   - `src/pages/` screens; `src/components/three/` is the procedural 3D pump;

@@ -136,6 +136,76 @@ Driven with the OpenCode desktop browser tools against `npm run dev` on
   `/integrations`, `/settings` each rendered their expected page heading with
   **zero console errors**.
 
+## 2D→3D converter — method validation (before implementation)
+
+The vector-first method was validated with a bounded 7-case matrix using a
+prototype at `/tmp/opencode/vector_convert_experiment.py`, with this observed
+output:
+
+```
+1 trivial 10x10x5          expected=[10, 10, 5] observed=[10.0, 10.0, 5.0] PASS
+2 flange dia140 x12        expected=[140, 140, 12] observed=[140.0, 140.0, 12.0] PASS holes=4 watertight=True
+3 boundary inches->mm      expected=[50.8, 76.2, 6.35] observed=[50.8, 76.2, 6.35] PASS scale=25.4
+4 adversarial open         expected=clear rejection observed=profile is not closed; cannot build a solid PASS
+5 SVG 200x100x7            expected=[200, 100, 7] observed=[200.0, 100.0, 7.0] PASS scale=1.0
+6 revolve profile          expected=annulus 40x40x30 observed=[40.0, 40.0, 30.0] PASS
+7 impossible raster        expected=clear rejection observed=raster image is not a vector drawing; supply DXF or SVG for metric conversion PASS
+```
+
+Two environment/dependency issues were resolved during validation (not method
+failures): `trimesh` needed `manifold3d` for triangulation, and OpenCV was
+dropped entirely in favour of vector parsing. See `docs/CAD_CONVERSION.md` for
+the bounds of what this matrix proves.
+
+## 2D→3D converter — implementation verification
+
+After integrating the vector converter into the app:
+
+```
+backend: pytest -q                  -> 23 passed, 1 warning
+backend: ruff check app tests       -> All checks passed!
+tests/test_conversion.py -v         -> 10 passed (all 7 matrix cases +
+                                       export round-trip, API multipart, capabilities)
+frontend: npm run typecheck         -> exit 0
+frontend: npm run lint              -> 0 errors (4 pre-existing fast-refresh warnings)
+frontend: npm run build             -> ✓ built in 7.01s
+```
+
+CLI verification (real files written):
+
+```
+python scripts/convert_2d_to_3d.py flange.dxf --depth 12 --name Flange --out /tmp/opencode/cli_out
+  output_bbox_mm=[140.0, 140.0, 12.0]  watertight=true  hole_count=4
+  Flange.glb 369508 bytes | Flange.obj 735476 bytes | Flange.stl 1024684 bytes
+```
+
+Live HTTP smoke test against the running server:
+
+```
+CONVERSION SMOKE PASSED
+  - capabilities: ['blender_mcp', 'rodin_image_to_3d', 'claude_design']
+  - POST /convert: bbox=[140.0, 140.0, 12.0] holes=4 id=CNV-29D05894
+  - download obj: 735476 bytes / glb: 369508 bytes / stl: 1024684 bytes
+  - jobs: 3 entries
+  - rejected photo.png: 400 / rejected open.dxf: 400
+```
+
+Browser verification at `/cad-converter`:
+
+- Capabilities panel shows local converter "Available — real local conversion"
+  and all three external routes "Not Configured".
+- Loading a previous conversion rendered the generated GLB ("Preview ready"),
+  with metrics `140 × 140 × 12 mm`, measurement error "Within tolerance",
+  watertight "Closed solid", and working Download OBJ/GLB/STL buttons.
+- Uploading `inches.dxf` through the UI with depth 6.35 mm produced
+  `50.8 × 76.2 × 6.35 mm`, proving unit conversion end-to-end in the browser.
+
+> A React dev-mode unmount race was found during this pass and fixed: the
+> `<Canvas>` was keyed by the conversion URL, forcing a synchronous root unmount
+> on each new conversion. Keying only the Suspense subtree and removing the
+> `useGLTF.clear()` unmount hook eliminated the console errors (re-verified with
+> a fresh conversion: 0 console errors).
+
 ## Not exercised
 
 - Azure OpenAI / Azure AI Search live connections (no credentials — local mode

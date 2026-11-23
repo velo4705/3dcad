@@ -10,7 +10,9 @@ before interpreting any screen or metric.
 | --- | --- | --- |
 | Dashboard metrics, assets, components, BOM references | **Real (local)** | Seeded synthetic records in SQLite. Clearly labelled Demo data. |
 | 3D pump viewer and component selection | **Real (local)** | Procedurally generated illustrative geometry in Three.js. Selection, highlight and context hand-off genuinely work. |
-| Geometry accuracy | **Simulated** | Illustrative shapes only. Not CAD truth, not a dimensional inspection model, not engineering-validated. |
+| Demo pump geometry | **Simulated** | Procedural illustrative shapes only. Not CAD truth, not a dimensional inspection model, not engineering-validated. |
+| DXF/SVG → 3D converter | **Real (local, dimensional)** | Reads vector coordinates and units, builds solids by extrusion/revolution, verifies bbox against source dimensions, exports real OBJ/GLB/STL. See `docs/CAD_CONVERSION.md`. |
+| Raster image → 3D | **Not supported locally / optional external** | Local converter rejects raster files. Blender MCP, Rodin and Claude Design routes are listed as `not_configured`; they give visual meshes with no dimensional guarantee. |
 | PDF / TXT / Markdown ingestion and chunking | **Real (local)** | Text extracted locally (PyMuPDF for PDF), chunked, stored with source/page/section metadata. |
 | Search / retrieval | **Real (local)** | SQLite FTS5 full-text retrieval over ingested chunks with basic scoring. Not a production vector/semantic RAG stack. |
 | Copilot answers without Azure credentials | **Real (local fallback)** | Deterministic local logic that returns *actual retrieved excerpts*, builds citations only from real chunk IDs, and abstains when evidence is weak. |
@@ -20,7 +22,7 @@ before interpreting any screen or metric.
 | Specialist workflow trace | **Real (bounded orchestration)** | An explicit, typed 5-step orchestrator in Python. Durations are labelled simulated. Not unrestricted autonomous agents. |
 | Parts lookup | **Mock** | In-process ERP/BOM adapter with realistic sample data. No real ERP/PLM call. |
 | Work orders and approvals | **Real (local state machine), simulated approval** | Draft → pending approval → approved/rejected with history. The approver is a demo user; no real CMMS is called. |
-| Asset Studio image-to-3D | **Simulated** | File intake, validation, persisted job record and a generated/downloadable task package. No uploaded file is executed and no model is actually generated. |
+| Asset Studio image-to-3D | **Simulated** | File intake, validation, persisted job record and a generated/downloadable task package. No uploaded file is executed and no model is actually generated. For a real model use the CAD Converter with a vector drawing. |
 | ERP/BOM & CMMS integrations | **Mock** | Clearly labelled mock integrations with realistic data. "Test" performs a local check, not a real connection. |
 | Object storage | **Local** | Filesystem under `backend/data/uploads` with generated names. Azure Blob is optional/future. |
 | Plant telemetry / PLC / machine control | **None** | No connection to any machine, PLC, historian or safety system. Ever. |
@@ -29,7 +31,7 @@ before interpreting any screen or metric.
 ## Explicit POC boundaries
 
 - No live ERP / PLM / MES / CMMS connections.
-- No engineering-accurate 3D reconstruction or CAD validation.
+- No engineering-validated CAD reconstruction. DXF/SVG conversion is dimensionally faithful to the source drawing coordinates, but it is not GD&T validation, feature recognition, or PLM-authoritative model review.
 - No production-grade vector RAG, embeddings evaluation or model benchmarking.
 - No real-time OT connectivity or machine-control writes.
 - No production HA, SRE, compliance certification or scale testing.

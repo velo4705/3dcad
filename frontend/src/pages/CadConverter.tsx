@@ -1,0 +1,655 @@
+import { useRef, useState, type FormEvent } from 'react'
+import {
+  AlertTriangle,
+  Box,
+  Download,
+  FileWarning,
+  Loader2,
+  PlugZap,
+  Sparkles,
+  UploadCloud,
+  X,
+} from 'lucide-react'
+import { PageHeader } from '../components/common/PageHeader'
+import { DemoBanner } from '../components/common/DemoBanner'
+import { SectionCard } from '../components/common/SectionCard'
+import { GeneratedModel } from '../components/three/GeneratedModel'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
+import { EmptyState } from '../components/ui/empty-state'
+import { ErrorState } from '../components/ui/error-state'
+import { Field, Input } from '../components/ui/input'
+import { Select } from '../components/ui/select'
+import { Skeleton } from '../components/ui/skeleton'
+import { StatusChip } from '../components/ui/status-chip'
+import {
+  useConversionCapabilities,
+  useConversionJobs,
+  useConvertDrawing,
+} from '../hooks/useConversion'
+import { api, describeError } from '../lib/api'
+import { cn, fileSize, formatDateTime, formatNumber } from '../lib/utils'
+import type {
+  ConversionOperation,
+  ConversionResult,
+  ConversionUnitOverride,
+  ConvertDrawingRequest,
+} from '../types/api'
+
+const MAX_FILE_BYTES = 20 * 1024 * 1024
+const VECTOR_EXTENSION = /\.(dxf|svg)$/i
+const EXPORT_FORMATS = ['obj', 'glb', 'stl'] as const
+type ExportFormat = (typeof EXPORT_FORMATS)[number]
+
+function formatMm(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+  return formatNumber(Number(value.toFixed(2)))
+}
+
+function formatBbox2(values: number[]): string {
+  if (values.length < 2) return '—'
+  return `${formatMm(values[0])} × ${formatMm(values[1])}`
+}
+
+function formatBbox3(values: readonly number[]): string {
+  if (values.length < 3) return '—'
+  return `${formatMm(values[0])} × ${formatMm(values[1])} × ${formatMm(values[2])}`
+}
+
+function exportFilename(result: ConversionResult, format: ExportFormat): string {
+  const base = result.name
+    .trim()
+    .replace(/[^a-z0-9_-]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+  return `${base || result.id}.${format}`
+}
+
+function MetricTile({
+  label,
+  value,
+  hint,
+  tone = 'default',
+}: {
+  label: string
+  value: string
+  hint?: string
+  tone?: 'default' | 'ok' | 'warn'
+}) {
+  return (
+    <div className="rounded-xl border border-line bg-surface/60 p-3.5">
+      <p className="eyebrow">{label}</p>
+      <p
+        className={cn(
+          'mt-1.5 font-mono text-sm font-medium leading-snug text-ink',
+          tone === 'ok' && 'text-ok',
+          tone === 'warn' && 'text-warn',
+        )}
+      >
+        {value}
+      </p>
+      {hint ? <p className="mt-1 text-[11px] leading-snug text-subtle">{hint}</p> : null}
+    </div>
+  )
+}
+
+export function CadConverter() {
+  const jobs = useConversionJobs()
+  const capabilities = useConversionCapabilities()
+  const convert = useConvertDrawing()
+
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  const [validationError, setValidationError] = useState<string | null>(null)
+  const [operation, setOperation] = useState<ConversionOperation>('extrude')
+  const [depth, setDepth] = useState('12')
+  const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
+  const [name, setName] = useState('')
+  const [result, setResult] = useState<ConversionResult | null>(null)
+  const [downloading, setDownloading] = useState<ExportFormat | null>(null)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
+
+  const handleFile = (incoming: File | null | undefined) => {
+    setValidationError(null)
+    if (!incoming) return
+    if (!VECTOR_EXTENSION.test(incoming.name)) {
+      setFile(null)
+      setValidationError(`“${incoming.name}” is not a vector drawing. Only .dxf and .svg files are supported.`)
+      return
+    }
+    if (incoming.size > MAX_FILE_BYTES) {
+      setFile(null)
+      setValidationError(`“${incoming.name}” exceeds the 20 MB upload limit.`)
+      return
+    }
+    setFile(incoming)
+  }
+
+  const removeFile = () => {
+    setFile(null)
+    setValidationError(null)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  const validate = (): string | null => {
+    if (!file) return 'Choose a DXF or SVG drawing to convert.'
+    if (!VECTOR_EXTENSION.test(file.name)) {
+      return 'Only .dxf and .svg vector drawings are supported. Raster images cannot be converted locally.'
+    }
+    if (file.size > MAX_FILE_BYTES) return 'The selected drawing exceeds the 20 MB upload limit.'
+    const parsedDepth = Number.parseFloat(depth)
+    if (!Number.isFinite(parsedDepth) || parsedDepth <= 0) {
+      return 'Enter a depth greater than 0 mm.'
+    }
+    if (parsedDepth > 100_000) return 'Depth must be 100,000 mm or less.'
+    return null
+  }
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const error = validate()
+    if (error) {
+      setValidationError(error)
+      return
+    }
+    if (!file) return
+
+    setValidationError(null)
+    const request: ConvertDrawingRequest = {
+      file,
+      operation,
+      depth_mm: Number.parseFloat(depth),
+      unit_override: unitOverride || undefined,
+      name: name.trim() || undefined,
+    }
+    convert.mutate(request, {
+      onSuccess: (conversion) => {
+        setResult(conversion)
+        setDownloadError(null)
+        setDownloading(null)
+      },
+    })
+  }
+
+  const handleDownload = async (format: ExportFormat) => {
+    if (!result) return
+    setDownloading(format)
+    setDownloadError(null)
+    try {
+      await api.download(result.downloads[format], exportFilename(result, format))
+    } catch (error) {
+      setDownloadError(`Could not download ${format.toUpperCase()}: ${describeError(error)}`)
+    } finally {
+      setDownloading(null)
+    }
+  }
+
+  const measurementError = result?.measurement_error_mm ?? null
+  const errorTone: 'ok' | 'warn' =
+    measurementError === null || measurementError <= 0.01 ? 'ok' : 'warn'
+  const localConverter = capabilities.data?.local_vector_converter
+  const localAvailable = localConverter?.status === 'available'
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <PageHeader
+        eyebrow="Workspace · Vector CAD"
+        title="CAD Converter"
+        description="Turn a 2D vector drawing into a real 3D solid. The local converter reads exact drawing coordinates and units, builds the mesh by extrusion or revolution, and reports measured dimensions — no image tracing or guessed scale."
+      />
+
+      <DemoBanner
+        message="Vector drawings only (DXF/SVG). Local conversion reads exact drawing coordinates and units — no raster photo tracing, no guessed dimensions. Engineering review is still required before any model is trusted for manufacturing."
+      />
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <SectionCard
+          title="New conversion"
+          description="Upload a vector drawing and choose how the solid is built"
+        >
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <div>
+              <p className="eyebrow mb-2">Source drawing</p>
+              <label
+                htmlFor="cad-converter-file"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  handleFile(event.dataTransfer.files[0] ?? null)
+                }}
+                className={cn(
+                  'flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed bg-surface/50 px-4 py-7 text-center transition-colors hover:border-accent/50 hover:bg-line/30',
+                  validationError && !file ? 'border-danger/50' : 'border-line-strong',
+                )}
+              >
+                <UploadCloud className="h-6 w-6 text-accent" />
+                <span className="text-sm font-medium text-ink">
+                  {file ? file.name : 'Choose a DXF or SVG drawing'}
+                </span>
+                <span className="text-[11px] text-subtle">
+                  {file
+                    ? `${fileSize(file.size)} · click to replace or drop another file`
+                    : 'Drop a file here or click to browse · .dxf / .svg only · max 20 MB'}
+                </span>
+                <input
+                  ref={fileInputRef}
+                  id="cad-converter-file"
+                  type="file"
+                  accept=".dxf,.svg"
+                  className="sr-only"
+                  onChange={(event) => handleFile(event.target.files?.[0] ?? null)}
+                />
+              </label>
+              {file ? (
+                <div className="mt-2 flex items-center justify-between rounded-lg border border-line bg-surface/60 px-3 py-2">
+                  <span className="truncate font-mono text-[11px] text-muted">{file.name}</span>
+                  <button
+                    type="button"
+                    onClick={removeFile}
+                    aria-label="Remove selected drawing"
+                    className="ml-2 rounded-md p-1 text-subtle transition-colors hover:text-danger"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+              {validationError ? (
+                <p className="mt-2 flex items-start gap-1.5 text-xs text-danger" role="alert">
+                  <FileWarning className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  {validationError}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Operation" required>
+                <Select
+                  value={operation}
+                  onChange={(event) => setOperation(event.target.value as ConversionOperation)}
+                >
+                  <option value="extrude">Extrude — flat profile to solid</option>
+                  <option value="revolve">Revolve — profile around axis</option>
+                </Select>
+              </Field>
+              <Field label="Depth / height" required>
+                <div className="relative">
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="0.1"
+                    value={depth}
+                    onChange={(event) => setDepth(event.target.value)}
+                    placeholder="e.g. 12"
+                    className="pr-11"
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-subtle">
+                    mm
+                  </span>
+                </div>
+              </Field>
+              <Field label="Unit override" hint="Auto uses the units declared in the drawing">
+                <Select
+                  value={unitOverride}
+                  onChange={(event) =>
+                    setUnitOverride(event.target.value as '' | ConversionUnitOverride)
+                  }
+                >
+                  <option value="">Auto (from drawing)</option>
+                  <option value="mm">Millimetres (mm)</option>
+                  <option value="cm">Centimetres (cm)</option>
+                  <option value="m">Metres (m)</option>
+                  <option value="in">Inches (in)</option>
+                  <option value="ft">Feet (ft)</option>
+                </Select>
+              </Field>
+              <Field label="Result name" hint="Optional label for exports and history">
+                <Input
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  placeholder="e.g. Flange plate"
+                  maxLength={120}
+                />
+              </Field>
+            </div>
+
+            {convert.isError ? (
+              <ErrorState
+                title="Conversion failed"
+                message={describeError(convert.error)}
+                onRetry={() => convert.reset()}
+              />
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <p className="max-w-[220px] text-[11px] leading-relaxed text-subtle">
+                No raster tracing. Dimensions come from the drawing itself.
+              </p>
+              <Button type="submit" disabled={convert.isPending}>
+                {convert.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Sparkles className="h-4 w-4" />
+                )}
+                {convert.isPending ? 'Converting…' : 'Convert to 3D'}
+              </Button>
+            </div>
+          </form>
+        </SectionCard>
+
+        <div className="space-y-4">
+          <SectionCard
+            title="Generated 3D preview"
+            description="The converted GLB, rendered from the source drawing geometry"
+            action={
+              convert.isPending ? (
+                <Badge tone="warn" dot>
+                  Converting…
+                </Badge>
+              ) : result ? (
+                <Badge tone="accent" dot>
+                  Preview ready
+                </Badge>
+              ) : undefined
+            }
+          >
+            {!result ? (
+              convert.isPending ? (
+                <div className="flex h-[380px] flex-col items-center justify-center gap-3 rounded-xl border border-line bg-surface/50 md:h-[440px]">
+                  <Skeleton className="h-40 w-2/3 rounded-xl" />
+                  <p className="flex items-center gap-2 text-sm text-muted">
+                    <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                    Reading drawing and building solid…
+                  </p>
+                </div>
+              ) : (
+                <EmptyState
+                  title="Upload a vector drawing to see the generated solid"
+                  description="Convert a DXF or SVG file to preview the real mesh here. Only vector input is supported locally; photos and scanned sketches are not traced."
+                  icon={<Box className="h-5 w-5" />}
+                />
+              )
+            ) : (
+              <GeneratedModel key={result.id} url={result.downloads.glb} />
+            )}
+          </SectionCard>
+
+          {result ? (
+            <>
+              <SectionCard
+                title="Measurement & topology"
+                description="Reported by the converter from the generated mesh and the drawing — not estimates"
+              >
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <MetricTile
+                    label="Source bbox (mm)"
+                    value={formatBbox2(result.source_dimensions_mm)}
+                    hint={`Units: ${result.source_units} · scale ×${formatNumber(result.unit_scale_to_mm)}`}
+                  />
+                  <MetricTile
+                    label="Output bbox (mm)"
+                    value={formatBbox3(result.output_bbox_mm)}
+                    hint="X × Y × Z of the generated solid"
+                  />
+                  <MetricTile
+                    label="Measurement error"
+                    value={
+                      measurementError === null
+                        ? 'Within tolerance'
+                        : `${formatMm(measurementError)} mm`
+                    }
+                    hint={
+                      errorTone === 'ok' ? 'Source and output dimensions agree' : 'Review before use'
+                    }
+                    tone={errorTone}
+                  />
+                  <div className="rounded-xl border border-line bg-surface/60 p-3.5">
+                    <p className="eyebrow">Watertight</p>
+                    <div className="mt-2">
+                      <Badge tone={result.watertight ? 'ok' : 'warn'} dot={result.watertight}>
+                        {result.watertight ? 'Closed solid' : 'Open mesh — review'}
+                      </Badge>
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-snug text-subtle">
+                      Manifold check on the exported mesh
+                    </p>
+                  </div>
+                  <MetricTile
+                    label="Profiles / holes"
+                    value={`${formatNumber(result.profile_count)} / ${formatNumber(result.hole_count)}`}
+                    hint="Closed contours detected in the source drawing"
+                  />
+                  <MetricTile
+                    label="Vertices / faces"
+                    value={`${formatNumber(result.vertex_count)} / ${formatNumber(result.face_count)}`}
+                    hint="Generated mesh topology"
+                  />
+                  <MetricTile
+                    label="Volume"
+                    value={`${formatMm(result.volume_mm3 / 1000)} cm³`}
+                    hint={`${formatNumber(result.volume_mm3)} mm³`}
+                  />
+                  <MetricTile
+                    label="Operation / depth"
+                    value={`${result.operation === 'extrude' ? 'Extrude' : 'Revolve'} · ${formatMm(result.depth_mm)} mm`}
+                    hint={result.source_filename}
+                  />
+                </div>
+
+                {result.declared_dimensions_mm.length > 0 ? (
+                  <div className="mt-3 rounded-lg border border-line bg-canvas/50 px-3.5 py-2.5 text-xs text-muted">
+                    <span className="font-medium text-ink">Declared on drawing:</span>{' '}
+                    {result.declared_dimensions_mm.map((value) => formatMm(value)).join(' mm × ')} mm
+                  </div>
+                ) : null}
+
+                {result.warnings.length > 0 ? (
+                  <div className="mt-3 rounded-lg border border-warn/30 bg-warn/[0.06] px-3.5 py-3 text-warn" role="note">
+                    <div className="flex items-center gap-2 text-xs font-semibold">
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Conversion warnings
+                    </div>
+                    <ul className="mt-2 list-inside list-disc space-y-1 text-xs leading-relaxed text-warn/90">
+                      {result.warnings.map((warning, index) => (
+                        <li key={`${warning}-${index}`}>{warning}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </SectionCard>
+
+              <SectionCard
+                title="Download exports"
+                description="Real mesh files written by the local converter"
+              >
+                <div className="flex flex-wrap gap-2">
+                  {EXPORT_FORMATS.map((format) => (
+                    <Button
+                      key={format}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleDownload(format)}
+                      disabled={downloading !== null}
+                    >
+                      {downloading === format ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                      Download {format.toUpperCase()}
+                    </Button>
+                  ))}
+                </div>
+                {downloadError ? (
+                  <p className="mt-3 text-xs text-danger" role="alert">
+                    {downloadError}
+                  </p>
+                ) : null}
+                <p className="mt-3 text-[11px] leading-relaxed text-subtle">
+                  Correct dimensions do not make a part manufacturable. Engineering review and
+                  sign-off are still required.
+                </p>
+              </SectionCard>
+            </>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <SectionCard
+          title="Converter capabilities"
+          description="What is actually available in this local proof of concept"
+        >
+          {capabilities.isPending ? (
+            <div className="space-y-3">
+              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-14 w-full rounded-lg" />
+              <Skeleton className="h-14 w-full rounded-lg" />
+            </div>
+          ) : capabilities.isError ? (
+            <ErrorState
+              title="Capabilities unavailable"
+              message={describeError(capabilities.error)}
+              onRetry={() => void capabilities.refetch()}
+            />
+          ) : localConverter ? (
+            <>
+              <div className="rounded-xl border border-accent/25 bg-accent/[0.05] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-accent/30 bg-accent/10 text-accent">
+                      <Box className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink">Local vector converter</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                        {localConverter.description}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge tone={localAvailable ? 'ok' : 'warn'} dot={localAvailable}>
+                    {localAvailable
+                      ? 'Available — real local conversion'
+                      : `Not available (${localConverter.status})`}
+                  </Badge>
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                  <div className="rounded-lg border border-line bg-surface/60 px-3 py-2">
+                    <p className="eyebrow">Formats</p>
+                    <p className="mt-1 font-mono text-xs uppercase text-ink">
+                      {localConverter.formats.join(' · ') || '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-line bg-surface/60 px-3 py-2">
+                    <p className="eyebrow">Operations</p>
+                    <p className="mt-1 font-mono text-xs text-ink">
+                      {localConverter.operations.join(' · ') || '—'}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-line bg-surface/60 px-3 py-2">
+                    <p className="eyebrow">Exports</p>
+                    <p className="mt-1 font-mono text-xs uppercase text-ink">
+                      {localConverter.exports.join(' · ') || '—'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 space-y-2">
+                <p className="eyebrow">Optional routes — not configured</p>
+                {capabilities.data.providers.length === 0 ? (
+                  <p className="text-sm text-subtle">No optional providers reported.</p>
+                ) : (
+                  capabilities.data.providers.map((provider) => (
+                    <div
+                      key={provider.key}
+                      className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line bg-surface/60 px-3.5 py-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <PlugZap className="h-3.5 w-3.5 shrink-0 text-subtle" />
+                          <p className="text-sm font-medium text-ink">{provider.name}</p>
+                          <Badge tone="neutral">Optional</Badge>
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-muted">
+                          {provider.description}
+                        </p>
+                      </div>
+                      <StatusChip status={provider.status} />
+                    </div>
+                  ))
+                )}
+                <p className="text-[11px] leading-relaxed text-subtle">
+                  Optional external routes are visualisation-only here. They are not connected and
+                  do not provide local dimensional conversion.
+                </p>
+              </div>
+            </>
+          ) : null}
+        </SectionCard>
+
+        <SectionCard
+          title="Recent conversions"
+          description="Select a previous result to reload its preview and metrics"
+        >
+          {jobs.isPending ? (
+            <div className="space-y-2">
+              {[0, 1, 2].map((index) => (
+                <Skeleton key={index} className="h-14 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : jobs.isError ? (
+            <ErrorState
+              title="Could not load conversions"
+              message={describeError(jobs.error)}
+              onRetry={() => void jobs.refetch()}
+            />
+          ) : !jobs.data || jobs.data.length === 0 ? (
+            <EmptyState
+              title="No conversions yet"
+              description="Your converted drawings will appear here. Pick one to inspect its preview, dimensions and exports."
+              icon={<Box className="h-5 w-5" />}
+            />
+          ) : (
+            <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+              {jobs.data.map((job) => (
+                <button
+                  key={job.id}
+                  type="button"
+                  onClick={() => {
+                    setResult(job)
+                    setDownloadError(null)
+                  }}
+                  className={cn(
+                    'flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-left transition-colors',
+                    result?.id === job.id
+                      ? 'border-accent/40 bg-accent/[0.07]'
+                      : 'border-line bg-surface/60 hover:border-line-strong',
+                  )}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-line-strong bg-surface text-accent sm:flex">
+                      <Box className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-ink">{job.name}</p>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-subtle">
+                        {job.id} · {job.source_filename} · {formatDateTime(job.created_at)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="cyan">{job.source_format.toUpperCase()}</Badge>
+                    <Badge tone="neutral">{job.operation}</Badge>
+                    <span className="font-mono text-[11px] text-muted">
+                      {formatBbox3(job.output_bbox_mm)} mm
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </SectionCard>
+      </div>
+    </div>
+  )
+}
