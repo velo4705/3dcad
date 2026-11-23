@@ -135,6 +135,12 @@ teaches an agent which route to choose and how to verify the result.
 
 ---
 
+## Full test campaign
+
+A large campaign covering 22 authored measured drawings and 10 real downloaded
+samples — with expected vs observed dimensions, bugs found and fixed, and
+proven bounds — is recorded in [CAD_TEST_CAMPAIGN.md](CAD_TEST_CAMPAIGN.md).
+
 ## Still required for manufacturing use
 
 A correct bounding box does not make a part manufacturable. See

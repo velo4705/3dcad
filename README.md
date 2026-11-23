@@ -303,6 +303,7 @@ visualiq/
 
 - [Solution concept & relevance](docs/CONCEPT.md)
 - [CAD conversion (2D→3D)](docs/CAD_CONVERSION.md)
+- [CAD converter test campaign](docs/CAD_TEST_CAMPAIGN.md)
 - [POC limitations & production backlog](docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md)
 - [Verification results](docs/VERIFICATION.md)
 

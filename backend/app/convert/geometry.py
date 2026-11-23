@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import trimesh
 from shapely.geometry import Polygon
+from shapely.validation import explain_validity
 
 
 class ConversionError(ValueError):
@@ -39,6 +40,7 @@ class ParsedDrawing:
     scale: float = 1.0
     source_units: str = "mm"
     declared_dimensions_mm: list[float] = field(default_factory=list)
+    features_mm: list[float] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
 
@@ -123,7 +125,7 @@ def _extrude(closed: list[Profile], depth_mm: float) -> trimesh.Trimesh:
             raise ConversionError(f"invalid profile '{profile.source}': {exc}") from exc
         if not polygon.is_valid:
             raise ConversionError(
-                f"invalid profile '{profile.source}': {polygon.explain_validity()}"
+                f"invalid profile '{profile.source}': {explain_validity(polygon)}"
             )
         if polygon.area <= 0:
             raise ConversionError(f"profile '{profile.source}' has zero area")
@@ -134,6 +136,12 @@ def _extrude(closed: list[Profile], depth_mm: float) -> trimesh.Trimesh:
 
     shell = max(polygons, key=lambda item: item.area)
     holes = [item for item in polygons if item is not shell]
+    outside = [item for item in holes if not shell.contains(item)]
+    if outside:
+        raise ConversionError(
+            f"drawing contains {len(outside) + 1} disjoint closed outlines; "
+            "one solid needs a single outer profile with any holes inside it"
+        )
     try:
         polygon = Polygon(
             list(shell.exterior.coords),
@@ -142,13 +150,17 @@ def _extrude(closed: list[Profile], depth_mm: float) -> trimesh.Trimesh:
     except Exception as exc:
         raise ConversionError(f"could not assemble profile with holes: {exc}") from exc
     if not polygon.is_valid:
-        raise ConversionError(f"invalid profile: {polygon.explain_validity()}")
+        raise ConversionError(f"invalid profile: {explain_validity(polygon)}")
 
     return trimesh.creation.extrude_polygon(polygon, height=depth_mm, engine="manifold")
 
 
 def _revolve(closed: list[Profile]) -> trimesh.Trimesh:
-    """Revolve the largest outline around the Y axis (x=radius, y=axial)."""
+    """Revolve the largest outline around Z (x=radius, y=axial distance).
+
+    trimesh's revolve maps the profile's Y coordinates onto the model's Z axis,
+    so a profile of height 70 mm yields a 70 mm extent on Z.
+    """
     if not closed:
         raise ConversionError("no closed profile found for revolution")
     profile = max(closed, key=lambda item: abs(Polygon(item.points).area))
@@ -200,16 +212,26 @@ def mesh_metrics(mesh: trimesh.Trimesh) -> dict[str, object]:
 
 
 def measurement_error_mm(
-    declared: list[float], source_dimensions_mm: list[float]
+    declared: list[float],
+    source_dimensions_mm: list[float],
+    features_mm: list[float] | None = None,
 ) -> float | None:
-    """Largest gap between a DXF DIMENSION value and either derived 2D extent.
+    """Largest gap between declared drawing dimensions and measured features.
 
-    A dimension may describe width or height, so the closest extent is used.
-    Returns ``None`` when the drawing declares no dimensions.
+    A DIMENSION entity may describe an overall extent, a hole diameter or an
+    edge length. Each declared value is matched to the closest measured feature:
+    the drawing's 2D extents plus diameters, edge lengths and centre distances
+    collected by the readers. Returns ``None`` when nothing is declared.
     """
-    if not declared or len(source_dimensions_mm) < 2:
+    if not declared:
         return None
-    width, height = source_dimensions_mm
+    candidates = [float(value) for value in source_dimensions_mm[:2]]
+    if features_mm:
+        candidates.extend(float(value) for value in features_mm)
+    candidates = [value for value in candidates if math.isfinite(value) and value > 0]
+    if not candidates:
+        return None
     return round(
-        max(min(abs(float(d) - width), abs(float(d) - height)) for d in declared), 4
+        max(min(abs(float(d) - candidate) for candidate in candidates) for d in declared),
+        4,
     )

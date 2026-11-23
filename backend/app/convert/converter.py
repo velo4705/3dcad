@@ -84,7 +84,9 @@ def convert_file(
     mesh = build_solid(drawing.profiles, operation, depth_mm)
     metrics = mesh_metrics(mesh)
 
-    error = measurement_error_mm(drawing.declared_dimensions_mm, source_dimensions)
+    error = measurement_error_mm(
+        drawing.declared_dimensions_mm, source_dimensions, drawing.features_mm
+    )
     if error is not None and error > 0.1:
         warnings.append(
             f"declared DXF dimensions differ from derived geometry by up to {error} mm"

@@ -206,6 +206,26 @@ Browser verification at `/cad-converter`:
 > `useGLTF.clear()` unmount hook eliminated the console errors (re-verified with
 > a fresh conversion: 0 console errors).
 
+## Extended CAD corpus campaign
+
+A separate, larger campaign was run with 22 authored measured drawings and 10
+real downloaded samples. Full expected-vs-observed tables and the bugs it found
+are in `docs/CAD_TEST_CAMPAIGN.md`. Headline results:
+
+```
+in-process corpus: 22/22 authored drawings matched expected bbox exactly
+live HTTP corpus:  19 converted, 3 rejected with 400, 0 failures (2.31 s)
+real samples:      1 converted, 9 rejected gracefully with specific reasons
+export round-trip: OBJ/GLB/STL bboxes identical to reported dimensions
+backend: pytest -q -> 58 passed, 1 warning
+backend: ruff check app tests -> All checks passed!
+```
+
+Five defects were found and fixed during this campaign: a Shapely 2.x API
+break in the error path, a raw `AssertionError` from `svgpathtools`, false
+dimension errors for hole diameters, a confusing multi-part error message, and
+an incorrect revolve-axis docstring.
+
 ## Not exercised
 
 - Azure OpenAI / Azure AI Search live connections (no credentials — local mode

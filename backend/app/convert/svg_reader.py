@@ -115,14 +115,24 @@ def read_svg(path: str | Path) -> ParsedDrawing:
     open_edges: list[Profile] = []
     for index, path in enumerate(paths):
         length = float(path.length())
+        drawing.features_mm.append(length * scale)
         samples = min(_MAX_SAMPLES, max(_MIN_SAMPLES, math.ceil(length / 0.5) if length else _MIN_SAMPLES))
         points = []
         for step in range(samples):
             point = path.point(step / samples)
             points.append((float(point.real) * scale, float(point.imag) * scale))
 
-        starts_closed = bool(getattr(path, "isclosed", lambda: False)())
-        ends_closed = abs(path.point(0.0) - path.point(1.0)) < 1e-6
+        # svgpathtools' isclosed() asserts that the path is continuous; a
+        # discontinuous multi-subpath can trip that assertion. Treat it as an
+        # open edge instead of crashing on a real-world drawing.
+        try:
+            starts_closed = bool(path.isclosed())
+        except Exception:  # pragma: no cover - depends on svgpathtools internals
+            starts_closed = False
+        try:
+            ends_closed = abs(path.point(0.0) - path.point(1.0)) < 1e-6
+        except Exception:  # pragma: no cover - defensive for degenerate paths
+            ends_closed = False
         closed = starts_closed or ends_closed
         target = drawing.profiles if closed else open_edges
         target.append(Profile(points, closed, f"path[{index}]"))

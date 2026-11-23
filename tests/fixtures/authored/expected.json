@@ -1,0 +1,215 @@
+{
+  "arc_slot_120x40.dxf": {
+    "depth_mm": 10.0,
+    "expected_bbox_mm": [
+      120.0,
+      40.0,
+      10.0
+    ],
+    "note": "obround slot: two R20 arcs + two 80 mm lines",
+    "operation": "extrude"
+  },
+  "bracket_L_80x50.dxf": {
+    "depth_mm": 10.0,
+    "expected_bbox_mm": [
+      80.0,
+      50.0,
+      10.0
+    ],
+    "note": "L bracket 80x50 with 6 mm wall",
+    "operation": "extrude"
+  },
+  "cm_plate_12x8.dxf": {
+    "depth_mm": 20.0,
+    "expected_bbox_mm": [
+      120.0,
+      80.0,
+      20.0
+    ],
+    "note": "12 x 8 cm plate",
+    "operation": "extrude"
+  },
+  "flange_od200_8holes.dxf": {
+    "depth_mm": 15.0,
+    "expected_bbox_mm": [
+      200.0,
+      200.0,
+      15.0
+    ],
+    "note": "OD200 flange, 8x dia12 holes on PCD160",
+    "operation": "extrude"
+  },
+  "inch_plate_4x2.dxf": {
+    "depth_mm": 12.7,
+    "expected_bbox_mm": [
+      101.6,
+      50.8,
+      12.7
+    ],
+    "note": "4 x 2 inch plate, depth 0.5 inch",
+    "operation": "extrude"
+  },
+  "invalid_bowtie.dxf": {
+    "depth_mm": 5.0,
+    "expect_error": true,
+    "expected_bbox_mm": null,
+    "note": "self-intersecting bowtie; must be rejected",
+    "operation": "extrude"
+  },
+  "invalid_empty.dxf": {
+    "depth_mm": 5.0,
+    "expect_error": true,
+    "expected_bbox_mm": null,
+    "note": "no entities; must be rejected",
+    "operation": "extrude"
+  },
+  "invalid_open.dxf": {
+    "depth_mm": 5.0,
+    "expect_error": true,
+    "expected_bbox_mm": null,
+    "note": "three-sided open rectangle; must be rejected",
+    "operation": "extrude"
+  },
+  "large_2000x1500.dxf": {
+    "depth_mm": 25.0,
+    "expected_bbox_mm": [
+      2000.0,
+      1500.0,
+      25.0
+    ],
+    "note": "2000x1500 mm large panel",
+    "operation": "extrude"
+  },
+  "lines_rect_120x80.dxf": {
+    "depth_mm": 6.0,
+    "expected_bbox_mm": [
+      120.0,
+      80.0,
+      6.0
+    ],
+    "note": "four disconnected LINE entities forming 120x80 rectangle",
+    "operation": "extrude"
+  },
+  "m_plate_030x020.dxf": {
+    "depth_mm": 50.0,
+    "expected_bbox_mm": [
+      300.0,
+      200.0,
+      50.0
+    ],
+    "note": "0.3 x 0.2 m panel",
+    "operation": "extrude"
+  },
+  "many_holes_48.dxf": {
+    "depth_mm": 12.0,
+    "expected_bbox_mm": [
+      500.0,
+      300.0,
+      12.0
+    ],
+    "note": "500x300 plate with 48 dia10 holes",
+    "operation": "extrude"
+  },
+  "micro_1x1.dxf": {
+    "depth_mm": 0.5,
+    "expected_bbox_mm": [
+      1.0,
+      1.0,
+      0.5
+    ],
+    "note": "1x1 mm micro feature",
+    "operation": "extrude"
+  },
+  "override_beats_declared.dxf": {
+    "depth_mm": 10.0,
+    "expected_bbox_mm": [
+      50.8,
+      25.4,
+      10.0
+    ],
+    "note": "drawing says mm but override 'in' must win",
+    "operation": "extrude",
+    "unit_override": "in"
+  },
+  "panel_240x120.svg": {
+    "depth_mm": 8.0,
+    "expected_bbox_mm": [
+      240.0,
+      120.0,
+      8.0
+    ],
+    "note": "240x120 mm SVG panel",
+    "operation": "extrude"
+  },
+  "plate_100x60_holes.dxf": {
+    "depth_mm": 8.0,
+    "expected_bbox_mm": [
+      100.0,
+      60.0,
+      8.0
+    ],
+    "note": "100x60 plate, holes dia10 and dia8; DIMENSIONs for 100, 60, dia10, dia8",
+    "operation": "extrude"
+  },
+  "shaft_stepped_revolve.dxf": {
+    "depth_mm": 10.0,
+    "expected_bbox_mm": [
+      30.0,
+      30.0,
+      70.0
+    ],
+    "note": "stepped shaft, max radius 15 mm; trimesh revolve places the 70 mm axis along Z",
+    "operation": "revolve"
+  },
+  "svg_12cm.svg": {
+    "depth_mm": 5.0,
+    "expected_bbox_mm": [
+      120.0,
+      90.0,
+      5.0
+    ],
+    "note": "12x9 cm SVG panel",
+    "operation": "extrude"
+  },
+  "svg_4in.svg": {
+    "depth_mm": 6.0,
+    "expected_bbox_mm": [
+      101.6,
+      50.8,
+      6.0
+    ],
+    "note": "4x2 inch SVG panel",
+    "operation": "extrude"
+  },
+  "svg_circle.svg": {
+    "depth_mm": 10.0,
+    "expected_bbox_mm": [
+      80.0,
+      80.0,
+      10.0
+    ],
+    "note": "SVG circle dia80 mm",
+    "operation": "extrude"
+  },
+  "svg_plate_with_hole.svg": {
+    "depth_mm": 8.0,
+    "expected_bbox_mm": [
+      160.0,
+      100.0,
+      8.0
+    ],
+    "note": "160x100 SVG plate with dia40 hole",
+    "operation": "extrude"
+  },
+  "unitless_override.dxf": {
+    "depth_mm": 20.0,
+    "expected_bbox_mm": [
+      500.0,
+      300.0,
+      20.0
+    ],
+    "note": "no $INSUNITS; override cm",
+    "operation": "extrude",
+    "unit_override": "cm"
+  }
+}

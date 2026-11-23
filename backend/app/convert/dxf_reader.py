@@ -103,6 +103,17 @@ def read_dxf(path: str | Path, unit_override: str | None = None) -> ParsedDrawin
     drawing = ParsedDrawing(profiles=[], scale=scale, source_units=units)
     open_edges: list[Profile] = []
     ignored: set[str] = set()
+    circle_centers: list[tuple[float, float]] = []
+
+    def add_lengths(points: list[tuple[float, float]], closed: bool = False) -> None:
+        for index in range(len(points) - 1):
+            dx = points[index + 1][0] - points[index][0]
+            dy = points[index + 1][1] - points[index][1]
+            drawing.features_mm.append(math.hypot(dx, dy))
+        if closed and len(points) > 2:
+            dx = points[0][0] - points[-1][0]
+            dy = points[0][1] - points[-1][1]
+            drawing.features_mm.append(math.hypot(dx, dy))
 
     for entity in doc.modelspace():
         entity_type = entity.dxftype()
@@ -113,10 +124,10 @@ def read_dxf(path: str | Path, unit_override: str | None = None) -> ParsedDrawin
                 for x, y in entity.get_points("xy")
             ]
             if len(points) >= 2:
-                target = drawing.profiles if (entity.closed and len(points) >= 3) else open_edges
-                target.append(
-                    Profile(points, bool(entity.closed and len(points) >= 3), "LWPOLYLINE")
-                )
+                is_closed = bool(entity.closed and len(points) >= 3)
+                target = drawing.profiles if is_closed else open_edges
+                target.append(Profile(points, is_closed, "LWPOLYLINE"))
+                add_lengths(points, is_closed)
 
         elif entity_type == "POLYLINE":
             points = [
@@ -124,10 +135,10 @@ def read_dxf(path: str | Path, unit_override: str | None = None) -> ParsedDrawin
                 for vertex in entity.vertices
             ]
             if len(points) >= 2:
-                target = drawing.profiles if (entity.is_closed and len(points) >= 3) else open_edges
-                target.append(
-                    Profile(points, bool(entity.is_closed and len(points) >= 3), "POLYLINE")
-                )
+                is_closed = bool(entity.is_closed and len(points) >= 3)
+                target = drawing.profiles if is_closed else open_edges
+                target.append(Profile(points, is_closed, "POLYLINE"))
+                add_lengths(points, is_closed)
 
         elif entity_type == "CIRCLE":
             center = entity.dxf.center
@@ -136,11 +147,15 @@ def read_dxf(path: str | Path, unit_override: str | None = None) -> ParsedDrawin
             drawing.profiles.append(
                 Profile(_circle_points(cx, cy, radius, CIRCLE_SEGMENTS), True, "CIRCLE")
             )
+            drawing.features_mm.append(2.0 * radius)
+            if len(circle_centers) < 100:
+                circle_centers.append((cx, cy))
 
         elif entity_type == "ARC":
             center = entity.dxf.center
             cx, cy = float(center.x) * scale, float(center.y) * scale
             radius = float(entity.dxf.radius) * scale
+            drawing.features_mm.append(2.0 * radius)
             start = math.radians(float(entity.dxf.start_angle))
             end = math.radians(float(entity.dxf.end_angle))
             if end <= start:  # CCW sweep, including a full-circle arc
@@ -155,6 +170,9 @@ def read_dxf(path: str | Path, unit_override: str | None = None) -> ParsedDrawin
 
         elif entity_type == "LINE":
             start, end = entity.dxf.start, entity.dxf.end
+            drawing.features_mm.append(
+                math.hypot(float(end.x) - float(start.x), float(end.y) - float(start.y)) * scale
+            )
             open_edges.append(
                 Profile(
                     [
@@ -176,6 +194,14 @@ def read_dxf(path: str | Path, unit_override: str | None = None) -> ParsedDrawin
 
         else:
             ignored.add(entity_type)
+
+    # Hole-to-hole centre spacing is a common drawing dimension (PCD, pitch).
+    for index, (ax, ay) in enumerate(circle_centers):
+        for bx, by in circle_centers[index + 1:]:
+            if abs(ay - by) < 1e-6:
+                drawing.features_mm.append(abs(bx - ax))
+            if abs(ax - bx) < 1e-6:
+                drawing.features_mm.append(abs(by - ay))
 
     if ignored:
         drawing.warnings.append(
