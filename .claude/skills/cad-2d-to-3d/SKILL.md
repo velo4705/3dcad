@@ -73,8 +73,22 @@ canvas; they drive one through browser tools.
 4. Read the rendered metrics and use a screenshot if a visual artifact helps.
 
 Note: OpenCode's file preview shows images/HTML files, **not** a live orbit/zoom
-3D surface. Live 3D requires the actual browser tab running the app. For a
-browser-free visual artifact, render a PNG instead (see `references/routes.md`).
+3D surface. Live 3D requires the actual browser tab running the app.
+
+## Visual output without a browser (preferred for agents)
+
+Render a shaded PNG directly from the exported mesh — no browser, GPU or
+display needed:
+
+```sh
+./scripts/convert.sh part.dxf --depth 20 --out models/ > result.json
+./scripts/preview.sh models/part.glb models/part.png --result result.json
+```
+
+`scripts/render_preview.py` is a pure NumPy/Pillow software rasterizer with a
+z-buffer and Lambert shading. It caps very large meshes at 60,000 faces so
+previews stay fast. The PNG carries a caption with the model name and measured
+bbox. Present it as a file; remember it is an illustration, not a measurement.
 
 ## Optional external routes
 
@@ -95,6 +109,7 @@ they are connected.
 ## Files in this skill
 
 - `scripts/convert.sh` — headless CLI wrapper
+- `scripts/preview.sh` / `scripts/render_preview.py` — browser-free PNG renderer
 - `references/api.md` — REST contract and curl examples
 - `references/verification.md` — dimensional checks, troubleshooting, bounds
 - `references/routes.md` — external 2D→3D routes and preview options

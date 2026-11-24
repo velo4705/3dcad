@@ -37,10 +37,26 @@ for concepts, not measurements.
 Agents have no native canvas. To produce a visual artifact while staying
 headless:
 
-1. Convert the drawing to GLB with the CLI.
-2. Render a PNG using an offscreen renderer (headless Chromium with Three.js,
-   or a Python renderer such as trimesh+pyrender where available).
-3. Save the PNG beside the model and present it as a file.
+1. Convert the drawing to GLB with the CLI, keeping the JSON result:
+
+   ```sh
+   ./scripts/convert.sh part.dxf --depth 20 --out models/ > result.json
+   ```
+
+2. Render a PNG with the bundled software rasterizer (no browser/GPU/display):
+
+   ```sh
+   ./scripts/preview.sh models/part.glb models/part.png --result result.json
+   ```
+
+   Optional: `--width`, `--height`, `--azimuth`, `--elevation`, `--max-faces`.
+
+   The renderer uses a z-buffer and Lambert shading, caps large meshes at
+   60,000 faces, and captions the image with the measured bbox. It needs only
+   numpy, Pillow and trimesh — all already required by the converter.
+
+3. Save the PNG beside the model and present it as a file. OpenCode can show it
+   in the Review pane with `browser.preview`.
 
 OpenCode can preview image/HTML files in its Review pane (`browser.preview`),
 but that is a **file viewer**, not a live orbit/zoom 3D surface. Interactive

@@ -239,6 +239,23 @@ Six converter defects and one frontend React-unmount defect were found and
 fixed during this pass; all previously-xfailed regression tests are now enabled
 and passing.
 
+## OpenCode skill verification
+
+The native skill at `.opencode/skills/cad-2d-to-3d/` was loaded with the OpenCode
+`skill` tool (body, base directory and four supporting files listed). Its
+headless workflow was executed from an unrelated working directory:
+
+```
+convert.sh flange_od200_8holes.dxf --depth 12   -> bbox [200,200,12], watertight, 4 files
+preview.sh  PreviewFlange.glb -> flange.png     -> 21,804-byte shaded PNG, caption bbox 200x200x12
+revolve: shaft_stepped_revolve.dxf               -> PNG render correct, bbox [30,30,70]
+SVG: svg_plate_with_hole.svg                     -> PNG render correct, bbox [160,100,8]
+```
+
+The PNG renderer is a pure NumPy/Pillow z-buffer rasterizer (no browser, GPU or
+display). A regression test (`tests/test_skill_preview.py`) brings the backend
+total to **388 passing tests**.
+
 ## Not exercised
 
 - Azure OpenAI / Azure AI Search live connections (no credentials — local mode
