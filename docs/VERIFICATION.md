@@ -256,6 +256,15 @@ The PNG renderer is a pure NumPy/Pillow z-buffer rasterizer (no browser, GPU or
 display). A regression test (`tests/test_skill_preview.py`) brings the backend
 total to **388 passing tests**.
 
+A final 14-case end-to-end harness ran the wrappers from `/tmp/opencode` exactly
+as an agent would. Result: **all passed** — 7 conversions (DXF extrusion,
+inch units, SVG, revolved shaft, chained lines) each produced the exact
+expected bbox, a watertight mesh and a valid 900×700 PNG; 3 preview-option
+cases (custom size, custom camera, `--max-faces`); and 4 rejection cases
+(raster, open profile, bowtie, absurd depth) each returned a clear error.
+The capped-face render was visually inspected: proper mesh simplification
+keeps the model coherent (face stride-sampling was replaced after testing).
+
 ## Not exercised
 
 - Azure OpenAI / Azure AI Search live connections (no credentials — local mode

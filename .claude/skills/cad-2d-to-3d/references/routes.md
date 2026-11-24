@@ -51,9 +51,11 @@ headless:
 
    Optional: `--width`, `--height`, `--azimuth`, `--elevation`, `--max-faces`.
 
-   The renderer uses a z-buffer and Lambert shading, caps large meshes at
-   60,000 faces, and captions the image with the measured bbox. It needs only
-   numpy, Pillow and trimesh — all already required by the converter.
+   The renderer uses a z-buffer and Lambert shading, and captions the image
+   with the measured bbox. `--max-faces` is a *best-effort* target: when the
+   optional `fast-simplification` backend can reduce the mesh it does so;
+   topology-preserving meshes may stay above the target. The result is always
+   coherent — face stride-sampling is never used.
 
 3. Save the PNG beside the model and present it as a file. OpenCode can show it
    in the Review pane with `browser.preview`.

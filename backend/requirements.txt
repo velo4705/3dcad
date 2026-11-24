@@ -24,3 +24,4 @@ manifold3d>=3,<4
 numpy>=1.26,<3
 Pillow>=10,<12
 pygltflib>=1.16,<2
+fast-simplification>=0.1,<1

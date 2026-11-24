@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -32,8 +33,19 @@ def load_mesh(path: Path, max_faces: int) -> tuple[np.ndarray, np.ndarray]:
     if len(faces) == 0:
         raise ValueError("mesh has no faces")
     # Previews cap face count so a 500-hole plate does not take minutes.
+    # Stride-sampling faces would tear the surface apart, so simplify properly
+    # when the optional decimation backend is available; otherwise render all.
     if len(faces) > max_faces:
-        faces = faces[np.linspace(0, len(faces) - 1, max_faces, dtype=int)]
+        try:
+            simplified = mesh.simplify_quadric_decimation(face_count=max_faces)
+            vertices = np.asarray(simplified.vertices, dtype=float)
+            faces = np.asarray(simplified.faces, dtype=int)
+        except Exception as exc:  # pragma: no cover - optional dependency
+            print(
+                f"warning: mesh simplification unavailable ({exc}); "
+                f"rendering all {len(faces)} faces",
+                file=sys.stderr,
+            )
     return vertices, faces
 
 
