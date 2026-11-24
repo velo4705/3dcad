@@ -1,99 +1,100 @@
 ---
-name: cad-2d-to-3d
-description: Convert 2D CAD drawings (DXF/SVG) into dimensionally-correct 3D meshes (OBJ/GLB/STL). Use when asked to turn a 2D diagram, floor plan, part drawing, sketch, or SVG into a 3D model, or to check that generated geometry matches drawing dimensions. Covers the local vector converter, optional Blender MCP / Rodin / Claude Design routes, and Three.js scene generation.
+name: CAD 2D-to-3D Converter
+description: Convert 2D CAD drawings (DXF/SVG) into dimensionally-correct 3D meshes (OBJ/GLB/STL). Use when asked to turn a 2D diagram, part drawing, floor plan, schematic or SVG into a 3D model, or to verify that generated geometry matches drawing dimensions. Headless by default; browser preview is optional.
 ---
 
-# 2D → 3D CAD conversion (MFG VisualIQ)
+# CAD 2D → 3D Converter
 
-There is no single magic "convert" button. Pick the route that matches the
-input and be explicit about which route you used and what it guarantees.
+**Agents have no native visual canvas.** Conversion is headless — shell, files
+and code. The Three.js `<canvas>` in this project lives in a browser; it is only
+reachable through browser tools, and only when a visual check is wanted.
 
-## Route selection
+## Choose the route
 
-| Input | Route | Measurement guarantee |
+| Input | Route | Dimensional guarantee |
 | --- | --- | --- |
-| DXF / DWG / SVG vector drawing | **Local vector converter** (below) | Exact — source coordinates + units drive the mesh |
-| Raster photo / scanned sketch | External image-to-3D (Rodin, Claude Design, blender-mcp) | Visual only — NOT dimensional; never claim engineering accuracy |
-| Description / floor plan concept | Three.js scene code generation | Visual only |
-| Need live scene control | Blender via MCP | Depends on source geometry |
+| DXF / SVG vector drawing | Local converter (default) | Exact — source coordinates + units drive the mesh |
+| Raster photo / scanned sketch | External image-to-3D | None — visual only, never claim measurements |
+| Description / floor-plan concept | Three.js scene code | None — illustrative |
 
-**Never** present a raster-derived mesh as dimensionally correct. **Never**
-call generated geometry "CAD truth" or engineering-validated.
+**Never** present a raster-derived mesh as dimensionally correct. **Never** call
+generated geometry "CAD truth" or engineering-validated.
 
-## Route 1 — local vector converter (real, offline, dimensional)
+## Default workflow — headless
 
-Installed in this repository. It parses DXF/SVG vector entities, honours units
-(`$INSUNITS` for DXF, `width`/`viewBox` for SVG), builds a solid by extrusion
-or revolution, verifies the output bounding box against source dimensions, and
-exports OBJ, GLB and STL.
+1. **Locate the converter.** From this skill's directory, the project root is
+   `../../..`. The CLI is `scripts/convert_2d_to_3d.py`. A wrapper that resolves
+   this for you is `scripts/convert.sh`.
+2. **Run it**, supplying the drawing, operation and depth in millimetres:
 
-### Via the API (with both servers running)
+   ```sh
+   ./scripts/convert.sh part.dxf --depth 20 --operation extrude --out models/
+   ```
 
-```bash
-# backend:  cd backend && uvicorn app.main:app --port 8000
+   Equivalent direct call:
+
+   ```sh
+   python ../../../scripts/convert_2d_to_3d.py part.dxf --depth 20 --out models/
+   ```
+
+3. **Read the JSON result** printed to stdout. Required fields:
+   `output_bbox_mm`, `source_dimensions_mm`, `measurement_error_mm`,
+   `watertight`, `volume_mm3`, `face_count`, `vertex_count`, `warnings`, and
+   `downloads.{obj,glb,stl}`.
+4. **Verify** (see `references/verification.md`):
+   - output bbox matches the drawing's intended dimensions within **0.01 mm**
+     for DXF and **0.05 mm** for SVG;
+   - `watertight` is `true`;
+   - `measurement_error_mm` is `0.0` or `null` — if it is large, report it;
+   - re-load at least one exported file and confirm its bbox matches.
+5. **Deliver** the OBJ/GLB/STL files and the measured dimensions. State clearly
+   that the model is faithful to the *source drawing* and still needs
+   engineering review.
+
+## Alternative — REST API
+
+Use when a backend is already running (`uvicorn app.main:app --port 8000`).
+Exact contract and curl examples: `references/api.md`.
+
+```sh
 curl -X POST http://localhost:8000/api/v1/conversion/convert \
-  -F "file=@part.dxf" \
-  -F "operation=extrude" \
-  -F "depth_mm=20" \
-  -F "name=Flange"
-# -> ConversionResult JSON with output_bbox_mm, measurement_error_mm,
-#    watertight, and downloads.{obj,glb,stl}
-
-curl -OJ http://localhost:8000/api/v1/conversion/CNV-XXXXXXXX/download/glb
+  -F "file=@part.dxf" -F "operation=extrude" -F "depth_mm=20"
 ```
 
-### Via Python
+## Optional — interactive browser preview
 
-```python
-from app.convert.converter import convert_file
-result = convert_file("part.dxf", operation="extrude", depth_mm=20)
-print(result["output_bbox_mm"], result["measurement_error_mm"])
-```
+Only do this if a visual check is explicitly wanted. Agents do not "have" a
+canvas; they drive one through browser tools.
 
-### Via the CLI script
+1. Start the backend (`uvicorn app.main:app --port 8000`) and frontend
+   (`npm run dev` in `frontend/`).
+2. Open `http://localhost:5173/cad-converter` in a browser tab.
+3. Upload the drawing, choose Extrude/Revolve and depth, convert.
+4. Read the rendered metrics and use a screenshot if a visual artifact helps.
 
-```bash
-python scripts/convert_2d_to_3d.py part.dxf --depth 20 --out out/
-python scripts/convert_2d_to_3d.py drawing.svg --operation revolve --depth 30
-```
+Note: OpenCode's file preview shows images/HTML files, **not** a live orbit/zoom
+3D surface. Live 3D requires the actual browser tab running the app. For a
+browser-free visual artifact, render a PNG instead (see `references/routes.md`).
 
-### Verify measurements (mandatory)
+## Optional external routes
 
-The result must include `output_bbox_mm`. For a 100 × 60 mm rectangle extruded
-20 mm, assert `[100, 60, 20]` within 0.01 mm. If `measurement_error_mm` is
-above 0.1 mm, report it and do not claim correctness. Closed profiles only;
-open polylines and raster files must be rejected with a clear message.
-
-## Route 2 — Blender via MCP (optional, not configured)
-
-Requires a Blender installation and a `blender-mcp` bridge. When configured,
-drive Blender with Python to import a DXF/SVG, build the mesh, apply materials
-(e.g. Poly Haven), and export GLB/OBJ. In this repository the adapter is
-reported by `GET /api/v1/conversion/capabilities` as `not_configured`. Do not
-claim it is connected. If asked to set it up: install Blender, install the MCP
-bridge, then register the MCP server in OpenCode config, and verify with a
-minimal scene + export before claiming success.
-
-## Route 3 — Rodin / Claude Design image-to-3D (optional, external)
-
-Requires API credentials and network access. Produces visually plausible
-meshes from photos or prompts. **No dimensional fidelity.** Use only for
-visualisation. Mark output clearly as illustrative and never cite it as
-engineering geometry. In this repository these appear as `not_configured`
-providers in `/capabilities`.
-
-## Route 4 — Three.js scene code generation
-
-For conceptual 2D→3D (floor plans, diagrams, descriptions), write procedural
-Three.js / React Three Fiber code. This repository's `PumpScene.tsx` is an
-example. Such geometry is illustrative; say so on screen.
+Blender via MCP, Rodin image-to-3D and Claude Design are documented in
+`references/routes.md`. They are reported as `not_configured` by
+`GET /api/v1/conversion/capabilities` and are visualisation-only. Do not claim
+they are connected.
 
 ## Guardrails
 
-- Only vector input is metrically convertible locally; raster needs an external
-  service and is inherently approximate.
-- Dimensions come from the drawing. If the drawing has no units, ask the user
-  or pass `--unit` / `unit_override`; never guess silently.
-- Exports are real files — verify by loading them back (trimesh round-trip).
-- Engineering review is still required before any model is trusted for
-  manufacturing; see `docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md`.
+- Only DXF/SVG are metrically convertible locally; raster input is rejected.
+- Dimensions come from the drawing. If units are absent, ask or pass
+  `--unit`; never guess silently.
+- Never fabricate citations, test results, dimensions or integrations.
+- Never connect to or control machines, PLCs or safety systems.
+- A dimensionally correct mesh is not an approved engineering model.
+
+## Files in this skill
+
+- `scripts/convert.sh` — headless CLI wrapper
+- `references/api.md` — REST contract and curl examples
+- `references/verification.md` — dimensional checks, troubleshooting, bounds
+- `references/routes.md` — external 2D→3D routes and preview options

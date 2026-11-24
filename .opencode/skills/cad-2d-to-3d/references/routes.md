@@ -1,0 +1,54 @@
+# Other 2D → 3D routes
+
+This skill is headless-first. These routes exist for cases where a vector
+drawing is not available or a richer visual result is wanted. Be explicit about
+which route was used and what it guarantees.
+
+## 1. Local vector converter (recommended)
+
+Already described in `SKILL.md`. Offline, deterministic, dimensionally correct.
+No browser, no credentials, no external service.
+
+## 2. Blender via MCP — optional, not configured
+
+Requires a Blender installation and a `blender-mcp` bridge registered with
+OpenCode. When configured, an agent can drive Blender Python live to import a
+drawing, build/extrude it, apply materials and export GLB/OBJ.
+
+- Setup: install Blender, install the MCP bridge, register the MCP server, then
+  verify with a minimal scene + export before claiming it works.
+- In this project it appears as `blender_mcp: not_configured`.
+- Dimensional fidelity only if the source geometry itself is dimensional.
+
+## 3. Rodin / Claude Design image-to-3D — optional, external
+
+Photo or prompt → visually plausible OBJ/GLB. Requires credentials and network.
+**No dimensional fidelity.** Label output as illustrative; never cite it as
+engineering geometry. Both appear as `not_configured` in `/capabilities`.
+
+## 4. Three.js scene code — illustrative
+
+Write procedural Three.js / React Three Fiber code from a description or
+diagram. `frontend/src/components/three/PumpScene.tsx` is an example. Useful
+for concepts, not measurements.
+
+## Visual output without a browser
+
+Agents have no native canvas. To produce a visual artifact while staying
+headless:
+
+1. Convert the drawing to GLB with the CLI.
+2. Render a PNG using an offscreen renderer (headless Chromium with Three.js,
+   or a Python renderer such as trimesh+pyrender where available).
+3. Save the PNG beside the model and present it as a file.
+
+OpenCode can preview image/HTML files in its Review pane (`browser.preview`),
+but that is a **file viewer**, not a live orbit/zoom 3D surface. Interactive
+rotation/zoom requires opening the project's Vite app in a real browser tab.
+
+## Guardrails for every route
+
+- Raster-derived geometry is never dimensional.
+- No machine control, PLC writes or real enterprise connections.
+- Label synthetic and illustrative output honestly.
+- Engineering review is required before any model is trusted for manufacturing.
