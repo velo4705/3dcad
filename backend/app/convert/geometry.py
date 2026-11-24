@@ -18,6 +18,8 @@ import trimesh
 from shapely.geometry import Polygon
 from shapely.validation import explain_validity
 
+MAX_DEPTH_MM = 1_000_000.0  # 1 km — generous for drawings, prevents absurd meshes
+
 
 class ConversionError(ValueError):
     """Raised when a drawing cannot be turned into a trustworthy solid."""
@@ -142,6 +144,16 @@ def _extrude(closed: list[Profile], depth_mm: float) -> trimesh.Trimesh:
             f"drawing contains {len(outside) + 1} disjoint closed outlines; "
             "one solid needs a single outer profile with any holes inside it"
         )
+    touching = [hole for hole in holes if shell.exterior.intersects(hole.exterior)]
+    if touching:
+        raise ConversionError(
+            "invalid profile: a hole touches the outer profile; the solid would be non-manifold"
+        )
+    for first_index, first in enumerate(holes):
+        if any(second.exterior.intersects(first.exterior) for second in holes[first_index + 1:]):
+            raise ConversionError(
+                "invalid profile: holes touch or overlap each other; the solid would be non-manifold"
+            )
     try:
         polygon = Polygon(
             list(shell.exterior.coords),
@@ -152,7 +164,10 @@ def _extrude(closed: list[Profile], depth_mm: float) -> trimesh.Trimesh:
     if not polygon.is_valid:
         raise ConversionError(f"invalid profile: {explain_validity(polygon)}")
 
-    return trimesh.creation.extrude_polygon(polygon, height=depth_mm, engine="manifold")
+    mesh = trimesh.creation.extrude_polygon(polygon, height=depth_mm, engine="manifold")
+    if not mesh.is_watertight:
+        raise ConversionError("extrusion produced a non-watertight solid")
+    return mesh
 
 
 def _revolve(closed: list[Profile]) -> trimesh.Trimesh:
@@ -171,10 +186,15 @@ def _revolve(closed: list[Profile]) -> trimesh.Trimesh:
     if len(points) < 3:
         raise ConversionError("revolution profile needs at least three points")
 
-    array = np.asarray(points, dtype=float)
-    mesh = trimesh.creation.revolve(array, sections=128)
+    # trimesh only closes a revolved surface when the profile is supplied as a
+    # repeated (CCW) loop. An open linestring silently omits the inner wall,
+    # producing a hollow solid with a badly wrong volume.
+    closed_loop = np.asarray(points + [points[0]], dtype=float)
+    mesh = trimesh.creation.revolve(closed_loop, sections=128)
     if mesh is None or len(mesh.faces) == 0 or not np.any(mesh.extents > 0):
         raise ConversionError("revolution produced an empty or zero-size solid")
+    if not mesh.is_watertight:
+        raise ConversionError("revolution produced a non-watertight solid")
     return mesh
 
 
@@ -190,6 +210,11 @@ def build_solid(
         raise ConversionError(f"unsupported operation '{operation}'")
     if not math.isfinite(depth_mm) or depth_mm <= 0:
         raise ConversionError("depth_mm must be a positive number")
+    if depth_mm > MAX_DEPTH_MM:
+        raise ConversionError(
+            f"depth_mm must not exceed {MAX_DEPTH_MM:g} mm (1 km); "
+            "this POC builds local drawing-scale solids"
+        )
 
     closed = [p for p in profiles if p.closed and len(p.points) >= 3]
     if not closed:

@@ -106,6 +106,49 @@ The permanent regression suite is `backend/tests/test_drawing_corpus.py`
 regression tests). Regenerate fixtures with
 `python tests/fixtures/generate_authored.py`.
 
+## Deep testing pass (second campaign)
+
+A second, deeper campaign added three permanent suites and fixed the defects
+they exposed. Full reports: `/tmp/opencode/deep_api_report.md`,
+`deep_geometry_report.md`, `deep_parser_report.md`.
+
+| Suite | Tests | Result |
+| --- | --- | --- |
+| `tests/test_api_deep.py` | 42 | 42 passed |
+| `tests/test_geometry_deep.py` | 267 | 267 passed |
+| `tests/test_parser_deep.py` | 20 | 20 passed |
+| **Whole backend suite** | **387** | **387 passed, 0 xfail** |
+
+Evidence highlights:
+
+- **240 seeded random drawings** (rectangles, 3–12-sided polygons, circles,
+  multi-hole plates): worst bbox error **0.00005 mm**, worst volume error
+  **0.00002 %**, zero watertight/quality failures.
+- **Stress:** 500-hole plate → 2,054,092 faces, exact bbox, watertight, 15.42 s;
+  0.1 mm and 2,000,000 mm features both exact.
+- **Revolution volume:** was 33–2474 % wrong and non-watertight; now
+  watertight with **0.04 %** error against analytic annulus volume.
+- **Concurrency:** 20 simultaneous HTTP conversions → 20×201, 20 distinct IDs,
+  all artifacts present, 0.232 s, no 500s.
+- **Persistence:** a job created before stopping uvicorn was retrievable by ID
+  and downloadable after a full restart (GET 200, OBJ 413 B, GLB 936 B, STL 684 B).
+- **Upload safety:** traversal names sanitized, no files escaped `backend/data/`;
+  raster/malformed/oversized inputs all returned 400 with specific messages.
+
+Six defects were found and fixed during this pass:
+
+1. Revolution used an open profile loop → missing inner wall, wrong volume.
+2. Tangent/overlapping holes produced non-manifold solids → now rejected.
+3. `depth_mm=1e12` accepted → bounded to 1e6 mm.
+4. Empty `unit_override` silently accepted → now rejected from raw form.
+5. Failed conversions left orphaned OBJ/GLB/STL files → now cleaned up.
+6. Full-circle DXF arcs under-sampled (0.015 mm) → now 1024-point exact; plus
+   `svgpathtools.isclosed()` assertion contained.
+
+A frontend defect was also fixed: keying the 3D viewer by conversion ID forced
+an R3F root unmount during render (React console errors). The canvas now stays
+mounted and only the model is swapped — verified with 0 console errors.
+
 ## Proven bounds
 
 Proven: closed polylines, circles, arcs chained with lines, simple holes,

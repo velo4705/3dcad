@@ -226,6 +226,19 @@ break in the error path, a raw `AssertionError` from `svgpathtools`, false
 dimension errors for hole diameters, a confusing multi-part error message, and
 an incorrect revolve-axis docstring.
 
+## Deep testing pass
+
+Three additional suites (`test_api_deep.py`, `test_geometry_deep.py`,
+`test_parser_deep.py`) brought the backend to **387 passing tests, 0 xfails**,
+Ruff clean, frontend typecheck/lint/build clean. See
+`docs/CAD_TEST_CAMPAIGN.md` for the full evidence, including 240 randomized
+drawings (worst bbox error 0.00005 mm), 500-hole stress (exact bbox),
+20-way concurrency (0.232 s), and persistence across a real server restart.
+
+Six converter defects and one frontend React-unmount defect were found and
+fixed during this pass; all previously-xfailed regression tests are now enabled
+and passing.
+
 ## Not exercised
 
 - Azure OpenAI / Azure AI Search live connections (no credentials — local mode

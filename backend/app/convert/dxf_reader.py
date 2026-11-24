@@ -160,6 +160,13 @@ def read_dxf(path: str | Path, unit_override: str | None = None) -> ParsedDrawin
             end = math.radians(float(entity.dxf.end_angle))
             if end <= start:  # CCW sweep, including a full-circle arc
                 end += 2.0 * math.pi
+            if end - start >= 2.0 * math.pi - 1e-6:
+                # A 360-degree arc is a circle. Use the denser sampling so the
+                # extrema are hit and the diameter is exact to <0.001 mm.
+                drawing.profiles.append(
+                    Profile(_circle_points(cx, cy, radius, CIRCLE_SEGMENTS), True, "ARC/full")
+                )
+                continue
             step = (end - start) / (ARC_SEGMENTS - 1)
             points = [
                 (cx + radius * math.cos(start + step * i),

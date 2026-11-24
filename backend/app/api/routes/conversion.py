@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 
 from app.convert.converter import (
@@ -29,6 +29,7 @@ _RASTER_MESSAGE = (
 
 @router.post("/convert", response_model=ConversionResult, status_code=201)
 async def convert_upload(
+    request: Request,
     file: UploadFile = File(..., description="DXF or SVG vector drawing"),
     operation: str = Form("extrude"),
     depth_mm: float = Form(10.0),
@@ -40,6 +41,15 @@ async def convert_upload(
         raise HTTPException(
             status_code=400,
             detail="operation must be 'extrude' or 'revolve'",
+        )
+    # Pydantic coerces an empty form string to None, so inspect the raw form to
+    # keep the API's own "omit it or choose a unit" contract honest.
+    raw_form = await request.form()
+    raw_unit = raw_form.get("unit_override")
+    if isinstance(raw_unit, str) and not raw_unit.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="unit_override must not be empty; omit it or choose mm, cm, m, in, inch or ft",
         )
     if unit_override is not None and unit_override.strip().lower() not in _ALLOWED_UNITS:
         raise HTTPException(

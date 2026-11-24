@@ -7,13 +7,14 @@ is handled by :mod:`app.services.conversion_service`.
 
 from __future__ import annotations
 
+import shutil
 import tempfile
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
 from app.convert.dxf_reader import read_dxf
-from app.convert.exporters import download_urls, export_mesh, verify_exports
+from app.convert.exporters import download_urls, export_mesh, job_directory, verify_exports
 from app.convert.geometry import (
     ConversionError,
     build_solid,
@@ -93,8 +94,16 @@ def convert_file(
         )
 
     resolved_id = job_id or new_job_id()
-    artifacts = export_mesh(mesh, resolved_id)
-    verify_exports(mesh, artifacts)
+    job_dir = job_directory(resolved_id)
+    directory_existed = job_dir.exists()
+    try:
+        artifacts = export_mesh(mesh, resolved_id)
+        verify_exports(mesh, artifacts)
+    except Exception:
+        # A failed conversion must not leave orphaned .obj/.glb/.stl files.
+        if not directory_existed:
+            shutil.rmtree(job_dir, ignore_errors=True)
+        raise
 
     return {
         "id": resolved_id,

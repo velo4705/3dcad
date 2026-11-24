@@ -13,7 +13,7 @@ import {
 import { Canvas } from '@react-three/fiber'
 import { ContactShadows, Grid, Html, OrbitControls, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
-import { AlertTriangle, Loader2, RotateCcw } from 'lucide-react'
+import { AlertTriangle, Box, Loader2, RotateCcw } from 'lucide-react'
 import { resolveApiUrl } from '../../lib/api'
 import { cn } from '../../lib/utils'
 
@@ -130,19 +130,6 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
 
     useImperativeHandle(ref, () => ({ reset }), [reset])
 
-    if (!url) {
-      return (
-        <div
-          className={cn(
-            'flex h-[380px] items-center justify-center rounded-xl border border-line bg-[#0c1424] text-sm text-muted md:h-[440px]',
-            className,
-          )}
-        >
-          No 3D model is available for this conversion.
-        </div>
-      )
-    }
-
     const boundaryKey = `${resolvedUrl}::${retryKey}`
 
     return (
@@ -177,6 +164,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
             />
             <pointLight position={[-4, 3, 4]} intensity={14} color="#5eead4" distance={18} />
 
+            {url ? (
             <Suspense
               key={boundaryKey}
               fallback={
@@ -190,6 +178,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
             >
               <GeneratedMesh url={resolvedUrl} />
             </Suspense>
+            ) : null}
 
             <Grid
               position={[0, 0, 0]}
@@ -225,6 +214,19 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
             />
           </Canvas>
         </ViewerErrorBoundary>
+
+        {!url ? (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
+            <Box className="h-7 w-7 text-subtle" />
+            <p className="text-sm font-semibold text-ink">
+              Upload a vector drawing to see the generated solid
+            </p>
+            <p className="max-w-sm text-xs leading-relaxed text-muted">
+              The converted GLB is rendered here. Only vector input is supported locally;
+              photos and scanned sketches are not traced.
+            </p>
+          </div>
+        ) : null}
 
         <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
           <div className="flex max-w-[78%] items-center gap-2 rounded-md border border-warn/30 bg-canvas/85 px-2.5 py-1.5 text-[10px] font-medium leading-snug text-warn backdrop-blur-sm">

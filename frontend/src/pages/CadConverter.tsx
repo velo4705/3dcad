@@ -352,25 +352,7 @@ export function CadConverter() {
               ) : undefined
             }
           >
-            {!result ? (
-              convert.isPending ? (
-                <div className="flex h-[380px] flex-col items-center justify-center gap-3 rounded-xl border border-line bg-surface/50 md:h-[440px]">
-                  <Skeleton className="h-40 w-2/3 rounded-xl" />
-                  <p className="flex items-center gap-2 text-sm text-muted">
-                    <Loader2 className="h-4 w-4 animate-spin text-accent" />
-                    Reading drawing and building solid…
-                  </p>
-                </div>
-              ) : (
-                <EmptyState
-                  title="Upload a vector drawing to see the generated solid"
-                  description="Convert a DXF or SVG file to preview the real mesh here. Only vector input is supported locally; photos and scanned sketches are not traced."
-                  icon={<Box className="h-5 w-5" />}
-                />
-              )
-            ) : (
-              <GeneratedModel key={result.id} url={result.downloads.glb} />
-            )}
+            <GeneratedModel url={result?.downloads.glb ?? ''} />
           </SectionCard>
 
           {result ? (
