@@ -67,6 +67,21 @@ Input picture?
    ./scripts/preview.sh models/flange.glb models/flange.png --result result.json
    ```
 
+## Many pictures at once
+
+For a dataset of raster drawings use the batch pipeline instead of handling
+each image by hand:
+
+```sh
+python ../../../scripts/batch_convert.py drawings/ models/ --source manual --spec-dir specs/
+```
+
+It accepts `.webp/.png/.jpg/.jpeg/.bmp/.tif`, writes OBJ/GLB/STL plus a report,
+and marks any image without dimensions as `needs_dimensions`. With
+`GOOGLE_API_KEY` set, `--source google` asks Gemini to read the annotations;
+that adapter is optional and must be verified with your own key. See
+`docs/DATASET_BATCH.md` at the project root.
+
 ## Canvas / browser
 
 Agents have **no native canvas**. Use whichever applies:

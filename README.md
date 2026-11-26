@@ -192,6 +192,8 @@ A full end-to-end story is supported:
 13. Open **CAD Converter** to turn a real DXF/SVG vector drawing into a
     dimensionally-correct 3D solid, preview it, verify its measurements, and
     download OBJ/GLB/STL.
+14. Convert a whole folder of raster drawings (`.webp/.png/.jpg`) in batch. See
+    [Dataset batch conversion](docs/DATASET_BATCH.md).
 
 ---
 

@@ -136,6 +136,13 @@ a measured DXF, and how to verify the result.
 
 ---
 
+## Raster drawing datasets
+
+Folders of `.webp/.png/.jpg` drawings are handled by the batch pipeline in
+[DATASET_BATCH.md](DATASET_BATCH.md). The rule is the same: dimensions must be
+supplied by a sidecar spec or read by optional Google Gemini vision. Images
+without dimensions are reported, never guessed.
+
 ## Full test campaign
 
 A large campaign covering 22 authored measured drawings and 10 real downloaded
