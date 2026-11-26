@@ -25,19 +25,31 @@ It is plain HTML/CSS/JS. It deploys exactly as-is; no commands, no secrets.
   backend to your `https://<app>.vercel.app` URL. The backend's default CORS
   list only includes `localhost:5173` / `127.0.0.1:5173`.
 
-## Authentication
+## Adding it to vercel.app
 
-This session has no Vercel login. Vercel CLI (`npx vercel@latest`, v67) reports
-`Logged out`. A real deployment needs one of:
+Deploy from your Git host — no local CLI login needed. Push this repository to
+GitHub/GitLab/Bitbucket, then on vercel.com → **Add New → Project** → import
+it, and pick **what to deploy** via **Root Directory**. Two clean options:
 
-- **`npx vercel login`** interactively in your terminal, then `npx vercel deploy`, or
-- **`VERCEL_TOKEN=... npx vercel deploy --token=...`** (create a token at
-  vercel.com → Settings → Tokens).
+**Promo website** — the simplest and guaranteed target:
+- Root Directory: `website`
+- Framework: **Other** / no build · Build Command: *(empty)* · Output Directory: `.`
+- No environment variables.
+- `website/vercel.json` already encodes `outputDirectory: "."`.
 
-Without auth, `npx vercel deploy --temporary` creates an **anonymous temporary
-deployment** with a claim link, but anonymous temporary sites currently return
-**HTTP 403** until you claim them at the printed `claimUrl` in a logged-in
-browser session.
+**App frontend** (static Vite SPA):
+- Root Directory: `frontend`
+- Framework: **Vite** · Build `npm run build` · Output `dist`
+- `frontend/vercel.json` already encodes this + an SPA rewrite.
+- Environment variable `VITE_API_URL` = `https://<your-backend-host>`.
+- See the backend note below; a backend on Vercel alone will not persist.
+
+### If you use the Vercel CLI instead
+
+Locally: `npx vercel@latest login` (interactive), then `npx vercel@latest deploy
+--prod`, or `VERCEL_TOKEN=... npx vercel@latest deploy --prod`. Anonymous
+`--temporary` deployments return **HTTP 403** until claimed in a logged-in
+browser at the printed `claimUrl`.
 
 ## The honest limitation: the Python backend
 
