@@ -65,6 +65,27 @@ def test_mixed_format_dataset_converts_without_measurement_errors(tmp_path: Path
     assert (out / "report.csv").is_file()
 
 
+def test_same_stem_different_extensions_use_distinct_specs(tmp_path: Path) -> None:
+    images = tmp_path / "images"
+    specs = tmp_path / "specs"
+    out = tmp_path / "out"
+    specs.mkdir(parents=True, exist_ok=True)
+    make_image(images / "part.jpg")
+    make_image(images / "part.png")
+    (specs / "part.jpg.json").write_text(json.dumps({
+        "units": "mm", "outer": {"shape": "rectangle", "width": 20, "height": 10},
+        "depth_mm": 2, "operation": "extrude",
+    }))
+    (specs / "part.png.json").write_text(json.dumps({
+        "units": "mm", "outer": {"shape": "rectangle", "width": 50, "height": 30},
+        "depth_mm": 4, "operation": "extrude",
+    }))
+    report = process_dataset(images, out, ManualSpecExtractor(specs))
+    rows = {r["image"]: r for r in report["rows"]}
+    assert rows["part.jpg"]["output_bbox_mm"] == [20.0, 10.0, 2.0]
+    assert rows["part.png"]["output_bbox_mm"] == [50.0, 30.0, 4.0]
+
+
 def test_google_vision_requires_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)

@@ -37,9 +37,9 @@ import type {
 } from '../types/api'
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
-const RASTER_EXTENSION = /\.(png|jpe?g|webp|bmp|tiff?)$/i
+const RASTER_EXTENSION = /\.(png|jpe?g|webp|bmp|tiff?|avif)$/i
 const SUPPORTED_EXTENSION = /\.(dxf|svg|png|jpe?g|webp|bmp|tiff?)$/i
-const ACCEPTED_FILES = '.dxf,.svg,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff'
+const ACCEPTED_FILES = '.dxf,.svg,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.avif'
 const EXPORT_FORMATS = ['obj', 'glb', 'stl'] as const
 type ExportFormat = (typeof EXPORT_FORMATS)[number]
 

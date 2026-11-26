@@ -19,7 +19,7 @@ from app.convert.converter import convert_file
 from app.convert.exporters import job_directory
 from app.convert.spec_author import author_dxf
 
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".avif"}
 
 
 def _copy_artifacts(result: dict, destination: Path) -> list[str]:

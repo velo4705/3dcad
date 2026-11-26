@@ -29,6 +29,8 @@ def _add_dimensions(msp, outer: dict, holes: list[dict]) -> None:
         msp.add_diameter_dim(center=(cx, cy), radius=float(outer["diameter"]) / 2,
                              angle=45, dimstyle="EZDXF").render()
     for hole in holes:
+        if hole.get("shape") == "polygon":
+            continue
         msp.add_diameter_dim(center=(float(hole["x"]), float(hole["y"])),
                              radius=float(hole["diameter"]) / 2,
                              angle=45, dimstyle="EZDXF").render()
@@ -84,7 +86,11 @@ def author_dxf(spec: dict, out_path: str | Path) -> dict:
         raise ValueError(f"unsupported outer shape: {shape}")
 
     for hole in holes:
-        msp.add_circle((float(hole["x"]), float(hole["y"])), float(hole["diameter"]) / 2)
+        if hole.get("shape") == "polygon":
+            points = [tuple(map(float, p)) for p in hole["points"]]
+            msp.add_lwpolyline(points, close=True)
+        else:
+            msp.add_circle((float(hole["x"]), float(hole["y"])), float(hole["diameter"]) / 2)
     if shape != "profile":
         _add_dimensions(msp, outer, holes)
 

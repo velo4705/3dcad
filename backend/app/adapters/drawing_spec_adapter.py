@@ -55,9 +55,13 @@ def validate_spec(spec: dict) -> dict:
         if key not in outer:
             raise ValueError(f"outer shape is missing '{key}'")
     for hole in spec.get("holes", []):
-        for key in ("x", "y", "diameter"):
-            if key not in hole:
-                raise ValueError(f"hole is missing '{key}'")
+        if hole.get("shape") == "polygon":
+            if "points" not in hole or len(hole["points"]) < 3:
+                raise ValueError("polygon hole needs at least three points")
+        else:
+            for key in ("x", "y", "diameter"):
+                if key not in hole:
+                    raise ValueError(f"hole is missing '{key}'")
     if float(spec.get("depth_mm", 10.0)) <= 0:
         raise ValueError("depth_mm must be positive")
     if spec.get("operation", "extrude") not in {"extrude", "revolve"}:
@@ -84,7 +88,10 @@ class ManualSpecExtractor:
     def extract(self, image: Path) -> dict:
         candidates = []
         if self.spec_dir:
-            candidates += [self.spec_dir / f"{image.stem}.json",
+            # Full filename first: images.png and images.jpeg must not share a spec.
+            candidates += [self.spec_dir / f"{image.name}.json",
+                           self.spec_dir / f"{image.name}.spec.json",
+                           self.spec_dir / f"{image.stem}.json",
                            self.spec_dir / f"{image.stem}.spec.json"]
         candidates += [image.with_suffix(".json"), image.with_suffix(".spec.json")]
         for path in candidates:
@@ -112,7 +119,7 @@ class GoogleVisionSpecExtractor:
         mime = {
             ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
             ".webp": "image/webp", ".bmp": "image/bmp", ".tif": "image/tiff",
-            ".tiff": "image/tiff",
+            ".tiff": "image/tiff", ".avif": "image/avif",
         }.get(image.suffix.lower(), "image/png")
         payload = {
             "contents": [{
