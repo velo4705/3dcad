@@ -38,7 +38,7 @@ import type {
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const RASTER_EXTENSION = /\.(png|jpe?g|webp|bmp|tiff?|avif)$/i
-const SUPPORTED_EXTENSION = /\.(dxf|svg|png|jpe?g|webp|bmp|tiff?)$/i
+const SUPPORTED_EXTENSION = /\.(dxf|svg|png|jpe?g|webp|bmp|tiff?|avif)$/i
 const ACCEPTED_FILES = '.dxf,.svg,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.avif'
 const EXPORT_FORMATS = ['obj', 'glb', 'stl'] as const
 type ExportFormat = (typeof EXPORT_FORMATS)[number]
@@ -137,7 +137,7 @@ export function CadConverter() {
     if (!SUPPORTED_EXTENSION.test(incoming.name)) {
       setFile(null)
       setValidationError(
-        `“${incoming.name}” is not a supported drawing. Use .dxf, .svg, or an image (.png, .jpg, .jpeg, .webp, .bmp, .tif, .tiff).`,
+        `“${incoming.name}” is not a supported drawing. Use .dxf, .svg, or an image (.png, .jpg, .jpeg, .webp, .bmp, .tif, .tiff, .avif).`,
       )
       return
     }

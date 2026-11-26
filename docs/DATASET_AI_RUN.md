@@ -72,7 +72,23 @@ One real failure surfaced here that the batch script had hidden: the HTTP route
 did not accept `.avif` even though the batch service did. Fixed and covered by a
 regression test.
 
+## Through the browser CAD Converter at `/app/cad-converter`
+
+All 16 images were then uploaded one by one in a real browser through the Vercel
+dev services (`http://localhost:4329/app/cad-converter`): file picker, advanced
+JSON spec, Convert to 3D, then reading the rendered metrics.
+
+```
+browser UI run: 16/16 conversions produced the expected bbox and a 3D preview
+```
+
+This surfaced one more real bug: a second frontend validator
+(`SUPPORTED_EXTENSION`) still omitted `.avif`, so the crane-hook image was
+rejected by the UI even though the API accepted it. Fixed along with its
+validation message. The large floor-plan result displays with thousands
+separators (`12,000 × 8,000 × 10 mm`) but is dimensionally correct.
+
 ## Verification
 
 Backend suite: **420 tests pass** (including same-stem and AVIF regressions),
-Ruff clean.
+Ruff clean. Frontend typecheck, lint and production build pass.
