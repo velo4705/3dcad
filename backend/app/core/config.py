@@ -8,6 +8,7 @@ application runs in ``local-demo`` mode.
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -79,8 +80,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _normalize_paths(self) -> Settings:
-        self.data_dir = _resolve_path(self.data_dir)
-        if self.database_url.startswith("sqlite:///./"):
+        # Vercel serverless has a read-only app directory; only /tmp is writable.
+        # If the operator has not supplied durable paths explicitly, fall back to
+        # /tmp there. This keeps the stateless convert-and-download flow working.
+        on_vercel = bool(os.getenv("VERCEL"))
+        explicit_data = os.getenv("VISUALIQ_DATA_DIR") or os.getenv("DATA_DIR")
+        explicit_db = os.getenv("VISUALIQ_DATABASE_URL") or os.getenv("DATABASE_URL")
+        if on_vercel and not explicit_data:
+            self.data_dir = Path("/tmp/visualiq")
+        else:
+            self.data_dir = _resolve_path(self.data_dir)
+        if on_vercel and not explicit_db:
+            self.database_url = "sqlite:////tmp/visualiq/visualiq.db"
+        elif self.database_url.startswith("sqlite:///./"):
             relative = self.database_url[len("sqlite:///") :]
             self.database_url = f"sqlite:///{_resolve_path(relative)}"
         return self

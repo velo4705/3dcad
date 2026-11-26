@@ -25,6 +25,32 @@ It is plain HTML/CSS/JS. It deploys exactly as-is; no commands, no secrets.
   backend to your `https://<app>.vercel.app` URL. The backend's default CORS
   list only includes `localhost:5173` / `127.0.0.1:5173`.
 
+## Services mode (single project, two services)
+
+The repo root now has a `vercel.json` using Vercel **Services**:
+
+- service `backend` (`backend/`, FastAPI, entrypoint `app.main:app`)
+- service `frontend` (`frontend/`, Vite)
+- public rewrite `/api/(.*)` → `backend`; catch-all `/(.*)` → `frontend`
+- binding on `frontend`: `{type: service, service: backend, format: url, env: BACKEND_URL}`
+
+Both services are internal until a top-level rewrite targets them. Frontend
+requests use same-origin `/api/v1/...`, which the rewrite routes to the backend;
+this works because a static SPA cannot read a runtime binding (bindings resolve
+only in functions). The `BACKEND_URL` binding is declared for any server-side
+code added to the frontend service later.
+
+Backend data paths fall back to `/tmp/visualiq` when `VERCEL` is set and no
+durable paths are configured, so the stateless `/convert/download` flow works
+without SQLite.
+
+Verified with `npx vercel@latest dev --local --listen 4321` (no auth): Vercel
+detected both services, `/` returned 200 from Vite, `/api/v1/health` returned
+200 from FastAPI, and a multipart POST to `/api/v1/conversion/convert/download`
+returned a ZIP with `[100,60,8]`, watertight. On this Nix machine the backend
+needs `LD_LIBRARY_PATH` pointing at a GCC lib dir; a normal Vercel Python
+runtime has `libstdc++` available.
+
 ## From this workspace to vercel.app, step by step
 
 The local repo is on branch `main` with remote

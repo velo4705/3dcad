@@ -37,5 +37,9 @@ pnpm-debug.log*
 .DS_Store
 *.swp
 
+# Vercel local dev/build artifacts
+.vercel/
+**/.vercel/
+
 # Logs
 *.log

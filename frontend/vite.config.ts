@@ -6,6 +6,13 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true,
+    // Local dev mirrors Vercel's /api rewrite to the backend service.
+    proxy: {
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+    },
   },
   build: {
     outDir: 'dist',

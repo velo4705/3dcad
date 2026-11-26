@@ -1,4 +1,7 @@
-const RAW_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000') as string
+// In production the Vercel service rewrite sends /api/(.*) to the backend
+// service on the same origin, so an empty base is correct there. Local
+// development can still point at a standalone backend with VITE_API_URL.
+const RAW_BASE = (import.meta.env.VITE_API_URL ?? '') as string
 const BASE_URL = RAW_BASE.replace(/\/+$/, '')
 const API_PREFIX = '/api/v1'
 
@@ -67,7 +70,7 @@ async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
   } catch (cause) {
     const detail = cause instanceof Error ? cause.message : 'Unknown network error'
     throw new ApiError(
-      `Cannot reach the local demo API at ${BASE_URL}. Start the backend, then retry. (${detail})`,
+      `Cannot reach the API${BASE_URL ? ` at ${BASE_URL}` : ''}. Check the backend service, then retry. (${detail})`,
       0,
       cause,
     )

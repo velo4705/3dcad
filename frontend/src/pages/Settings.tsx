@@ -120,7 +120,7 @@ export function Settings() {
             <ConfigRow label="Machine control">Disabled by design</ConfigRow>
           </div>
           <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-4">
-            <p className="text-[11px] text-subtle">Set VITE_API_URL in .env to change the backend URL.</p>
+            <p className="text-[11px] text-subtle">On Vercel, /api is routed to the backend service. For local development, set VITE_API_URL in .env.</p>
             <Button variant="outline" size="sm" onClick={() => void copyUrl()}>
               {copied ? <Check className="h-3.5 w-3.5" /> : <Clipboard className="h-3.5 w-3.5" />}
               {copied ? 'Copied' : 'Copy URL'}
