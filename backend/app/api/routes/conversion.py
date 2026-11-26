@@ -31,7 +31,7 @@ from app.services import conversion_service
 router = APIRouter(prefix="/conversion", tags=["conversion"])
 
 _ALLOWED_UNITS = frozenset({"mm", "cm", "m", "in", "inch", "ft"})
-IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"})
+IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".avif"})
 _RASTER_SPEC_REQUIRED = (
     "raster drawing needs a dimension spec; supply the numbers read from the drawing "
     "(a raster image is not a vector drawing; dimensions cannot be guessed from pixels)"

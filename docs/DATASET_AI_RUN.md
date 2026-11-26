@@ -56,7 +56,23 @@ all 16 meshes watertight
   noted in the spec.
 - A correct bbox is not engineering sign-off.
 
+## Through the actual CAD Converter API
+
+The same 16 images and AI specs were then posted one by one to the live
+`POST /api/v1/conversion/convert` endpoint with a small HTTP harness:
+
+```
+elapsed 0.9s
+API DATASET RUN: 16/16 passed
+```
+
+Every response was `201`, reported the correct `source_format`
+(`jpg`, `jpeg`, `webp`, `png`, `avif`), an exact bbox, and `watertight: true`.
+One real failure surfaced here that the batch script had hidden: the HTTP route
+did not accept `.avif` even though the batch service did. Fixed and covered by a
+regression test.
+
 ## Verification
 
-Backend suite: **415 tests pass** (including the new same-stem regression),
+Backend suite: **420 tests pass** (including same-stem and AVIF regressions),
 Ruff clean.

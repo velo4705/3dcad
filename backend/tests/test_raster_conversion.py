@@ -21,6 +21,7 @@ JOBS_URL = "/api/v1/conversion/jobs"
 # dimension comes from the spec, never from decoding or measuring the image.
 _PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 40
 _WEBP = b"RIFF" + b"\x00" * 4 + b"WEBP" + b"\x00" * 40
+_AVIF = b"\x00\x00\x00\x18ftypavif" + b"\x00" * 40
 
 
 def _spec_json(**overrides) -> str:
@@ -49,7 +50,7 @@ def _dxf_bytes() -> bytes:
 
 def test_image_extensions_constant() -> None:
     assert IMAGE_EXTENSIONS == {
-        ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"
+        ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".avif"
     }
 
 
@@ -110,6 +111,19 @@ def test_raster_webp_inch_spec_overrides_form_numbers(client) -> None:
     assert body["name"] == "InchBracket"
     assert body["depth_mm"] == 0.5
     assert body["unit_scale_to_mm"] == 25.4
+
+
+def test_raster_avif_is_accepted(client) -> None:
+    assert ".avif" in IMAGE_EXTENSIONS
+    response = client.post(
+        CONVERT_URL,
+        files={"file": ("hook.avif", _AVIF, "image/avif")},
+        data={"spec": _spec_json(), "name": "Hook"},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["source_format"] == "avif"
+    assert body["output_bbox_mm"] == [100.0, 60.0, 8.0]
 
 
 @pytest.mark.parametrize("raw_spec", [None, "", "   "])
