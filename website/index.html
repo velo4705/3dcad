@@ -22,7 +22,7 @@
     <a href="#workspace">The workspace</a>
     <a href="#limits">What is real</a>
   </nav>
-  <a class="btn btn-primary" href="/cad-converter">Open the converter</a>
+  <a class="btn btn-primary" href="/app/cad-converter">Open the converter</a>
 </header>
 
 <main id="top">
@@ -32,7 +32,7 @@
         <h1>Draw it flat. Hold it in 3D.</h1>
         <p class="lead">Turn a 2D drawing into a solid measured against your numbers.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="/cad-converter">Convert a drawing</a>
+          <a class="btn btn-primary" href="/app/cad-converter">Convert a drawing</a>
         </div>
       </div>
       <figure class="hero-view ticks" id="viewer-figure">
@@ -50,11 +50,11 @@
     <div class="container figures-grid">
       <div class="figure-cell">
         <span class="figure-num measure">0.01<span class="unit">mm</span></span>
-        <span class="figure-label">Dimensional tolerance on DXF input</span>
+        <span class="figure-label">Dimensional tolerance on measured drawings</span>
       </div>
       <div class="figure-cell">
         <span class="figure-num measure">60 × 60 × 10<span class="unit">mm</span></span>
-        <span class="figure-label">Measured from a dimensioned drawing</span>
+        <span class="figure-label">Measured from an annotated drawing or spec</span>
       </div>
       <div class="figure-cell">
         <span class="figure-num figure-formats measure">OBJ, GLB, STL</span>
@@ -110,8 +110,8 @@
       <table>
         <thead><tr><th scope="col">Capability</th><th scope="col">Status</th><th scope="col">What it means</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Vector 2D to 3D</th><td>Real</td><td>Measured against the drawing, exported as meshes.</td></tr>
-          <tr><th scope="row">Photo of a drawing</th><td>Needs annotations</td><td>Dimensions must be readable or supplied by you.</td></tr>
+          <tr><th scope="row">DXF and SVG drawings</th><td>Real</td><td>Measured from coordinates in the drawing.</td></tr>
+          <tr><th scope="row">PNG, JPG and WEBP drawings</th><td>Needs a spec</td><td>Measured from numbers you read and supply, never from pixels.</td></tr>
           <tr><th scope="row">Demo pump workspace</th><td>Simulated</td><td>Illustrative geometry, not engineering CAD.</td></tr>
           <tr><th scope="row">Enterprise systems</th><td>Optional</td><td>Mock adapters only, no live connections.</td></tr>
         </tbody>
@@ -122,7 +122,7 @@
   <section class="close">
     <div class="container close-grid">
       <p class="statement">A measured model, not a guess.</p>
-      <div><a class="btn btn-primary" href="/cad-converter">Convert a drawing</a></div>
+      <div><a class="btn btn-primary" href="/app/cad-converter">Convert a drawing</a></div>
     </div>
   </section>
 </main>
@@ -131,7 +131,7 @@
   <div class="container footer-grid">
     <p class="footer-mark">3dcad</p>
     <nav aria-label="Footer">
-      <a href="/cad-converter">Live converter</a>
+      <a href="/app/cad-converter">Live converter</a>
       <a href="../docs/CAD_CONVERSION.md">How conversion works</a>
       <a href="../docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md">Limits and backlog</a>
     </nav>

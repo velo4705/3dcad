@@ -1,47 +1,16 @@
 {
   "version": 1,
-  "project": "dc6268e29029d616b29a3a769c65c6681cb52789",
+  "project": "4b7bccd7df593fe28aeb1f45e222e5ae9f3bc991",
   "ruledOut": [
-    "shell: <path>: line 1: .venv<path>: No such file or directory",
-    "shell: LWPOLYLINE closed True pts [(np.float64(0.0), np.float64(0.0)), (np.float64(10.0), np.float64(0.0))]"
+    "shell: Traceback (most recent call last):"
   ],
   "pivots": [
-    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: <path>: line 1: .venv<path>: No such file or directory; shell: LWPOLYLINE closed True pts [(np.float64(0.0), np.float64(0.0)), (np.float64(10.0), np.float64(0.0))].\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes."
+    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: Traceback (most recent call last):.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes."
   ],
   "strategies": [
     {
-      "signature": "shell: <path>: line 1: .venv<path>: No such file or directory",
-      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: <path>: line 1: .venv<path>: No such file or directory; shell: LWPOLYLINE closed True pts [(np.float64(0.0), np.float64(0.0)), (np.float64(10.0), np.float64(0.0))].\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a ",
-      "uses": 1,
-      "ineffective": false
-    },
-    {
-      "signature": "shell: LWPOLYLINE closed True pts [(np.float64(0.0), np.float64(0.0)), (np.float64(10.0), np.float64(0.0))]",
-      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: <path>: line 1: .venv<path>: No such file or directory; shell: LWPOLYLINE closed True pts [(np.float64(0.0), np.float64(0.0)), (np.float64(10.0), np.float64(0.0))].\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a ",
-      "uses": 1,
-      "ineffective": false
-    },
-    {
       "signature": "shell: Traceback (most recent call last):",
-      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: Traceback (most recent call last):; shell: Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB); shell: app<path>:20:25: UP017 [*] Use `datetime.UTC` alias; shell: Collecting opencv-python-headless<5,>=4.9.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search pr",
-      "uses": 1,
-      "ineffective": false
-    },
-    {
-      "signature": "shell: Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB)",
-      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: Traceback (most recent call last):; shell: Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB); shell: app<path>:20:25: UP017 [*] Use `datetime.UTC` alias; shell: Collecting opencv-python-headless<5,>=4.9.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search pr",
-      "uses": 1,
-      "ineffective": false
-    },
-    {
-      "signature": "shell: app<path>:20:25: UP017 [*] Use `datetime.UTC` alias",
-      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: Traceback (most recent call last):; shell: Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB); shell: app<path>:20:25: UP017 [*] Use `datetime.UTC` alias; shell: Collecting opencv-python-headless<5,>=4.9.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search pr",
-      "uses": 1,
-      "ineffective": false
-    },
-    {
-      "signature": "shell: Collecting opencv-python-headless<5,>=4.9",
-      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: Traceback (most recent call last):; shell: Downloading annotated_doc-0.0.7-py3-none-any.whl (5.3 kB); shell: app<path>:20:25: UP017 [*] Use `datetime.UTC` alias; shell: Collecting opencv-python-headless<5,>=4.9.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search pr",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: Traceback (most recent call last):.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and de",
       "uses": 1,
       "ineffective": false
     }

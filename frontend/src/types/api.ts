@@ -213,8 +213,10 @@ export interface CreateWorkOrderRequest {
   evidence_refs: string[]
 }
 
-/** Vector 2D → 3D conversion contract (real local converter, not simulated). */
-export type ConversionSourceFormat = 'dxf' | 'svg'
+/** 2D → 3D conversion contract (real local converter, not simulated).
+ * Vector sources (dxf/svg) are measured directly; raster sources are measured
+ * only from the numbers supplied in the dimension spec. */
+export type ConversionSourceFormat = string
 export type ConversionOperation = 'extrude' | 'revolve'
 export type ConversionUnitOverride = 'mm' | 'cm' | 'm' | 'in' | 'ft'
 
@@ -276,4 +278,6 @@ export interface ConvertDrawingRequest {
   depth_mm: number
   unit_override?: ConversionUnitOverride | ''
   name?: string
+  /** JSON dimension spec. Required for raster images; ignored for DXF/SVG. */
+  spec?: string
 }

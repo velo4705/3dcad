@@ -144,6 +144,23 @@ no job history. Use it when all you want is generation and downloading. The
 normal `/convert` endpoint persists metadata so the result appears in
 "Recent conversions" and can be re-downloaded later.
 
+## Direct raster upload (PNG, JPG, WEBP, ...)
+
+`POST /convert` and `POST /convert/download` now also accept `.png`, `.jpg`,
+`.jpeg`, `.webp`, `.bmp`, `.tif` and `.tiff`. A raster has no scale, so it
+requires a `spec` form field: a JSON object with the dimensions read from the
+drawing. The backend authors a measured DXF from that spec, converts it, and
+returns the same result/ZIP as a vector upload. Without a spec the request is
+rejected with a clear error; nothing is guessed from pixels.
+
+The CAD Converter page accepts these image types and exposes the spec as a JSON
+textarea. Vector files still work exactly as before and ignore `spec`.
+
+Verified through the Vercel-routed API: a WEBP upload with a 100 × 60 mm spec and
+a Ø10 hole produced `[100,60,8]`, `measurement_error_mm: 0.0`, watertight, with
+`source_format: webp`. 414 backend tests pass, including raster validation,
+missing/malformed spec rejection, temp-DXF cleanup and stateless ZIP output.
+
 ## Raster drawing datasets
 
 Folders of `.webp/.png/.jpg` drawings are handled by the batch pipeline in

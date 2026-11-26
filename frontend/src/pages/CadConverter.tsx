@@ -18,7 +18,7 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { EmptyState } from '../components/ui/empty-state'
 import { ErrorState } from '../components/ui/error-state'
-import { Field, Input } from '../components/ui/input'
+import { Field, Input, Textarea } from '../components/ui/input'
 import { Select } from '../components/ui/select'
 import { Skeleton } from '../components/ui/skeleton'
 import { StatusChip } from '../components/ui/status-chip'
@@ -37,9 +37,26 @@ import type {
 } from '../types/api'
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
-const VECTOR_EXTENSION = /\.(dxf|svg)$/i
+const RASTER_EXTENSION = /\.(png|jpe?g|webp|bmp|tiff?)$/i
+const SUPPORTED_EXTENSION = /\.(dxf|svg|png|jpe?g|webp|bmp|tiff?)$/i
+const ACCEPTED_FILES = '.dxf,.svg,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff'
 const EXPORT_FORMATS = ['obj', 'glb', 'stl'] as const
 type ExportFormat = (typeof EXPORT_FORMATS)[number]
+
+function isRasterFile(name: string): boolean {
+  return RASTER_EXTENSION.test(name)
+}
+
+function specErrorFor(raster: boolean, value: string): string | null {
+  if (!raster) return null
+  if (!value.trim()) return 'A dimension spec is required for raster drawings.'
+  try {
+    JSON.parse(value)
+  } catch {
+    return 'The dimension spec must be valid JSON.'
+  }
+  return null
+}
 
 function formatMm(value: number | null | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
@@ -100,6 +117,8 @@ export function CadConverter() {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [spec, setSpec] = useState('')
+  const [specError, setSpecError] = useState<string | null>(null)
   const [operation, setOperation] = useState<ConversionOperation>('extrude')
   const [depth, setDepth] = useState('12')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
@@ -110,10 +129,13 @@ export function CadConverter() {
 
   const handleFile = (incoming: File | null | undefined) => {
     setValidationError(null)
+    setSpecError(null)
     if (!incoming) return
-    if (!VECTOR_EXTENSION.test(incoming.name)) {
+    if (!SUPPORTED_EXTENSION.test(incoming.name)) {
       setFile(null)
-      setValidationError(`“${incoming.name}” is not a vector drawing. Only .dxf and .svg files are supported.`)
+      setValidationError(
+        `“${incoming.name}” is not a supported drawing. Use .dxf, .svg, or an image (.png, .jpg, .jpeg, .webp, .bmp, .tif, .tiff).`,
+      )
       return
     }
     if (incoming.size > MAX_FILE_BYTES) {
@@ -127,13 +149,14 @@ export function CadConverter() {
   const removeFile = () => {
     setFile(null)
     setValidationError(null)
+    setSpecError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const validate = (): string | null => {
-    if (!file) return 'Choose a DXF or SVG drawing to convert.'
-    if (!VECTOR_EXTENSION.test(file.name)) {
-      return 'Only .dxf and .svg vector drawings are supported. Raster images cannot be converted locally.'
+    if (!file) return 'Choose a DXF, SVG, or raster drawing to convert.'
+    if (!SUPPORTED_EXTENSION.test(file.name)) {
+      return 'Only .dxf, .svg, and the listed image formats are supported.'
     }
     if (file.size > MAX_FILE_BYTES) return 'The selected drawing exceeds the 20 MB upload limit.'
     const parsedDepth = Number.parseFloat(depth)
@@ -147,7 +170,9 @@ export function CadConverter() {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const error = validate()
-    if (error) {
+    const problem = file ? specErrorFor(isRasterFile(file.name), spec) : null
+    setSpecError(problem)
+    if (error || problem) {
       setValidationError(error)
       return
     }
@@ -160,6 +185,7 @@ export function CadConverter() {
       depth_mm: Number.parseFloat(depth),
       unit_override: unitOverride || undefined,
       name: name.trim() || undefined,
+      spec: spec.trim() || undefined,
     }
     convert.mutate(request, {
       onSuccess: (conversion) => {
@@ -188,27 +214,28 @@ export function CadConverter() {
     measurementError === null || measurementError <= 0.01 ? 'ok' : 'warn'
   const localConverter = capabilities.data?.local_vector_converter
   const localAvailable = localConverter?.status === 'available'
+  const isRaster = file ? isRasterFile(file.name) : false
 
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        eyebrow="Workspace · Vector CAD"
+        eyebrow="Workspace · 2D to 3D CAD"
         title="CAD Converter"
-        description="Turn a 2D vector drawing into a real 3D solid. The local converter reads exact drawing coordinates and units, builds the mesh by extrusion or revolution, and reports measured dimensions — no image tracing or guessed scale."
+        description="Turn a 2D drawing into a real 3D solid. Vector drawings (DXF/SVG) are measured directly from their exact coordinates and units. For a raster photo, dimensions come only from the numbers you provide in the spec — nothing is traced or guessed from the image."
       />
 
       <DemoBanner
-        message="Vector drawings only (DXF/SVG). Local conversion reads exact drawing coordinates and units — no raster photo tracing, no guessed dimensions. Engineering review is still required before any model is trusted for manufacturing."
+        message="Vector drawings are measured directly. Raster images are measured only from the numbers in your dimension spec — the photo alone provides no dimensions. Engineering review is still required before any model is trusted for manufacturing."
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <SectionCard
           title="New conversion"
-          description="Upload a vector drawing and choose how the solid is built"
+          description="Upload a drawing or photo and choose how the solid is built"
         >
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
-              <p className="eyebrow mb-2">Source drawing</p>
+              <p className="eyebrow mb-2">Source drawing or photo</p>
               <label
                 htmlFor="cad-converter-file"
                 onDragOver={(event) => event.preventDefault()}
@@ -223,18 +250,18 @@ export function CadConverter() {
               >
                 <UploadCloud className="h-6 w-6 text-accent" />
                 <span className="text-sm font-medium text-ink">
-                  {file ? file.name : 'Choose a DXF or SVG drawing'}
+                  {file ? file.name : 'Choose a drawing or photo'}
                 </span>
                 <span className="text-[11px] text-subtle">
                   {file
                     ? `${fileSize(file.size)} · click to replace or drop another file`
-                    : 'Drop a file here or click to browse · .dxf / .svg only · max 20 MB'}
+                    : 'Drop a file here or click to browse · .dxf / .svg or image · max 20 MB'}
                 </span>
                 <input
                   ref={fileInputRef}
                   id="cad-converter-file"
                   type="file"
-                  accept=".dxf,.svg"
+                  accept={ACCEPTED_FILES}
                   className="sr-only"
                   onChange={(event) => handleFile(event.target.files?.[0] ?? null)}
                 />
@@ -312,6 +339,29 @@ export function CadConverter() {
               </Field>
             </div>
 
+            <Field
+              label="Dimension spec (JSON)"
+              required={isRaster}
+              hint={
+                isRaster
+                  ? 'Required for this photo. Read the numbers from the drawing; nothing is guessed.'
+                  : 'Required for photos. Read the numbers from the drawing; nothing is guessed. Optional and ignored for DXF/SVG.'
+              }
+              error={specError ?? undefined}
+            >
+              <Textarea
+                id="cad-converter-spec"
+                value={spec}
+                onChange={(event) => {
+                  setSpec(event.target.value)
+                  if (specError) setSpecError(null)
+                }}
+                placeholder={'{"units":"mm","outer":{"points":[[0,0],[100,0],[100,50],[0,50]]}}'}
+                className="min-h-[96px] font-mono text-xs"
+                spellCheck={false}
+              />
+            </Field>
+
             {convert.isError ? (
               <ErrorState
                 title="Conversion failed"
@@ -322,7 +372,7 @@ export function CadConverter() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <p className="max-w-[220px] text-[11px] leading-relaxed text-subtle">
-                No raster tracing. Dimensions come from the drawing itself.
+                Vectors are measured directly. Photos are measured only from the numbers in your spec — never from the image itself.
               </p>
               <Button type="submit" disabled={convert.isPending}>
                 {convert.isPending ? (
@@ -359,7 +409,7 @@ export function CadConverter() {
             <>
               <SectionCard
                 title="Measurement & topology"
-                description="Reported by the converter from the generated mesh and the drawing — not estimates"
+                description="Reported by the converter from the generated mesh and the drawing or supplied spec — not estimated from an image"
               >
                 <div className="grid gap-3 sm:grid-cols-2">
                   <MetricTile
@@ -588,7 +638,7 @@ export function CadConverter() {
           ) : !jobs.data || jobs.data.length === 0 ? (
             <EmptyState
               title="No conversions yet"
-              description="Your converted drawings will appear here. Pick one to inspect its preview, dimensions and exports."
+              description="Your converted drawings and photos will appear here. Pick one to inspect its preview, dimensions and exports."
               icon={<Box className="h-5 w-5" />}
             />
           ) : (

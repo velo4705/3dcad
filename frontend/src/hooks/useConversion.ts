@@ -37,6 +37,7 @@ export function useConvertDrawing() {
       form.append('depth_mm', String(request.depth_mm))
       if (request.unit_override) form.append('unit_override', request.unit_override)
       if (request.name?.trim()) form.append('name', request.name.trim())
+      if (request.spec?.trim()) form.append('spec', request.spec.trim())
       return api.postForm<ConversionResult>('/conversion/convert', form)
     },
     onSuccess: () => {

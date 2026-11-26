@@ -5,12 +5,16 @@ from __future__ import annotations
 import io
 import json
 import shutil
+import tempfile
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 
+from app.adapters.drawing_spec_adapter import validate_spec
 from app.convert.converter import (
     VECTOR_EXTENSIONS,
     ConversionError,
@@ -18,29 +22,125 @@ from app.convert.converter import (
     new_job_id,
 )
 from app.convert.exporters import MEDIA_TYPES, job_directory
+from app.convert.spec_author import author_dxf
 from app.core.config import settings
-from app.core.security import UploadValidationError, save_upload
+from app.core.security import UploadValidationError, save_upload, validate_upload
 from app.schemas.conversion import ConversionCapabilities, ConversionResult
 from app.services import conversion_service
 
 router = APIRouter(prefix="/conversion", tags=["conversion"])
 
 _ALLOWED_UNITS = frozenset({"mm", "cm", "m", "in", "inch", "ft"})
-_RASTER_MESSAGE = (
-    "raster image is not a vector drawing; supply DXF or SVG for metric conversion"
+IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"})
+_RASTER_SPEC_REQUIRED = (
+    "raster drawing needs a dimension spec; supply the numbers read from the drawing "
+    "(a raster image is not a vector drawing; dimensions cannot be guessed from pixels)"
 )
+
+
+def _parse_raster_spec(raw_spec: str | None) -> dict:
+    """Parse and validate the dimension spec that accompanies a raster upload."""
+    if raw_spec is None or not raw_spec.strip():
+        raise HTTPException(status_code=400, detail=_RASTER_SPEC_REQUIRED)
+    try:
+        parsed = json.loads(raw_spec)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"invalid dimension spec JSON: {exc}") from exc
+    try:
+        return validate_spec(parsed)
+    except (TypeError, ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=f"invalid dimension spec: {exc}") from exc
+
+
+@contextmanager
+def _authored_dxf(spec: dict) -> Iterator[Path]:
+    """Author a measured DXF from a spec, removing it (and its sidecar) after use."""
+    with tempfile.TemporaryDirectory(prefix="visualiq-raster-") as directory:
+        authored = Path(directory) / "authored.dxf"
+        try:
+            author_dxf(spec, authored)
+        except (TypeError, ValueError, KeyError) as exc:
+            raise HTTPException(
+                status_code=400, detail=f"could not author DXF from dimension spec: {exc}"
+            ) from exc
+        yield authored
+
+
+def _run_conversion(
+    path: Path,
+    *,
+    operation: str,
+    depth_mm: float,
+    unit_override: str | None,
+    name: str,
+    source_filename: str,
+) -> dict:
+    """Convert one file through the real converter, mapping failures to clear 400s."""
+    try:
+        return convert_file(
+            path,
+            operation=operation,
+            depth_mm=depth_mm,
+            unit_override=unit_override,
+            name=name,
+            job_id=new_job_id(),
+            source_filename=source_filename,
+        )
+    except ConversionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"conversion failed: {exc}") from exc
+
+
+def _convert_raster(
+    *,
+    spec: dict,
+    content: bytes,
+    original_name: str,
+    suffix: str,
+    name: str | None,
+) -> dict:
+    """Build a solid from the spec's numbers, labelled with the image's format."""
+    try:
+        display_name = validate_upload(
+            original_name, len(content), IMAGE_EXTENSIONS, settings.max_upload_bytes
+        )
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # For raster input the spec's numbers are authoritative: the form's depth and
+    # unit fields must not rescale an already-measured, authored DXF.
+    operation = str(spec.get("operation", "extrude"))
+    depth_mm = float(spec.get("depth_mm", 10.0))
+    with _authored_dxf(spec) as authored:
+        result = _run_conversion(
+            authored,
+            operation=operation,
+            depth_mm=depth_mm,
+            unit_override=None,
+            name=name or Path(display_name).stem,
+            source_filename=display_name,
+        )
+    result["source_format"] = suffix[1:]
+    return result
 
 
 @router.post("/convert", response_model=ConversionResult, status_code=201)
 async def convert_upload(
     request: Request,
-    file: UploadFile = File(..., description="DXF or SVG vector drawing"),
+    file: UploadFile = File(..., description="DXF, SVG or raster drawing"),
     operation: str = Form("extrude"),
     depth_mm: float = Form(10.0),
     unit_override: str | None = Form(None),
     name: str | None = Form(None),
+    spec: str | None = Form(None, description="JSON dimension spec for raster drawings"),
 ) -> ConversionResult:
-    """Convert an uploaded vector drawing into a verified 3D solid."""
+    """Convert an uploaded drawing into a verified, dimensionally-correct solid.
+
+    Vector drawings (DXF/SVG) use their own coordinates and ignore ``spec``.
+    Raster drawings have no scale, so they require ``spec`` with the numbers
+    actually read from the image; pixels are never used as measurements.
+    """
     if operation not in {"extrude", "revolve"}:
         raise HTTPException(
             status_code=400,
@@ -63,45 +163,52 @@ async def convert_upload(
 
     original_name = file.filename or "drawing"
     suffix = Path(original_name).suffix.lower()
-    if suffix not in VECTOR_EXTENSIONS:
-        detail = (
-            _RASTER_MESSAGE
-            if suffix in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tif", ".tiff"}
-            else f"unsupported file type '{suffix or 'none'}'; supply DXF or SVG for metric conversion"
+    is_raster = suffix in IMAGE_EXTENSIONS
+    if suffix not in VECTOR_EXTENSIONS and not is_raster:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"unsupported file type '{suffix or 'none'}'; supply DXF, SVG or a "
+                "raster drawing with a dimension spec"
+            ),
         )
-        raise HTTPException(status_code=400, detail=detail)
+    raster_spec = _parse_raster_spec(spec) if is_raster else None
 
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
 
-    try:
-        display_name, stored_path = save_upload(
-            settings.uploads_dir,
-            original_name,
-            content,
-            VECTOR_EXTENSIONS,
-            settings.max_upload_bytes,
+    if is_raster:
+        result = _convert_raster(
+            spec=raster_spec,
+            content=content,
+            original_name=original_name,
+            suffix=suffix,
+            name=name,
         )
-    except UploadValidationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        try:
+            display_name, stored_path = save_upload(
+                settings.uploads_dir,
+                original_name,
+                content,
+                VECTOR_EXTENSIONS,
+                settings.max_upload_bytes,
+            )
+        except UploadValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    try:
-        result = convert_file(
-            stored_path,
-            operation=operation,
-            depth_mm=depth_mm,
-            unit_override=unit_override,
-            name=name or Path(display_name).stem,
-            job_id=new_job_id(),
-            source_filename=display_name,
-        )
-    except ConversionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"conversion failed: {exc}") from exc
-    finally:
-        stored_path.unlink(missing_ok=True)
+        try:
+            result = _run_conversion(
+                stored_path,
+                operation=operation,
+                depth_mm=depth_mm,
+                unit_override=unit_override,
+                name=name or Path(display_name).stem,
+                source_filename=display_name,
+            )
+        finally:
+            stored_path.unlink(missing_ok=True)
 
     conversion_service.save_result(result)
     return ConversionResult.model_validate(result)
@@ -110,11 +217,12 @@ async def convert_upload(
 @router.post("/convert/download", response_class=Response)
 async def convert_download(
     request: Request,
-    file: UploadFile = File(..., description="DXF or SVG vector drawing"),
+    file: UploadFile = File(..., description="DXF, SVG or raster drawing"),
     operation: str = Form("extrude"),
     depth_mm: float = Form(10.0),
     unit_override: str | None = Form(None),
     name: str | None = Form(None),
+    spec: str | None = Form(None, description="JSON dimension spec for raster drawings"),
 ) -> Response:
     """Stateless conversion: convert, then return a ZIP; persist nothing.
 
@@ -132,41 +240,56 @@ async def convert_download(
 
     original_name = file.filename or "drawing"
     suffix = Path(original_name).suffix.lower()
-    if suffix not in VECTOR_EXTENSIONS:
-        raise HTTPException(status_code=400, detail="supply DXF or SVG for metric conversion")
+    is_raster = suffix in IMAGE_EXTENSIONS
+    if suffix not in VECTOR_EXTENSIONS and not is_raster:
+        raise HTTPException(
+            status_code=400,
+            detail="supply DXF, SVG or a raster drawing with a dimension spec",
+        )
+    raster_spec = _parse_raster_spec(spec) if is_raster else None
+
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
 
-    try:
-        display_name, stored_path = save_upload(
-            settings.uploads_dir, original_name, content, VECTOR_EXTENSIONS, settings.max_upload_bytes
+    if is_raster:
+        result = _convert_raster(
+            spec=raster_spec,
+            content=content,
+            original_name=original_name,
+            suffix=suffix,
+            name=name,
         )
-    except UploadValidationError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        try:
+            display_name, stored_path = save_upload(
+                settings.uploads_dir,
+                original_name,
+                content,
+                VECTOR_EXTENSIONS,
+                settings.max_upload_bytes,
+            )
+        except UploadValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    job_id = new_job_id()
-    try:
-        result = convert_file(
-            stored_path,
-            operation=operation,
-            depth_mm=depth_mm,
-            unit_override=unit_override,
-            name=name or Path(display_name).stem,
-            job_id=job_id,
-            source_filename=display_name,
-        )
-    except ConversionError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    finally:
-        stored_path.unlink(missing_ok=True)
+        try:
+            result = _run_conversion(
+                stored_path,
+                operation=operation,
+                depth_mm=depth_mm,
+                unit_override=unit_override,
+                name=name or Path(display_name).stem,
+                source_filename=display_name,
+            )
+        finally:
+            stored_path.unlink(missing_ok=True)
 
-    job_dir = job_directory(job_id)
+    job_dir = job_directory(result["id"])
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("result.json", json.dumps(result, indent=2))
         for fmt in ("obj", "glb", "stl"):
-            artifact = job_dir / f"{job_id}.{fmt}"
+            artifact = job_dir / f"{result['id']}.{fmt}"
             if artifact.exists():
                 archive.write(artifact, f"{result['name']}.{fmt}")
     shutil.rmtree(job_dir, ignore_errors=True)
