@@ -27,6 +27,7 @@ if str(BACKEND) not in sys.path:
 from app.convert.converter import convert_file  # noqa: E402
 from app.convert.exporters import job_directory  # noqa: E402
 from app.convert.geometry import ConversionError  # noqa: E402
+from app.services import conversion_service  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,6 +74,9 @@ def main() -> int:
     except ConversionError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+    # Register the job so the REST API and Three.js viewer can load it too.
+    conversion_service.save_result(result)
 
     source_dir = job_directory(result["id"])
     if args.out:

@@ -265,6 +265,33 @@ cases (custom size, custom camera, `--max-faces`); and 4 rejection cases
 The capped-face render was visually inspected: proper mesh simplification
 keeps the model coherent (face stride-sampling was replaced after testing).
 
+## User drawing — bracket conversion test
+
+A picture of a dimensioned bracket (60 mm wide, 20 + 30 left vertical chain,
+30 mm to the upper hole, 25 mm right ledge, 10 mm lower-hole centre height,
+R10 fillets) was reconstructed into a DXF with sampled R10 arcs and two holes,
+then converted through the `3dcad` skill:
+
+```
+bbox: [60.0, 60.0, 10.0]  watertight: True  holes: 2  faces: 8608
+declared dimensions: [60.0, 60.0]  measurement_error_mm: 0.0
+```
+
+Two shaded PNG previews from different camera angles matched the source
+drawing's outline. The same job was loaded into the actual **Three.js** viewer
+at `/cad-converter`: preview ready, bbox `60 × 60 × 10`, "Closed solid", **0
+console errors**.
+
+Testing found that CLI conversions were not persisted as API jobs, so they
+could not be opened in the Three.js viewer. `scripts/convert_2d_to_3d.py` now
+calls `conversion_service.save_result()`; the job appeared in `/jobs` and
+loaded in the viewer. A regression test (`tests/test_skill_cli.py`) covers it.
+
+Features the picture did **not** annotate (overall height 60, depth 10 mm,
+upper hole centre y = 50 and radius 6, lower hole centre x = 45 and radius 8)
+were estimated from the drawing and reported to the user. All annotated
+dimensions were honoured exactly.
+
 ## 3dcad skill and picture-input workflow
 
 The skill was renamed from `cad-2d-to-3d` to **`3dcad`** (both OpenCode-native
