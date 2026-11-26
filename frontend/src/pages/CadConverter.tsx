@@ -119,6 +119,9 @@ export function CadConverter() {
   const [validationError, setValidationError] = useState<string | null>(null)
   const [spec, setSpec] = useState('')
   const [specError, setSpecError] = useState<string | null>(null)
+  const [simpleWidth, setSimpleWidth] = useState('100')
+  const [simpleHeight, setSimpleHeight] = useState('60')
+  const [simpleThickness, setSimpleThickness] = useState('10')
   const [operation, setOperation] = useState<ConversionOperation>('extrude')
   const [depth, setDepth] = useState('12')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
@@ -153,12 +156,33 @@ export function CadConverter() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
+  const simpleSpec = (): string => {
+    const width = Number.parseFloat(simpleWidth)
+    const height = Number.parseFloat(simpleHeight)
+    const thickness = Number.parseFloat(simpleThickness)
+    return JSON.stringify({
+      units: 'mm',
+      outer: { shape: 'rectangle', width, height },
+      holes: [],
+      depth_mm: thickness,
+      operation: 'extrude',
+    })
+  }
+
   const validate = (): string | null => {
     if (!file) return 'Choose a DXF, SVG, or raster drawing to convert.'
     if (!SUPPORTED_EXTENSION.test(file.name)) {
       return 'Only .dxf, .svg, and the listed image formats are supported.'
     }
     if (file.size > MAX_FILE_BYTES) return 'The selected drawing exceeds the 20 MB upload limit.'
+    if (isRasterFile(file.name) && !spec.trim()) {
+      const values = [simpleWidth, simpleHeight, simpleThickness].map(Number.parseFloat)
+      if (values.some((value) => !Number.isFinite(value) || value <= 0)) {
+        return 'Enter a width, height and thickness greater than 0 mm.'
+      }
+      if (values.some((value) => value > 100_000)) return 'Measurements must be 100,000 mm or less.'
+      return null
+    }
     const parsedDepth = Number.parseFloat(depth)
     if (!Number.isFinite(parsedDepth) || parsedDepth <= 0) {
       return 'Enter a depth greater than 0 mm.'
@@ -170,7 +194,7 @@ export function CadConverter() {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const error = validate()
-    const problem = file ? specErrorFor(isRasterFile(file.name), spec) : null
+    const problem = file && spec.trim() ? specErrorFor(isRasterFile(file.name), spec) : null
     setSpecError(problem)
     if (error || problem) {
       setValidationError(error)
@@ -179,13 +203,14 @@ export function CadConverter() {
     if (!file) return
 
     setValidationError(null)
+    const raster = isRasterFile(file.name)
     const request: ConvertDrawingRequest = {
       file,
-      operation,
-      depth_mm: Number.parseFloat(depth),
-      unit_override: unitOverride || undefined,
+      operation: raster ? 'extrude' : operation,
+      depth_mm: raster ? Number.parseFloat(simpleThickness) : Number.parseFloat(depth),
+      unit_override: raster ? undefined : unitOverride || undefined,
       name: name.trim() || undefined,
-      spec: spec.trim() || undefined,
+      spec: raster ? spec.trim() || simpleSpec() : undefined,
     }
     convert.mutate(request, {
       onSuccess: (conversion) => {
@@ -221,11 +246,11 @@ export function CadConverter() {
       <PageHeader
         eyebrow="Workspace · 2D to 3D CAD"
         title="CAD Converter"
-        description="Turn a 2D drawing into a real 3D solid. Vector drawings (DXF/SVG) are measured directly from their exact coordinates and units. For a raster photo, dimensions come only from the numbers you provide in the spec — nothing is traced or guessed from the image."
+        description="Turn a 2D drawing into a real 3D solid. Vector drawings (DXF/SVG) are measured directly from their exact coordinates and units. For a photo, give the width, height and thickness from the drawing — nothing is traced or guessed from the image."
       />
 
       <DemoBanner
-        message="Vector drawings are measured directly. Raster images are measured only from the numbers in your dimension spec — the photo alone provides no dimensions. Engineering review is still required before any model is trusted for manufacturing."
+        message="Vector drawings are measured directly. For a photo, enter the width, height and thickness printed in the drawing — the image alone has no scale. Engineering review is still required before any model is trusted for manufacturing."
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -288,47 +313,53 @@ export function CadConverter() {
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Operation" required>
-                <Select
-                  value={operation}
-                  onChange={(event) => setOperation(event.target.value as ConversionOperation)}
-                >
-                  <option value="extrude">Extrude — flat profile to solid</option>
-                  <option value="revolve">Revolve — profile around axis</option>
-                </Select>
-              </Field>
-              <Field label="Depth / height" required>
-                <div className="relative">
-                  <Input
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step="0.1"
-                    value={depth}
-                    onChange={(event) => setDepth(event.target.value)}
-                    placeholder="e.g. 12"
-                    className="pr-11"
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-subtle">
-                    mm
-                  </span>
-                </div>
-              </Field>
-              <Field label="Unit override" hint="Auto uses the units declared in the drawing">
-                <Select
-                  value={unitOverride}
-                  onChange={(event) =>
-                    setUnitOverride(event.target.value as '' | ConversionUnitOverride)
-                  }
-                >
-                  <option value="">Auto (from drawing)</option>
-                  <option value="mm">Millimetres (mm)</option>
-                  <option value="cm">Centimetres (cm)</option>
-                  <option value="m">Metres (m)</option>
-                  <option value="in">Inches (in)</option>
-                  <option value="ft">Feet (ft)</option>
-                </Select>
-              </Field>
+              {isRaster ? (
+                <>
+                  <Field label="Width" required hint="The width printed in the drawing, in mm">
+                    <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleWidth}
+                      onChange={(event) => setSimpleWidth(event.target.value)} />
+                  </Field>
+                  <Field label="Height" required hint="The height printed in the drawing, in mm">
+                    <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleHeight}
+                      onChange={(event) => setSimpleHeight(event.target.value)} />
+                  </Field>
+                  <Field label="Thickness" required hint="A flat drawing has no depth; tell us how thick to make it">
+                    <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleThickness}
+                      onChange={(event) => setSimpleThickness(event.target.value)} />
+                  </Field>
+                </>
+              ) : (
+                <>
+                  <Field label="Operation" required>
+                    <Select
+                      value={operation}
+                      onChange={(event) => setOperation(event.target.value as ConversionOperation)}
+                    >
+                      <option value="extrude">Extrude — flat profile to solid</option>
+                      <option value="revolve">Revolve — profile around axis</option>
+                    </Select>
+                  </Field>
+                  <Field label="Depth / height" required>
+                    <Input type="number" inputMode="decimal" min="0" step="0.1" value={depth}
+                      onChange={(event) => setDepth(event.target.value)} placeholder="e.g. 12" />
+                  </Field>
+                  <Field label="Unit override" hint="Auto uses the units declared in the drawing">
+                    <Select
+                      value={unitOverride}
+                      onChange={(event) =>
+                        setUnitOverride(event.target.value as '' | ConversionUnitOverride)
+                      }
+                    >
+                      <option value="">Auto (from drawing)</option>
+                      <option value="mm">Millimetres (mm)</option>
+                      <option value="cm">Centimetres (cm)</option>
+                      <option value="m">Metres (m)</option>
+                      <option value="in">Inches (in)</option>
+                      <option value="ft">Feet (ft)</option>
+                    </Select>
+                  </Field>
+                </>
+              )}
               <Field label="Result name" hint="Optional label for exports and history">
                 <Input
                   value={name}
@@ -339,28 +370,29 @@ export function CadConverter() {
               </Field>
             </div>
 
-            <Field
-              label="Dimension spec (JSON)"
-              required={isRaster}
-              hint={
-                isRaster
-                  ? 'Required for this photo. Read the numbers from the drawing; nothing is guessed.'
-                  : 'Required for photos. Read the numbers from the drawing; nothing is guessed. Optional and ignored for DXF/SVG.'
-              }
-              error={specError ?? undefined}
-            >
-              <Textarea
-                id="cad-converter-spec"
-                value={spec}
-                onChange={(event) => {
-                  setSpec(event.target.value)
-                  if (specError) setSpecError(null)
-                }}
-                placeholder={'{"units":"mm","outer":{"points":[[0,0],[100,0],[100,50],[0,50]]}}'}
-                className="min-h-[96px] font-mono text-xs"
-                spellCheck={false}
-              />
-            </Field>
+            {isRaster ? (
+              <details className="rounded-lg border border-line bg-surface/40 p-3">
+                <summary className="cursor-pointer text-xs text-muted">
+                  Advanced: custom dimension spec (JSON)
+                </summary>
+                <p className="mt-2 text-[11px] leading-relaxed text-subtle">
+                  Simple mode above builds a rectangular plate. Use this for holes, circles or
+                  profiles. Leave it empty to use the width, height and thickness above.
+                </p>
+                <Textarea
+                  id="cad-converter-spec"
+                  value={spec}
+                  onChange={(event) => {
+                    setSpec(event.target.value)
+                    if (specError) setSpecError(null)
+                  }}
+                  placeholder={'{"units":"mm","outer":{"shape":"circle","diameter":100},"holes":[],"depth_mm":10}'}
+                  className="mt-2 min-h-[96px] font-mono text-xs"
+                  spellCheck={false}
+                />
+                {specError ? <p className="mt-2 text-xs text-danger" role="alert">{specError}</p> : null}
+              </details>
+            ) : null}
 
             {convert.isError ? (
               <ErrorState
@@ -372,7 +404,7 @@ export function CadConverter() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <p className="max-w-[220px] text-[11px] leading-relaxed text-subtle">
-                Vectors are measured directly. Photos are measured only from the numbers in your spec — never from the image itself.
+                Vectors are measured directly. Photos are measured only from the numbers you enter — never from the image itself.
               </p>
               <Button type="submit" disabled={convert.isPending}>
                 {convert.isPending ? (
