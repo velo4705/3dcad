@@ -136,6 +136,14 @@ a measured DXF, and how to verify the result.
 
 ---
 
+## Stateless generate-and-download
+
+No database is needed to convert a drawing. `POST /convert/download` returns one
+ZIP with `result.json` and the OBJ/GLB/STL files in the same response and keeps
+no job history. Use it when all you want is generation and downloading. The
+normal `/convert` endpoint persists metadata so the result appears in
+"Recent conversions" and can be re-downloaded later.
+
 ## Raster drawing datasets
 
 Folders of `.webp/.png/.jpg` drawings are handled by the batch pipeline in

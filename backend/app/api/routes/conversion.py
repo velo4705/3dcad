@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import io
+import json
+import shutil
+import zipfile
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from app.convert.converter import (
@@ -13,7 +17,7 @@ from app.convert.converter import (
     convert_file,
     new_job_id,
 )
-from app.convert.exporters import MEDIA_TYPES
+from app.convert.exporters import MEDIA_TYPES, job_directory
 from app.core.config import settings
 from app.core.security import UploadValidationError, save_upload
 from app.schemas.conversion import ConversionCapabilities, ConversionResult
@@ -88,7 +92,7 @@ async def convert_upload(
             operation=operation,
             depth_mm=depth_mm,
             unit_override=unit_override,
-            name=name or None,
+            name=name or Path(display_name).stem,
             job_id=new_job_id(),
             source_filename=display_name,
         )
@@ -101,6 +105,78 @@ async def convert_upload(
 
     conversion_service.save_result(result)
     return ConversionResult.model_validate(result)
+
+
+@router.post("/convert/download", response_class=Response)
+async def convert_download(
+    request: Request,
+    file: UploadFile = File(..., description="DXF or SVG vector drawing"),
+    operation: str = Form("extrude"),
+    depth_mm: float = Form(10.0),
+    unit_override: str | None = Form(None),
+    name: str | None = Form(None),
+) -> Response:
+    """Stateless conversion: convert, then return a ZIP; persist nothing.
+
+    Needs only a writable temp directory. No database and no cross-request
+    storage are used. OBJ/GLB/STL plus result.json are returned in one body.
+    """
+    if operation not in {"extrude", "revolve"}:
+        raise HTTPException(status_code=400, detail="operation must be 'extrude' or 'revolve'")
+    raw_form = await request.form()
+    raw_unit = raw_form.get("unit_override")
+    if isinstance(raw_unit, str) and not raw_unit.strip():
+        raise HTTPException(status_code=400, detail="unit_override must not be empty; omit it")
+    if unit_override is not None and unit_override.strip().lower() not in _ALLOWED_UNITS:
+        raise HTTPException(status_code=400, detail="unit_override must be one of mm, cm, m, in, inch, ft")
+
+    original_name = file.filename or "drawing"
+    suffix = Path(original_name).suffix.lower()
+    if suffix not in VECTOR_EXTENSIONS:
+        raise HTTPException(status_code=400, detail="supply DXF or SVG for metric conversion")
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="uploaded file is empty")
+
+    try:
+        display_name, stored_path = save_upload(
+            settings.uploads_dir, original_name, content, VECTOR_EXTENSIONS, settings.max_upload_bytes
+        )
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    job_id = new_job_id()
+    try:
+        result = convert_file(
+            stored_path,
+            operation=operation,
+            depth_mm=depth_mm,
+            unit_override=unit_override,
+            name=name or Path(display_name).stem,
+            job_id=job_id,
+            source_filename=display_name,
+        )
+    except ConversionError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        stored_path.unlink(missing_ok=True)
+
+    job_dir = job_directory(job_id)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("result.json", json.dumps(result, indent=2))
+        for fmt in ("obj", "glb", "stl"):
+            artifact = job_dir / f"{job_id}.{fmt}"
+            if artifact.exists():
+                archive.write(artifact, f"{result['name']}.{fmt}")
+    shutil.rmtree(job_dir, ignore_errors=True)
+
+    safe_name = "".join(c if c.isalnum() or c in "-_" else "_" for c in (result["name"] or "model"))
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_3dcad.zip"'},
+    )
 
 
 @router.get("/jobs", response_model=list[ConversionResult])

@@ -51,9 +51,36 @@ Locally: `npx vercel@latest login` (interactive), then `npx vercel@latest deploy
 `--temporary` deployments return **HTTP 403** until claimed in a logged-in
 browser at the printed `claimUrl`.
 
-## The honest limitation: the Python backend
+## You only need generation and download? Then no database
 
-The FastAPI backend is **not** a drop-in Vercel serverless function here:
+The **conversion core does not use SQLite at all**. `convert_file()` reads a DXF/SVG,
+builds the solid, verifies it and writes OBJ/GLB/STL. The database and job
+metadata exist for the *other* app features (assets, knowledge, copilot, work
+orders) and for "Recent conversions" history.
+
+For a pure generate-and-download flow use:
+
+```
+POST /api/v1/conversion/convert/download
+```
+
+It returns one `application/zip` containing `result.json` plus the OBJ/GLB/STL
+files, writes only to a temporary directory, and removes it before responding.
+Nothing is persisted, and a follow-up `GET /conversion/{id}` returns 404 by
+design. Verified: a 200 response with `result.json`, `plate.obj`, `plate.glb`,
+`plate.stl`, `[100,60,8]`, watertight, zero retained job directories.
+
+That makes the converter itself a good fit for serverless. Keep in mind:
+
+- it still needs a **writable temp directory** (set `VISUALIQ_DATA_DIR=/tmp` on Vercel);
+- the compiled wheels (shapely, trimesh, manifold3d, ezdxf) must be available in
+  the serverless Python runtime. The app frontend on Vercel can call this
+  endpoint directly if those wheels are provided.
+
+## The honest limitation: the full Python backend
+
+The *full* FastAPI app (with assets, knowledge, copilot, work orders and history)
+is **not** a drop-in Vercel serverless function here:
 
 - It writes to `backend/data/` — a SQLite DB (`visualiq.db`), uploaded originals,
   and `data/conversions/{id}/` OBJ/GLB/STL. Vercel serverless has a **read-only
