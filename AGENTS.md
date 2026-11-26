@@ -82,6 +82,13 @@ All endpoints are under `/api/v1`. When changing a route, update
 are documented in the root `README.md` and were the shared contract used to
 build both halves.
 
+## Git identity
+
+Use the repository's configured Git identity for every commit. Never pass
+`-c user.name=...` or `-c user.email=...` overrides: this repo belongs to the
+user's GitHub account (`velo4705 <velocity4293@gmail.com>`) and Vercel blocks
+deployments whose commit author is an agent identity.
+
 ## Working style
 
 - Preserve working code; make incremental changes and re-run the checks above.
