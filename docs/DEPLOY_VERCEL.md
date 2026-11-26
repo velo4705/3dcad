@@ -32,7 +32,7 @@ The promo site comes first: the repo root has a `vercel.json` using Vercel **Ser
 - service `website` (`website/`, static) owns `/`
 - service `frontend` (`frontend/`, Vite, `base: '/app/'`) owns `/app`
 - service `backend` (`backend/`, FastAPI, entrypoint `app.main:app`) owns `/api`
-- public rewrites, most specific first: `/api/(.*)` → `backend`, `/app` and `/app/(.*)` → `frontend`, catch-all `/(.*)` → `website`
+- public rewrites, most specific first: `/api/(.*)` → `backend`, `/app` and `/app/(.*)` → `frontend` with `path: "/"` and `"/$1"` so the service finds its built files while the browser keeps the `/app` URL, catch-all `/(.*)` → `website`
 - binding on `frontend`: `{type: service, service: backend, format: url, env: BACKEND_URL}`
 
 Both services are internal until a top-level rewrite targets them. Frontend
