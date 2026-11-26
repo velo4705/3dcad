@@ -1,0 +1,27 @@
+[
+ {
+  "shape": "Stage hero, showcase, rows, table, band",
+  "theme": "rim",
+  "axes": "dark/grotesk-sans/warm",
+  "hero": "Stage",
+  "nav": "edge-aligned",
+  "footer": "mast",
+  "imagery": "real generated model renders and authored drawing",
+  "photos": [],
+  "entry": "product-built",
+  "fingerprint": "stage-showcase-rows-table-band",
+  "sections": [
+   "hero",
+   "figures",
+   "showcase",
+   "rows",
+   "table",
+   "close"
+  ],
+  "signature": "live measured solid in the hero",
+  "waived": [],
+  "prompt": "3dcad website: beautiful modern cozy, convert 2D drawings to measured 3D",
+  "date": "2026-11-26",
+  "mode": "build"
+ }
+]
