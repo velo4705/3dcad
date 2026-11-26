@@ -1,11 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "website": {
-      "root": "website",
-      "outputDirectory": ".",
-      "devCommand": "python3 -m http.server $PORT"
-    },
     "frontend": {
       "root": "frontend",
       "framework": "vite",
@@ -16,6 +11,9 @@
           "format": "url",
           "env": "BACKEND_URL"
         }
+      ],
+      "rewrites": [
+        { "source": "/app/(.*)", "destination": "/app/index.html" }
       ]
     },
     "backend": {
@@ -32,9 +30,6 @@
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
-    { "source": "/app", "destination": { "service": "frontend", "path": "/index.html" } },
-    { "source": "/app/assets/(.*)", "destination": { "service": "frontend", "path": "/assets/$1" } },
-    { "source": "/app/(.*)", "destination": { "service": "frontend", "path": "/index.html" } },
-    { "source": "/(.*)", "destination": { "service": "website" } }
+    { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }

@@ -1,27 +1,143 @@
 <!doctype html>
-<html lang="en" class="dark">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#141210" />
-    <meta
-      name="description"
-      content="MFG VisualIQ — Manufacturing Visual Intelligence Accelerator. Local proof of concept with synthetic demo data."
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://api.fontshare.com/v2/css?f[]=switzer@400,500&display=swap"
-      rel="stylesheet"
-    />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap"
-      rel="stylesheet"
-    />
-    <title>3dcad. Manufacturing visual intelligence workspace</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3dcad. Draw it flat, hold it in 3D.</title>
+<meta name="description" content="Turn a 2D engineering drawing into a dimensionally correct 3D model. Check the measurements, then export OBJ, GLB or STL.">
+<link rel="preconnect" href="https://api.fontshare.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/site/site.css">
+<script type="importmap">
+{"imports":{"three":"/site/vendor/three.module.js","three/addons/":"/site/vendor/jsm/"}}
+</script>
+</head>
+<body>
+<header class="nav container">
+  <a class="wordmark" href="#top">3dcad</a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="#how">How it works</a>
+    <a href="#workspace">The workspace</a>
+    <a href="#limits">What is real</a>
+  </nav>
+  <a class="btn btn-primary" href="/app/cad-converter">Open the converter</a>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1>Draw it flat. Hold it in 3D.</h1>
+        <p class="lead">Turn a 2D drawing into a solid measured against your numbers.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="/app/cad-converter">Convert a drawing</a>
+        </div>
+      </div>
+      <figure class="hero-view ticks" id="viewer-figure">
+        <div class="viewer" id="viewer" role="img" aria-label="Live 3D view of a measured bracket model"></div>
+        <figcaption class="viewer-caption">
+          <span class="measure">60 × 60 × 10 mm</span>
+          <button class="pause" id="pause" type="button" aria-pressed="false">Pause rotation</button>
+        </figcaption>
+        <p class="viewer-fallback" id="viewer-fallback">The 3D preview needs JavaScript. The measured model is available as a download below.</p>
+      </figure>
+    </div>
+  </section>
+
+  <section class="figures" aria-label="What the converter checks">
+    <div class="container figures-grid">
+      <div class="figure-cell">
+        <span class="figure-num measure">0.01<span class="unit">mm</span></span>
+        <span class="figure-label">Dimensional tolerance on measured drawings</span>
+      </div>
+      <div class="figure-cell">
+        <span class="figure-num measure">60 × 60 × 10<span class="unit">mm</span></span>
+        <span class="figure-label">Measured from an annotated drawing or spec</span>
+      </div>
+      <div class="figure-cell">
+        <span class="figure-num figure-formats measure">OBJ, GLB, STL</span>
+        <span class="figure-label">Real files you can open anywhere</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="container">
+      <div class="head-block">
+        <h2>The numbers survive the trip.</h2>
+        <p class="lead">A dimensioned drawing goes in. A solid with the same measurements comes out.</p>
+      </div>
+      <figure class="showcase">
+        <img src="/site/assets/model-front.png" alt="Rendered 3D bracket with two holes and rounded corners" width="900" height="700">
+        <figcaption>Generated from a drawing annotated with 60 mm wide, 30 mm to the upper hole and R10 corners.</figcaption>
+      </figure>
+      <div class="pair">
+        <figure>
+          <img src="/site/assets/drawing.png" alt="2D bracket drawing with 60, 30 and R10 annotations" width="900" height="900">
+          <figcaption>The drawing, with its annotations.</figcaption>
+        </figure>
+        <figure>
+          <img src="/site/assets/model-side.png" alt="The same bracket viewed from the opposite angle" width="900" height="700">
+          <figcaption>The same solid, seen from behind.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="workspace">
+    <div class="container split-head">
+      <div>
+        <h2>One asset. Four connected views.</h2>
+        <p class="lead">The model is the entry point, not the whole job.</p>
+      </div>
+      <div class="rows">
+        <div class="row"><h3>Asset Explorer</h3><p>Select a component in 3D and carry that context forward.</p></div>
+        <div class="row"><h3>Knowledge Hub</h3><p>Manuals and procedures, retrieved with their sources.</p></div>
+        <div class="row"><h3>Copilot</h3><p>Answers backed by the documents you uploaded.</p></div>
+        <div class="row"><h3>Maintenance</h3><p>A draft you can edit, submit and approve.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="limits">
+    <div class="container">
+      <div class="head-block">
+        <h2>Honest about what is real.</h2>
+        <p class="lead">This is a working proof of concept. Nothing here pretends to be a live plant system.</p>
+      </div>
+      <table>
+        <thead><tr><th scope="col">Capability</th><th scope="col">Status</th><th scope="col">What it means</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">DXF and SVG drawings</th><td>Real</td><td>Measured from coordinates in the drawing.</td></tr>
+          <tr><th scope="row">PNG, JPG and WEBP drawings</th><td>Needs a spec</td><td>Measured from numbers you read and supply, never from pixels.</td></tr>
+          <tr><th scope="row">Demo pump workspace</th><td>Simulated</td><td>Illustrative geometry, not engineering CAD.</td></tr>
+          <tr><th scope="row">Enterprise systems</th><td>Optional</td><td>Mock adapters only, no live connections.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="close">
+    <div class="container close-grid">
+      <p class="statement">A measured model, not a guess.</p>
+      <div><a class="btn btn-primary" href="/app/cad-converter">Convert a drawing</a></div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-grid">
+    <p class="footer-mark">3dcad</p>
+    <nav aria-label="Footer">
+      <a href="/app/cad-converter">Live converter</a>
+      <a href="https://github.com/velo4705/3dcad/blob/main/docs/CAD_CONVERSION.md">How conversion works</a>
+      <a href="https://github.com/velo4705/3dcad/blob/main/docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md">Limits and backlog</a>
+    </nav>
+    <p class="legal">Working concept. No machine control and no live plant connection.</p>
+  </div>
+</footer>
+<script type="module" src="/site/app.js"></script>
+</body>
 </html>

@@ -25,14 +25,16 @@ It is plain HTML/CSS/JS. It deploys exactly as-is; no commands, no secrets.
   backend to your `https://<app>.vercel.app` URL. The backend's default CORS
   list only includes `localhost:5173` / `127.0.0.1:5173`.
 
-## Services mode (single project, three services)
+## Services mode (single project, two services)
 
-The promo site comes first: the repo root has a `vercel.json` using Vercel **Services**:
+Production 404s with a separate static `website` service, so the promo is now a
+second HTML entry in the same Vite build:
 
-- service `website` (`website/`, static) owns `/`
-- service `frontend` (`frontend/`, Vite, `base: '/app/'`) owns `/app`
+- `frontend/index.html` is the promo at `/`, with its own assets in `frontend/public/site/`
+- `frontend/app/index.html` is the app at `/app`, with React Router `basename="/app"`
+- service `frontend` (`frontend/`, Vite, two HTML inputs) owns all non-API paths
 - service `backend` (`backend/`, FastAPI, entrypoint `app.main:app`) owns `/api`
-- public rewrites, most specific first: `/api/(.*)` → `backend`, `/app` and `/app/(.*)` → `frontend` with `path: "/"` and `"/$1"` so the service finds its built files while the browser keeps the `/app` URL, catch-all `/(.*)` → `website`
+- the frontend service has a plain SPA rewrite `/app/(.*)` → `/app/index.html`
 - binding on `frontend`: `{type: service, service: backend, format: url, env: BACKEND_URL}`
 
 Both services are internal until a top-level rewrite targets them. Frontend
