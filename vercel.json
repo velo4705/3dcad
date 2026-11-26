@@ -32,8 +32,8 @@
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": { "service": "backend" } },
-    { "source": "/app", "destination": { "service": "frontend" } },
-    { "source": "/app/(.*)", "destination": { "service": "frontend" } },
+    { "source": "/app", "destination": { "service": "frontend", "path": "/" } },
+    { "source": "/app/(.*)", "destination": { "service": "frontend", "path": "/$1" } },
     { "source": "/(.*)", "destination": { "service": "website" } }
   ]
 }
