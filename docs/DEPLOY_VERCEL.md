@@ -25,6 +25,25 @@ It is plain HTML/CSS/JS. It deploys exactly as-is; no commands, no secrets.
   backend to your `https://<app>.vercel.app` URL. The backend's default CORS
   list only includes `localhost:5173` / `127.0.0.1:5173`.
 
+## From this workspace to vercel.app, step by step
+
+The local repo is on branch `main` with remote
+`https://github.com/velo4705/3dcad.git`, but that GitHub repository does not
+exist yet (HTTP 404) and no GitHub credentials are available in this session.
+
+1. Create an **empty** GitHub repository named `3dcad` under `velo4705` (do not
+   add a README or license, so the first push is clean).
+2. Push this workspace:
+
+   ```sh
+   cd /home/nix/Projects/visualiq
+   git push -u origin main
+   ```
+
+3. In vercel.com → **Add New → Project** → import `velo4705/3dcad`.
+4. Choose **Root Directory** (below) → **Deploy**.
+5. Add the environment variable only for the frontend target.
+
 ## Adding it to vercel.app
 
 Deploy from your Git host — no local CLI login needed. Push this repository to
