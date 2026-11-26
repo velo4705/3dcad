@@ -10,7 +10,7 @@ from PIL import Image
 
 RENDERER = (
     Path(__file__).resolve().parents[2]
-    / ".opencode/skills/cad-2d-to-3d/scripts/render_preview.py"
+    / ".opencode/skills/3dcad/scripts/render_preview.py"
 )
 
 

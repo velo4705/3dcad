@@ -130,8 +130,9 @@ The others are documented honestly and are reported as `not_configured` by
   illustrative by definition.
 
 The repo ships an OpenCode/Claude Code skill at
-`.opencode/skill/cad-2d-to-3d/SKILL.md` (mirrored in `.claude/skills/`) that
-teaches an agent which route to choose and how to verify the result.
+`.opencode/skills/3dcad/SKILL.md` (mirrored in `.claude/skills/3dcad`) that
+teaches an agent which route to choose, how to turn a dimensioned picture into
+a measured DXF, and how to verify the result.
 
 ---
 

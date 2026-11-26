@@ -241,7 +241,7 @@ and passing.
 
 ## OpenCode skill verification
 
-The native skill at `.opencode/skills/cad-2d-to-3d/` was loaded with the OpenCode
+The native skill at `.opencode/skills/3dcad/` was loaded with the OpenCode
 `skill` tool (body, base directory and four supporting files listed). Its
 headless workflow was executed from an unrelated working directory:
 
@@ -264,6 +264,23 @@ cases (custom size, custom camera, `--max-faces`); and 4 rejection cases
 (raster, open profile, bowtie, absurd depth) each returned a clear error.
 The capped-face render was visually inspected: proper mesh simplification
 keeps the model coherent (face stride-sampling was replaced after testing).
+
+## 3dcad skill and picture-input workflow
+
+The skill was renamed from `cad-2d-to-3d` to **`3dcad`** (both OpenCode-native
+and Claude mirror). A realistic end-to-end scenario was tested: a rendered
+**picture** of a 100 × 60 mm plate with a Ø10 hole and dimension labels was
+read, its dimensions authored into a measured DXF with
+`scripts/author.sh`, and converted. Observed: expected bbox `[100,60,8]`,
+converter bbox `[100,60,8]`, `measurement_error_mm = 0.0`, watertight, one hole;
+the PNG preview showed the correct plate. A revolve profile read from another
+picture produced `[40,40,30]` exactly after fixing the expectation formula to
+use max radius rather than profile width.
+
+Honest limit verified by design: an **unscaled picture with no dimension text**
+cannot yield millimetres. The skill instructs the agent to ask the user for
+overall size/depth instead of guessing. Three regression tests cover the plate,
+revolve and inch-unit picture specs (`tests/test_skill_picture.py`).
 
 ## Not exercised
 
