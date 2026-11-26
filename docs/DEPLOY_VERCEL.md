@@ -51,6 +51,11 @@ returned a ZIP with `[100,60,8]`, watertight. On this Nix machine the backend
 needs `LD_LIBRARY_PATH` pointing at a GCC lib dir; a normal Vercel Python
 runtime has `libstdc++` available.
 
+**Confirmed with the project owner:** service names `backend` and `frontend`;
+public routing `/api/(.*)` → backend and `/(.*)` → frontend on one domain, with
+the promo `website/` intentionally not a service; and the single binding
+`frontend → backend` as `BACKEND_URL`.
+
 ## From this workspace to vercel.app, step by step
 
 The local repo is on branch `main` with remote
