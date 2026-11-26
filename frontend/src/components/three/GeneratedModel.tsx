@@ -135,7 +135,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
     return (
       <div
         className={cn(
-          'relative h-[380px] w-full overflow-hidden rounded-xl border border-line bg-[#0c1424] md:h-[440px]',
+          'relative h-[380px] w-full overflow-hidden rounded-xl border border-line bg-canvas md:h-[440px]',
           className,
         )}
       >
@@ -148,13 +148,14 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
             dpr={[1, 1.75]}
             shadows
           >
-            <color attach="background" args={['#0c1424']} />
-            <fog attach="fog" args={['#0c1424', 12, 30]} />
+            <color attach="background" args={['#141210']} />
+            <fog attach="fog" args={['#141210', 12, 30]} />
             <ambientLight intensity={0.9} />
-            <hemisphereLight args={['#bcd7ff', '#0b1220', 0.55]} />
+            <hemisphereLight args={['#f2eee7', '#141210', 0.55]} />
             <directionalLight
               position={[5, 9, 6]}
               intensity={2.2}
+              color="#ffd9b0"
               castShadow
               shadow-mapSize={[1024, 1024]}
               shadow-camera-left={-6}
@@ -162,7 +163,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
               shadow-camera-top={6}
               shadow-camera-bottom={-6}
             />
-            <pointLight position={[-4, 3, 4]} intensity={14} color="#5eead4" distance={18} />
+            <pointLight position={[-4, 3, 4]} intensity={14} color="#e0793b" distance={18} />
 
             {url ? (
             <Suspense
@@ -185,10 +186,10 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
               args={[16, 16]}
               cellSize={0.25}
               cellThickness={0.5}
-              cellColor="#1d2c42"
+              cellColor="#3a342e"
               sectionSize={1}
               sectionThickness={1}
-              sectionColor="#215253"
+              sectionColor="#514a41"
               fadeDistance={16}
               fadeStrength={1.4}
               infiniteGrid

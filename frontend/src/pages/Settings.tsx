@@ -61,7 +61,7 @@ export function Settings() {
       <PageHeader
         eyebrow="System · About"
         title="Settings / About"
-        description="Local proof-of-concept configuration and honesty notes for MFG VisualIQ."
+        description="Local proof-of-concept configuration and honesty notes for 3dcad."
         actions={<Badge tone="cyan" dot>POC v0.1</Badge>}
       />
 
@@ -175,7 +175,7 @@ export function Settings() {
             <Info className="h-4 w-4" />
           </span>
           <div>
-            <p className="text-sm font-semibold text-ink">MFG VisualIQ</p>
+            <p className="text-sm font-semibold text-ink">3dcad</p>
             <p className="mt-0.5 text-[11px] text-subtle">
               Manufacturing Visual Intelligence Accelerator · local proof of concept
             </p>

@@ -41,7 +41,7 @@ export interface PumpSceneProps {
   components?: Component[]
 }
 
-const HIGHLIGHT = '#2dd4bf'
+const HIGHLIGHT = '#e0793b'
 
 interface SelectableProps {
   nodeId: PumpNodeId

@@ -21,7 +21,7 @@ const ROUTE_TITLES: Array<{ match: (path: string) => boolean; label: string; sec
 function routeInfo(pathname: string) {
   return (
     ROUTE_TITLES.find((entry) => entry.match(pathname)) ?? {
-      label: 'MFG VisualIQ',
+      label: '3dcad',
       section: 'Local demo',
     }
   )
@@ -106,7 +106,7 @@ export function Topbar() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/30 bg-accent/10 text-accent">
                   <Radio className="h-4 w-4" />
                 </span>
-                <span className="text-sm font-semibold text-ink">MFG VisualIQ</span>
+                <span className="text-sm font-semibold text-ink">3dcad</span>
               </div>
               <button
                 type="button"

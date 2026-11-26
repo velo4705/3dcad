@@ -34,19 +34,19 @@ import { useDashboard } from '../hooks/useDashboard'
 import { formatNumber, formatRelativeTime, titleCase, truncate } from '../lib/utils'
 
 const STATUS_COLORS: Record<string, string> = {
-  online: '#34d399',
-  operational: '#34d399',
-  healthy: '#34d399',
-  warning: '#f59e0b',
-  attention: '#f59e0b',
-  degraded: '#f59e0b',
-  offline: '#64748b',
-  critical: '#f87171',
-  down: '#f87171',
-  maintenance: '#22d3ee',
+  online: '#8fae86',
+  operational: '#8fae86',
+  healthy: '#8fae86',
+  warning: '#e0793b',
+  attention: '#e0793b',
+  degraded: '#e0793b',
+  offline: '#8a8378',
+  critical: '#d96a5a',
+  down: '#d96a5a',
+  maintenance: '#7aa9d4',
 }
 
-const PALETTE = ['#2dd4bf', '#22d3ee', '#818cf8', '#f59e0b', '#f87171', '#34d399', '#64748b']
+const PALETTE = ['#e0793b', '#7aa9d4', '#7aa9d4', '#e0793b', '#d96a5a', '#8fae86', '#8a8378']
 
 function activityIcon(type: string) {
   const value = type.toLowerCase()
@@ -159,29 +159,29 @@ export function Overview() {
             <div className="h-[260px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 4" stroke="#1e2c44" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 4" stroke="#3a342e" vertical={false} />
                   <XAxis
                     dataKey="name"
-                    tick={{ fill: '#8fa2bf', fontSize: 11 }}
-                    axisLine={{ stroke: '#1e2c44' }}
+                    tick={{ fill: '#b6afa4', fontSize: 11 }}
+                    axisLine={{ stroke: '#3a342e' }}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fill: '#5f7392', fontSize: 11 }}
+                    tick={{ fill: '#8a8378', fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     allowDecimals={false}
                   />
                   <Tooltip
-                    cursor={{ fill: 'rgba(45,212,191,0.06)' }}
+                    cursor={{ fill: 'rgba(224,121,59,0.06)' }}
                     contentStyle={{
-                      background: '#111c30',
-                      border: '1px solid #2a3b57',
+                      background: '#211d19',
+                      border: '1px solid #3a342e',
                       borderRadius: 10,
-                      color: '#e6edf7',
+                      color: '#f2eee7',
                       fontSize: 12,
                     }}
-                    labelStyle={{ color: '#e6edf7' }}
+                    labelStyle={{ color: '#f2eee7' }}
                   />
                   <Bar dataKey="count" name="Assets" radius={[5, 5, 0, 0]} maxBarSize={54}>
                     {chartData.map((entry) => (

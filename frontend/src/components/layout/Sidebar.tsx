@@ -71,7 +71,7 @@ export function Sidebar() {
         </div>
         {open ? (
           <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold tracking-tight text-ink">MFG VisualIQ</p>
+            <p className="truncate text-[13px] font-semibold tracking-tight text-ink">3dcad</p>
             <p className="truncate text-[10px] uppercase tracking-wider text-subtle">
               Visual Intelligence
             </p>

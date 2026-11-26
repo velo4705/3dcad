@@ -309,6 +309,18 @@ cannot yield millimetres. The skill instructs the agent to ask the user for
 overall size/depth instead of guessing. Three regression tests cover the plate,
 revolve and inch-unit picture specs (`tests/test_skill_picture.py`).
 
+## Dashboard redesign to match the website
+
+The web dashboard was restyled with the same Rim design language as the promo
+site: warm black paper (`#141210`), off-white ink, orange signal, square corners
+on every radius token, hairline surfaces, Switzer/Geist Mono fonts, and no
+shadows or glows. Chart series, 3D viewer lighting and the brand strings were
+aligned to `3dcad`.
+
+Verified: `npm run typecheck` exit 0, `npm run lint` 0 errors,
+`npm run build` succeeded, and the `/cad-converter` page rendered in a browser
+with **0 console errors** once the backend was running.
+
 ## Not exercised
 
 - Azure OpenAI / Azure AI Search live connections (no credentials — local mode
