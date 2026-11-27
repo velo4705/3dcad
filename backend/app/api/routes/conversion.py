@@ -125,6 +125,11 @@ def _trace_raster_spec(
         return validate_spec(spec), auto_scale
     except (TypeError, ValueError, KeyError) as exc:
         raise HTTPException(status_code=400, detail=f"could not trace drawing: {exc}") from exc
+    except Exception as exc:  # surface the real cause instead of a bare 500
+        raise HTTPException(
+            status_code=500,
+            detail=f"raster tracing crashed: {type(exc).__name__}: {exc}",
+        ) from exc
     finally:
         image_path.unlink(missing_ok=True)
 
