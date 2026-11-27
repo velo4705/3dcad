@@ -3,6 +3,20 @@
 from app.convert.profile_cleanup import clean_invalid_holes
 
 
+def test_self_intersecting_outer_is_repaired() -> None:
+    spec = {
+        "units": "mm",
+        "outer": {
+            "shape": "polygon",
+            "points": [[0, 0], [100, 0], [0, 60], [100, 60]],
+        },
+        "holes": [],
+    }
+    warnings = clean_invalid_holes(spec)
+    assert any("Repaired" in warning for warning in warnings)
+    assert len(spec["outer"]["points"]) >= 3
+
+
 def test_touching_hole_is_dropped() -> None:
     spec = {
         "units": "mm",

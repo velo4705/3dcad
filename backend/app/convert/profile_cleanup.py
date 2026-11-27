@@ -48,11 +48,19 @@ def _to_polygon(item: dict) -> Polygon | None:
 
 
 def clean_invalid_holes(spec: dict) -> list[str]:
-    """Drop holes that touch the shell or each other. Returns warning strings."""
+    """Repair the outline and drop holes that would break manifold extrusion."""
     outer = spec.get("outer") or {}
     shape = outer.get("shape")
     if shape == "profile":
         return []
+
+    warnings: list[str] = []
+    if shape == "polygon":
+        original = [tuple(map(float, point)) for point in outer["points"]]
+        repaired = _largest_polygon(make_valid(Polygon(original)))
+        if repaired is not None and not Polygon(original).equals(repaired):
+            outer["points"] = [[round(x, 3), round(y, 3)] for x, y in repaired.exterior.coords[:-1]]
+            warnings.append("Repaired a self-intersecting outer outline.")
 
     if shape == "rectangle":
         shell = Polygon([
@@ -67,6 +75,18 @@ def clean_invalid_holes(spec: dict) -> list[str]:
 
     if shell is None or shell.is_empty:
         return []
+
+    repaired_holes = 0
+    for hole in spec.get("holes", []):
+        if hole.get("shape") != "polygon":
+            continue
+        original = [tuple(map(float, point)) for point in hole["points"]]
+        repaired = _to_polygon(hole)
+        if repaired is not None and not Polygon(original).equals(repaired):
+            hole["points"] = [[round(x, 3), round(y, 3)] for x, y in repaired.exterior.coords[:-1]]
+            repaired_holes += 1
+    if repaired_holes:
+        warnings.append(f"Repaired {repaired_holes} self-intersecting hole outline(s).")
 
     kept: list[Polygon] = []
     kept_holes: list[dict] = []
@@ -89,13 +109,14 @@ def clean_invalid_holes(spec: dict) -> list[str]:
         kept_holes.append(hole)
 
     if not reasons:
-        return []
+        return warnings
 
     spec["holes"] = kept_holes
     detail = ", ".join(sorted(set(reasons)))
     return [
+        *warnings,
         f"Dropped {len(reasons)} hole(s) that were {detail}; "
-        "the solid would have been non-manifold."
+        "the solid would have been non-manifold.",
     ]
 
 
