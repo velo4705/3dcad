@@ -47,6 +47,39 @@ def _to_polygon(item: dict) -> Polygon | None:
     return polygon if polygon.is_valid else _largest_polygon(polygon.buffer(0))
 
 
+def _remove_spikes(points: list[tuple[float, float]]) -> tuple[list[tuple[float, float]], int]:
+    """Drop vertices that form a thin out-and-back spike (annotation artifacts)."""
+    pts = [(float(x), float(y)) for x, y in points]
+    if len(pts) < 5:
+        return pts, 0
+    xs = [point[0] for point in pts]
+    ys = [point[1] for point in pts]
+    span = max(max(xs) - min(xs), max(ys) - min(ys), 1.0)
+    reference = span * span
+    removed = 0
+    changed = True
+    while changed and len(pts) > 4 and removed < 8:
+        changed = False
+        for index in range(len(pts)):
+            previous = pts[index - 1]
+            current = pts[index]
+            following = pts[(index + 1) % len(pts)]
+            v1 = (current[0] - previous[0], current[1] - previous[1])
+            v2 = (following[0] - current[0], following[1] - current[1])
+            length1 = math.hypot(*v1)
+            length2 = math.hypot(*v2)
+            if length1 < span * 0.02 or length2 < span * 0.02:
+                continue
+            cross = abs(v1[0] * v2[1] - v1[1] * v2[0])
+            dot = v1[0] * v2[0] + v1[1] * v2[1]
+            if dot < -0.3 * length1 * length2 and cross < reference * 0.02:
+                del pts[index]
+                removed += 1
+                changed = True
+                break
+    return pts, removed
+
+
 def clean_invalid_holes(spec: dict) -> list[str]:
     """Repair the outline and drop holes that would break manifold extrusion."""
     outer = spec.get("outer") or {}
@@ -59,8 +92,13 @@ def clean_invalid_holes(spec: dict) -> list[str]:
         original = [tuple(map(float, point)) for point in outer["points"]]
         repaired = _largest_polygon(make_valid(Polygon(original)))
         if repaired is not None and not Polygon(original).equals(repaired):
-            outer["points"] = [[round(x, 3), round(y, 3)] for x, y in repaired.exterior.coords[:-1]]
+            original = list(repaired.exterior.coords[:-1])
             warnings.append("Repaired a self-intersecting outer outline.")
+        cleaned, spikes = _remove_spikes(original)
+        if spikes:
+            original = cleaned
+            warnings.append(f"Removed {spikes} spike vertex/vertices from the outer outline.")
+        outer["points"] = [[round(x, 3), round(y, 3)] for x, y in original]
 
     if shape == "rectangle":
         shell = Polygon([
@@ -77,16 +115,22 @@ def clean_invalid_holes(spec: dict) -> list[str]:
         return []
 
     repaired_holes = 0
+    spike_vertices = 0
     for hole in spec.get("holes", []):
         if hole.get("shape") != "polygon":
             continue
         original = [tuple(map(float, point)) for point in hole["points"]]
         repaired = _to_polygon(hole)
         if repaired is not None and not Polygon(original).equals(repaired):
-            hole["points"] = [[round(x, 3), round(y, 3)] for x, y in repaired.exterior.coords[:-1]]
+            original = list(repaired.exterior.coords[:-1])
             repaired_holes += 1
+        original, spikes = _remove_spikes(original)
+        spike_vertices += spikes
+        hole["points"] = [[round(x, 3), round(y, 3)] for x, y in original]
     if repaired_holes:
         warnings.append(f"Repaired {repaired_holes} self-intersecting hole outline(s).")
+    if spike_vertices:
+        warnings.append(f"Removed {spike_vertices} spike vertex/vertices from hole outlines.")
 
     kept: list[Polygon] = []
     kept_holes: list[dict] = []

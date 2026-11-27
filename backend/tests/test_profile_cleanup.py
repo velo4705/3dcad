@@ -17,6 +17,23 @@ def test_self_intersecting_outer_is_repaired() -> None:
     assert len(spec["outer"]["points"]) >= 3
 
 
+def test_spike_is_removed_from_outer_outline() -> None:
+    spec = {
+        "units": "mm",
+        "outer": {
+            "shape": "polygon",
+            "points": [
+                [0, 0], [100, 0], [100, 60], [60, 60],
+                [70, 90], [55, 60], [0, 60],
+            ],
+        },
+        "holes": [],
+    }
+    warnings = clean_invalid_holes(spec)
+    assert any("spike" in warning for warning in warnings)
+    assert [70, 90] not in spec["outer"]["points"]
+
+
 def test_touching_hole_is_dropped() -> None:
     spec = {
         "units": "mm",

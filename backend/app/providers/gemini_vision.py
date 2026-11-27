@@ -21,9 +21,16 @@ _API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:gene
 
 _PROMPT = """You read engineering drawings. Return ONLY a JSON object, no prose.
 
-The image is a 2D part drawing. Identify the OUTER SILHOUETTE of the actual part
-and any enclosed HOLES. Ignore dimension arrows, dimension text, centre lines,
-hatching, title blocks, borders, and handwritten notes. Do not invent features.
+The image is a 2D part drawing. Identify the OUTER SILHOUETTE of the actual solid
+part and any enclosed HOLES. The part boundary is the continuous thick outline
+that encloses material.
+
+STRICTLY IGNORE:
+- dimension lines, extension lines, leader lines and arrowheads
+- all text, numbers, radius/diameter labels and notes
+- dashed centre lines, hatch patterns, title blocks and sheet borders
+A leader line that points at an edge is NOT part of the outline. Never connect
+a part edge to a dimension label or arrowhead.
 
 Use coordinates normalised to 0-1000, origin at the TOP-LEFT of the image:
 
@@ -34,9 +41,10 @@ Use coordinates normalised to 0-1000, origin at the TOP-LEFT of the image:
 }
 
 Rules:
-- "outer" must be a closed boundary of the part itself, with at least 6 points.
-- Trace curves with enough points to preserve the shape; do not return a rectangle
-  unless the drawing really shows a rectangle.
+- "outer" must be one closed loop around the material, with 24 to 60 points.
+- Trace curved edges with many points; do not cut corners or add straight
+  segments between distant parts of a curve.
+- No spikes, hooks or thin antennae: every vertex must lie on the real part edge.
 - "holes" must only include genuinely enclosed empty regions inside the part.
 - If the outline is ambiguous, return {"error": "ambiguous outline"} instead.
 """
