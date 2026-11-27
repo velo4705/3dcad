@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
   Box,
@@ -155,6 +155,7 @@ export function CadConverter() {
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
+  const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [spec, setSpec] = useState('')
   const [specError, setSpecError] = useState<string | null>(null)
@@ -190,10 +191,22 @@ export function CadConverter() {
       return
     }
     setFile(incoming)
+    setSourcePreviewUrl((previous) => {
+      if (previous) URL.revokeObjectURL(previous)
+      return RASTER_EXTENSION.test(incoming.name) ? URL.createObjectURL(incoming) : null
+    })
   }
+
+  useEffect(() => () => {
+    if (sourcePreviewUrl) URL.revokeObjectURL(sourcePreviewUrl)
+  }, [sourcePreviewUrl])
 
   const removeFile = () => {
     setFile(null)
+    setSourcePreviewUrl((previous) => {
+      if (previous) URL.revokeObjectURL(previous)
+      return null
+    })
     setValidationError(null)
     setSpecError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -575,6 +588,32 @@ export function CadConverter() {
         </SectionCard>
 
         <div className="space-y-4">
+          <SectionCard
+            title="Source drawing"
+            description={
+              sourcePreviewUrl
+                ? 'The uploaded 2D drawing, kept beside the generated model for comparison.'
+                : 'Vector files do not have a raster preview here.'
+            }
+          >
+            {sourcePreviewUrl ? (
+              <div className="rounded-xl border border-line bg-surface/50 p-3">
+                <img
+                  src={sourcePreviewUrl}
+                  alt={`Source drawing: ${file?.name ?? 'uploaded image'}`}
+                  className="mx-auto max-h-[320px] w-full object-contain"
+                />
+                <p className="mt-2 truncate text-center font-mono text-[11px] text-subtle">
+                  {file?.name}
+                </p>
+              </div>
+            ) : (
+              <div className="flex h-32 items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
+                Upload a PNG, JPG, WEBP or AVIF drawing to preview it here.
+              </div>
+            )}
+          </SectionCard>
+
           <SectionCard
             title="Generated 3D preview"
             description="The converted GLB, rendered from the source drawing geometry"
