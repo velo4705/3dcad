@@ -182,7 +182,12 @@ advanced JSON spec remains available. Vector files ignore all raster fields.
 Verified locally with the hook drawing: `trace=true&auto_scale=true&depth_mm=10`
 returned `201`, output bbox `[235.0,279.0,10.0]`, watertight, with inline
 OBJ/GLB/STL and the approximate-scale warning. Measured mode with width `50` and
-height `120` returned bbox `[50.0,120.0,10.0]`. 423 backend tests pass.
+height `120` returned bbox `[50.0,120.0,10.0]`. 424 backend tests pass.
+
+Raster tracing imports `opencv-python-headless`; it must be present in
+`backend/requirements.txt`, otherwise Vercel installs without it and the trace
+endpoint fails with an opaque 500. The import is now guarded with a clear
+server-side error.
 
 ## Raster drawing datasets
 
