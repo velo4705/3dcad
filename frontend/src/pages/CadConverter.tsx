@@ -168,6 +168,10 @@ export function CadConverter() {
   const [trace, setTrace] = useState(true)
   const [autoScale, setAutoScale] = useState(true)
   const [vision, setVision] = useState(false)
+  const [cropX, setCropX] = useState('')
+  const [cropY, setCropY] = useState('')
+  const [cropW, setCropW] = useState('')
+  const [cropH, setCropH] = useState('')
   const [traceWidth, setTraceWidth] = useState('')
   const [traceHeight, setTraceHeight] = useState('')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
@@ -245,6 +249,16 @@ export function CadConverter() {
       return 'Only .dxf, .svg, and the listed image formats are supported.'
     }
     if (file.size > MAX_FILE_BYTES) return 'The selected drawing exceeds the 20 MB upload limit.'
+    const cropValues = [cropX, cropY, cropW, cropH]
+    if (cropValues.some((value) => value.trim() !== '')) {
+      const [x, y, w, h] = cropValues.map(Number.parseFloat)
+      if ([x, y, w, h].some((value) => !Number.isFinite(value))) {
+        return 'Crop box needs four numbers in percent.'
+      }
+      if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 100 || y + h > 100) {
+        return 'Crop box must stay inside the image (0–100%).'
+      }
+    }
     if (isRasterFile(file.name) && trace && !autoScale) {
       const width = Number.parseFloat(traceWidth)
       const height = Number.parseFloat(traceHeight)
@@ -282,6 +296,7 @@ export function CadConverter() {
 
     setValidationError(null)
     const raster = isRasterFile(file.name)
+    const cropValues = [cropX, cropY, cropW, cropH]
     const request: ConvertDrawingRequest = {
       file,
       operation: raster ? 'extrude' : operation,
@@ -294,6 +309,14 @@ export function CadConverter() {
       vision: raster && trace ? vision : undefined,
       width_mm: raster && trace && !autoScale ? Number.parseFloat(traceWidth) : undefined,
       height_mm: raster && trace && !autoScale ? Number.parseFloat(traceHeight) : undefined,
+      crop: cropValues.every((value) => value.trim() !== '')
+        ? {
+            x: Number.parseFloat(cropX),
+            y: Number.parseFloat(cropY),
+            width: Number.parseFloat(cropW),
+            height: Number.parseFloat(cropH),
+          }
+        : undefined,
     }
     convert.mutate(request, {
       onSuccess: (conversion) => {
@@ -461,6 +484,33 @@ export function CadConverter() {
                       Local pixel tracing always runs first. Gemini Vision is only a
                       fallback and can misread dimension leaders as part geometry.
                     </p>
+                    <details className="rounded-lg border border-line bg-surface/40 p-3">
+                      <summary className="cursor-pointer text-xs text-muted">
+                        Advanced: crop to the part region (%)
+                      </summary>
+                      <p className="mt-2 text-[11px] leading-relaxed text-subtle">
+                        Restrict tracing to one area so title blocks and outside
+                        dimension text are ignored. Leave blank to use the whole image.
+                      </p>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <Field label="Left %">
+                          <Input type="number" min="0" max="100" step="1" value={cropX}
+                            placeholder="0" onChange={(e) => setCropX(e.target.value)} />
+                        </Field>
+                        <Field label="Top %">
+                          <Input type="number" min="0" max="100" step="1" value={cropY}
+                            placeholder="0" onChange={(e) => setCropY(e.target.value)} />
+                        </Field>
+                        <Field label="Width %">
+                          <Input type="number" min="1" max="100" step="1" value={cropW}
+                            placeholder="100" onChange={(e) => setCropW(e.target.value)} />
+                        </Field>
+                        <Field label="Height %">
+                          <Input type="number" min="1" max="100" step="1" value={cropH}
+                            placeholder="100" onChange={(e) => setCropH(e.target.value)} />
+                        </Field>
+                      </div>
+                    </details>
                     {!autoScale ? (
                       <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="Drawing width" required hint="Printed overall width in mm">

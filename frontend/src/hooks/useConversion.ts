@@ -54,6 +54,12 @@ export function useConvertDrawing() {
       if (request.unit_override) form.append('unit_override', request.unit_override)
       if (request.name?.trim()) form.append('name', request.name.trim())
       if (request.spec?.trim()) form.append('spec', request.spec.trim())
+      if (request.crop) {
+        form.append('crop_x', String(request.crop.x))
+        form.append('crop_y', String(request.crop.y))
+        form.append('crop_w', String(request.crop.width))
+        form.append('crop_h', String(request.crop.height))
+      }
       if (request.trace) {
         form.append('trace', 'true')
         form.append('auto_scale', String(request.auto_scale ?? false))

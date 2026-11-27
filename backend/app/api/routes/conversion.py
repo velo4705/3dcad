@@ -97,6 +97,23 @@ def _run_conversion(
         raise HTTPException(status_code=400, detail=f"conversion failed: {exc}") from exc
 
 
+def _parse_crop(
+    x: float | None,
+    y: float | None,
+    width: float | None,
+    height: float | None,
+) -> tuple[float, float, float, float] | None:
+    values = (x, y, width, height)
+    if all(value is None for value in values):
+        return None
+    if any(value is None for value in values):
+        raise HTTPException(status_code=400, detail="crop needs x, y, width and height")
+    assert x is not None and y is not None and width is not None and height is not None
+    if x + width > 100 or y + height > 100:
+        raise HTTPException(status_code=400, detail="crop box must stay inside the image")
+    return (x, y, width, height)
+
+
 def _trace_raster_spec(
     *,
     content: bytes,
@@ -106,9 +123,12 @@ def _trace_raster_spec(
     depth_mm: float,
     name: str,
     auto_scale: bool = False,
+    crop: tuple[float, float, float, float] | None = None,
 ) -> tuple[dict, bool]:
     """Trace the drawing's real outline; scale comes from dimensions or pixels."""
     try:
+        from PIL import Image
+
         from app.convert.raster_tracer import to_spec, trace_raster
     except ImportError as exc:
         raise HTTPException(
@@ -119,8 +139,21 @@ def _trace_raster_spec(
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
         handle.write(content)
         image_path = Path(handle.name)
+    cropped_path: Path | None = None
     try:
-        traced = trace_raster(str(image_path), width_mm, height_mm)
+        trace_path = image_path
+        if crop is not None:
+            x, y, w, h = crop
+            with Image.open(image_path) as image:
+                px_w, px_h = image.size
+                left = max(0, min(px_w - 1, round(x / 100 * px_w)))
+                top = max(0, min(px_h - 1, round(y / 100 * px_h)))
+                right = max(left + 1, min(px_w, round((x + w) / 100 * px_w)))
+                bottom = max(top + 1, min(px_h, round((y + h) / 100 * px_h)))
+                cropped_path = image_path.with_name(image_path.stem + "_crop" + image_path.suffix)
+                image.crop((left, top, right, bottom)).save(cropped_path)
+            trace_path = cropped_path
+        traced = trace_raster(str(trace_path), width_mm, height_mm)
         spec = to_spec(traced, depth_mm, name)
         return validate_spec(spec), auto_scale
     except (TypeError, ValueError, KeyError) as exc:
@@ -132,6 +165,8 @@ def _trace_raster_spec(
         ) from exc
     finally:
         image_path.unlink(missing_ok=True)
+        if cropped_path is not None:
+            cropped_path.unlink(missing_ok=True)
 
 
 def _convert_raster(
@@ -237,6 +272,7 @@ def _perform_conversion(
     height_mm: float | None,
     auto_scale: bool,
     vision: bool,
+    crop: tuple[float, float, float, float] | None = None,
 ) -> dict:
     """Run the conversion core. Shared by the sync and async endpoints."""
     if operation not in {"extrude", "revolve"}:
@@ -282,6 +318,7 @@ def _perform_conversion(
                 depth_mm=depth_mm,
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
+                crop=crop,
             )
             ldt_used = True
         except HTTPException as ldt_error:
@@ -375,6 +412,10 @@ async def convert_upload(
     height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
     auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
     vision: bool = Form(False, description="Use Gemini Vision to read the outline instead of local tracing"),
+    crop_x: float | None = Form(None, ge=0, le=100, description="Crop left in percent"),
+    crop_y: float | None = Form(None, ge=0, le=100, description="Crop top in percent"),
+    crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
+    crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
 ) -> ConversionResult:
     """Synchronous conversion. Kept for API compatibility and local tests."""
     raw_form = await request.form()
@@ -384,6 +425,7 @@ async def convert_upload(
             status_code=400,
             detail="unit_override must not be empty; omit it or choose mm, cm, m, in, inch or ft",
         )
+    crop = _parse_crop(crop_x, crop_y, crop_w, crop_h)
     result = _perform_conversion(
         content=await file.read(),
         original_name=file.filename or "drawing",
@@ -397,6 +439,7 @@ async def convert_upload(
         height_mm=height_mm,
         auto_scale=auto_scale,
         vision=vision,
+        crop=crop,
     )
     conversion_service.save_result(result)
     return ConversionResult.model_validate(result)
@@ -421,6 +464,7 @@ def _run_async_job(job_id: str) -> None:
         height_mm=payload["height_mm"],
         auto_scale=payload["auto_scale"],
         vision=payload["vision"],
+        crop=payload.get("crop"),
     )
     conversion_service.save_result(result)
     async_conversion_service.set_status(job_id, "completed", result_id=result["id"])
@@ -440,6 +484,10 @@ async def convert_upload_async(
     height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
     auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
     vision: bool = Form(False, description="Use Gemini Vision to read the outline instead of local tracing"),
+    crop_x: float | None = Form(None, ge=0, le=100, description="Crop left in percent"),
+    crop_y: float | None = Form(None, ge=0, le=100, description="Crop top in percent"),
+    crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
+    crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
 ) -> ConversionJobAccepted:
     """Accept a conversion and return immediately; poll the returned URL."""
     raw_form = await request.form()
@@ -449,6 +497,7 @@ async def convert_upload_async(
             status_code=400,
             detail="unit_override must not be empty; omit it or choose mm, cm, m, in, inch or ft",
         )
+    crop = _parse_crop(crop_x, crop_y, crop_w, crop_h)
     payload = {
         "original_name": file.filename or "drawing",
         "operation": operation,
@@ -461,6 +510,7 @@ async def convert_upload_async(
         "height_mm": height_mm,
         "auto_scale": auto_scale,
         "vision": vision,
+        "crop": crop,
     }
     content = await file.read()
 
@@ -481,6 +531,7 @@ async def convert_upload_async(
             height_mm=height_mm,
             auto_scale=auto_scale,
             vision=vision,
+            crop=crop,
         )
         conversion_service.save_result(result)
         return ConversionJobAccepted(
@@ -513,6 +564,10 @@ async def convert_download(
     height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
     auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
     vision: bool = Form(False, description="Use Gemini Vision to read the outline instead of local tracing"),
+    crop_x: float | None = Form(None, ge=0, le=100, description="Crop left in percent"),
+    crop_y: float | None = Form(None, ge=0, le=100, description="Crop top in percent"),
+    crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
+    crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
 ) -> Response:
     """Stateless conversion: convert, then return a ZIP; persist nothing.
 
@@ -539,6 +594,7 @@ async def convert_download(
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
+    crop = _parse_crop(crop_x, crop_y, crop_w, crop_h)
 
     approximate_scale = False
     vision_note: str | None = None
@@ -559,6 +615,7 @@ async def convert_download(
                 depth_mm=depth_mm,
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
+                crop=crop,
             )
             ldt_used = True
         except HTTPException as ldt_error:

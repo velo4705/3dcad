@@ -206,6 +206,11 @@ removed because its wheel pushed the Vercel function bundle over the 500 MB
 Lambda limit; the tracer implements thresholding, flood fill, connected
 components and Moore-neighbour contour tracing directly instead.
 
+The converter accepts optional `crop_x`, `crop_y`, `crop_w` and `crop_h` form
+fields (percent of the image). When supplied, LDT traces only that region, so
+title blocks and dimension text outside the part are ignored. Supply all four
+or none; the box must stay inside the image.
+
 The local deterministic tracer (LDT) is always attempted first when `trace=true`.
 Gemini Vision is only a fallback: if LDT raises an error and `vision=true`, the
 backend retries with Gemini and adds a warning saying local tracing failed.

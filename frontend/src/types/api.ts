@@ -305,4 +305,6 @@ export interface ConvertDrawingRequest {
   auto_scale?: boolean
   /** Use Gemini Vision to read the outline instead of local tracing. */
   vision?: boolean
+  /** Optional crop box in percent of the image: x, y, width, height. */
+  crop?: { x: number; y: number; width: number; height: number }
 }

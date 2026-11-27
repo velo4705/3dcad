@@ -39,6 +39,25 @@ def test_trace_raster_from_pixels(client: TestClient) -> None:
     assert body["hole_count"] >= 1
 
 
+def test_trace_with_crop_box(client: TestClient) -> None:
+    response = client.post(
+        CONVERT_URL,
+        files={"file": ("drawing.png", traced_image(), "image/png")},
+        data={
+            "trace": "true",
+            "width_mm": "100",
+            "height_mm": "60",
+            "depth_mm": "8",
+            "crop_x": "10",
+            "crop_y": "10",
+            "crop_w": "80",
+            "crop_h": "80",
+        },
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["output_bbox_mm"] == [100.0, 60.0, 8.0]
+
+
 def test_trace_requires_scale(client: TestClient) -> None:
     response = client.post(
         CONVERT_URL,
