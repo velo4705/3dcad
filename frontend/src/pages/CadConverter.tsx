@@ -455,8 +455,14 @@ export function CadConverter() {
                         onChange={(event) => setVision(event.target.checked)}
                         className="h-4 w-4 accent-accent"
                       />
-                      Use Gemini Vision to read the outline (needs GEMINI_API_KEY)
+                      Experimental: use Gemini Vision instead of local tracing
                     </label>
+                    <p className="text-[11px] leading-relaxed text-subtle">
+                      Leave this off for the deterministic local outline tracer — it
+                      follows the drawing's pixels without an external model and is the
+                      recommended path. Gemini Vision can misread dimension leaders as
+                      part geometry.
+                    </p>
                     {!autoScale ? (
                       <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="Drawing width" required hint="Printed overall width in mm">
