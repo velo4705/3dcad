@@ -144,6 +144,15 @@ no job history. Use it when all you want is generation and downloading. The
 normal `/convert` endpoint persists metadata so the result appears in
 "Recent conversions" and can be re-downloaded later.
 
+## Z-axis slider
+
+The CAD Converter form has a thickness/depth slider that controls the Z axis of
+the generated board. It is synchronised with an exact numeric field. For vector
+drawings the slider sets extrusion depth; for raster uploads it sets the spec's
+`depth_mm`. Revolve ignores depth because its Z axis comes from the profile.
+Verified: slider 55.5 mm produced result bbox `[100,60,55.5]` and a reloaded GLB
+with extents `[100,60,55.5]`, watertight.
+
 ## Direct raster upload (PNG, JPG, WEBP, ...)
 
 `POST /convert` and `POST /convert/download` now also accept `.png`, `.jpg`,

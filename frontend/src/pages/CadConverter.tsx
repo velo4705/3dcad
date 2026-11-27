@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
   Box,
@@ -105,6 +105,44 @@ function MetricTile({
         {value}
       </p>
       {hint ? <p className="mt-1 text-[11px] leading-snug text-subtle">{hint}</p> : null}
+    </div>
+  )
+}
+
+function ThicknessSlider({
+  label,
+  value,
+  onChange,
+  hint,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  hint?: string
+}) {
+  const id = useId()
+  const numeric = Number.parseFloat(value)
+  const current = Number.isFinite(numeric) && numeric > 0 ? numeric : 1
+  const maximum = Math.max(100, Math.ceil(current / 100) * 100)
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-xs text-muted">{label}</label>
+        <span className="font-mono text-sm text-ink">{formatNumber(current)} mm</span>
+      </div>
+      <input
+        id={id}
+        type="range"
+        min={0.5}
+        max={maximum}
+        step={0.5}
+        value={Math.min(current, maximum)}
+        onChange={(event) => onChange(event.target.value)}
+        className="h-1.5 w-full cursor-pointer accent-accent"
+        aria-label={`${label} in millimetres`}
+      />
+      {hint ? <p className="text-[11px] leading-relaxed text-subtle">{hint}</p> : null}
     </div>
   )
 }
@@ -323,9 +361,23 @@ export function CadConverter() {
                     <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleHeight}
                       onChange={(event) => setSimpleHeight(event.target.value)} />
                   </Field>
-                  <Field label="Thickness" required hint="A flat drawing has no depth; tell us how thick to make it">
-                    <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleThickness}
-                      onChange={(event) => setSimpleThickness(event.target.value)} />
+                  <Field label="Thickness (Z axis)" required hint="The slider sets the board thickness in millimetres">
+                    <div className="space-y-3">
+                      <ThicknessSlider
+                        label="Drag to set depth"
+                        value={simpleThickness}
+                        onChange={setSimpleThickness}
+                      />
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        min="0.5"
+                        step="0.5"
+                        value={simpleThickness}
+                        onChange={(event) => setSimpleThickness(event.target.value)}
+                        aria-label="Exact thickness in millimetres"
+                      />
+                    </div>
                   </Field>
                 </>
               ) : (
@@ -339,9 +391,30 @@ export function CadConverter() {
                       <option value="revolve">Revolve — profile around axis</option>
                     </Select>
                   </Field>
-                  <Field label="Depth / height" required>
-                    <Input type="number" inputMode="decimal" min="0" step="0.1" value={depth}
-                      onChange={(event) => setDepth(event.target.value)} placeholder="e.g. 12" />
+                  <Field
+                    label="Depth / height"
+                    required={operation === 'extrude'}
+                    hint={operation === 'revolve' ? 'Not used by revolve; the Z axis comes from the profile.' : 'The slider sets extrusion depth on the Z axis.'}
+                  >
+                    <div className="space-y-3">
+                      {operation === 'extrude' ? (
+                        <ThicknessSlider
+                          label="Drag to set Z depth"
+                          value={depth}
+                          onChange={setDepth}
+                        />
+                      ) : null}
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        min="0.5"
+                        step="0.5"
+                        value={depth}
+                        onChange={(event) => setDepth(event.target.value)}
+                        placeholder="e.g. 12"
+                        disabled={operation === 'revolve'}
+                      />
+                    </div>
                   </Field>
                   <Field label="Unit override" hint="Auto uses the units declared in the drawing">
                     <Select
