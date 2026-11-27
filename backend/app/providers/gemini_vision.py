@@ -1,0 +1,162 @@
+"""Optional Gemini Vision adapter for reading a raster drawing into a spec.
+
+This is deliberately a *spec extractor*, not a mesh generator: the model reads
+the silhouette and holes, and the existing local converter builds the solid.
+It adds no heavy dependency — the backend already uses ``httpx``.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import mimetypes
+from pathlib import Path
+
+import httpx
+
+from app.core.config import Settings, settings
+
+_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+_PROMPT = """You read engineering drawings. Return ONLY a JSON object, no prose.
+
+The image is a 2D part drawing. Identify the OUTER SILHOUETTE of the actual part
+and any enclosed HOLES. Ignore dimension arrows, dimension text, centre lines,
+hatching, title blocks, borders, and handwritten notes. Do not invent features.
+
+Use coordinates normalised to 0-1000, origin at the TOP-LEFT of the image:
+
+{
+  "outer": {"points": [[x, y], ...]},
+  "holes": [{"points": [[x, y], ...]}],
+  "note": "short description of what you saw"
+}
+
+Rules:
+- "outer" must be a closed boundary of the part itself, with at least 6 points.
+- Trace curves with enough points to preserve the shape; do not return a rectangle
+  unless the drawing really shows a rectangle.
+- "holes" must only include genuinely enclosed empty regions inside the part.
+- If the outline is ambiguous, return {"error": "ambiguous outline"} instead.
+"""
+
+
+def _clean_json(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.split("```", 2)[1]
+        if stripped.lstrip().startswith("json"):
+            stripped = stripped.lstrip()[4:]
+    return stripped.strip()
+
+
+def _points(value: object) -> list[list[float]]:
+    if not isinstance(value, list) or len(value) < 3:
+        raise ValueError("polygon needs at least 3 points")
+    result: list[list[float]] = []
+    for item in value:
+        if not isinstance(item, (list, tuple)) or len(item) < 2:
+            raise ValueError("invalid polygon point")
+        x, y = float(item[0]), float(item[1])
+        result.append([min(1000.0, max(0.0, x)), min(1000.0, max(0.0, y))])
+    if len(result) >= 3 and result[0] == result[-1]:
+        result.pop()
+    return result
+
+
+def _scale(
+    polygons: list[list[list[float]]],
+    width_mm: float,
+    height_mm: float,
+) -> list[list[tuple[float, float]]]:
+    """Scale normalised polygons and force the outer bbox to the exact size."""
+    xs = [point[0] for polygon in polygons for point in polygon]
+    ys = [point[1] for polygon in polygons for point in polygon]
+    min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
+    span_x, span_y = max_x - min_x, max_y - min_y
+    if span_x <= 0 or span_y <= 0:
+        raise ValueError("model returned a degenerate outline")
+    factor_x, factor_y = width_mm / span_x, height_mm / span_y
+
+    scaled: list[list[tuple[float, float]]] = []
+    for polygon in polygons:
+        scaled.append([
+            (
+                round((x - min_x) * factor_x, 3),
+                round((max_y - y) * factor_y, 3),
+            )
+            for x, y in polygon
+        ])
+    return scaled
+
+
+def extract_vision_spec(
+    *,
+    image_path: Path,
+    width_mm: float,
+    height_mm: float,
+    depth_mm: float,
+    name: str,
+    config: Settings | None = None,
+) -> tuple[dict, str]:
+    """Return (spec, note). Requires GEMINI_API_KEY in the environment."""
+    config = config or settings
+    if not config.is_gemini_configured:
+        raise RuntimeError("GEMINI_API_KEY is not configured")
+
+    data = image_path.read_bytes()
+    mime_type = mimetypes.guess_type(image_path.name)[0] or "image/jpeg"
+    payload = {
+        "contents": [{
+            "parts": [
+                {"inline_data": {"mime_type": mime_type, "data": base64.b64encode(data).decode()}},
+                {"text": _PROMPT},
+            ]
+        }],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0,
+        },
+    }
+    url = _API_URL.format(model=config.gemini_model)
+    try:
+        with httpx.Client(timeout=90.0) as client:
+            response = client.post(
+                url,
+                headers={"x-goog-api-key": config.gemini_api_key or ""},
+                json=payload,
+            )
+            response.raise_for_status()
+            body = response.json()
+    except httpx.HTTPStatusError as exc:
+        raise RuntimeError(f"Gemini Vision HTTP {exc.response.status_code}") from exc
+    except httpx.HTTPError as exc:
+        raise RuntimeError(f"Gemini Vision request failed: {exc}") from exc
+
+    parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    text = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+    if not text.strip():
+        raise ValueError("Gemini Vision returned no text")
+    parsed = json.loads(_clean_json(text))
+    if not isinstance(parsed, dict):
+        raise ValueError("Gemini Vision returned invalid JSON")
+    if parsed.get("error"):
+        raise ValueError(str(parsed["error"]))
+
+    outer = _points((parsed.get("outer") or {}).get("points"))
+    hole_polygons = [
+        _points((hole or {}).get("points")) for hole in parsed.get("holes", [])
+    ]
+    scaled = _scale([outer, *hole_polygons], width_mm, height_mm)
+    spec = {
+        "units": "mm",
+        "outer": {"shape": "polygon", "points": [list(point) for point in scaled[0]]},
+        "holes": [
+            {"shape": "polygon", "points": [list(point) for point in polygon]}
+            for polygon in scaled[1:]
+        ],
+        "operation": "extrude",
+        "depth_mm": depth_mm,
+        "name": name,
+    }
+    return spec, str(parsed.get("note", "")).strip()

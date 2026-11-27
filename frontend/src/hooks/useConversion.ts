@@ -41,6 +41,7 @@ export function useConvertDrawing() {
       if (request.trace) {
         form.append('trace', 'true')
         form.append('auto_scale', String(request.auto_scale ?? false))
+        form.append('vision', String(request.vision ?? false))
         if (request.auto_scale !== true) {
           if (Number.isFinite(request.width_mm)) form.append('width_mm', String(request.width_mm))
           if (Number.isFinite(request.height_mm)) form.append('height_mm', String(request.height_mm))

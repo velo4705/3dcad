@@ -189,6 +189,14 @@ removed because its wheel pushed the Vercel function bundle over the 500 MB
 Lambda limit; the tracer implements thresholding, flood fill, connected
 components and Moore-neighbour contour tracing directly instead.
 
+An optional **Gemini Vision** path (`vision=true`) sends the image to
+`gemini-3.8-flash` via REST using `httpx` and asks it for a normalised polygon
+spec, which the local converter then extrudes. It requires `GEMINI_API_KEY` on
+the backend; without it the endpoint returns `503` with a clear message rather
+than a generic 500. This adds no heavy dependency and keeps the Vercel bundle
+small. The result is flagged as model-interpreted and must be verified against
+the drawing.
+
 ## Raster drawing datasets
 
 Folders of `.webp/.png/.jpg` drawings are handled by the batch pipeline in

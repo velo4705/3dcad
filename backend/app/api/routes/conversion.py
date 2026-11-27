@@ -183,6 +183,44 @@ def _inline_artifacts(result: dict) -> dict:
 
 
 @router.post("/convert", response_model=ConversionResult, status_code=201)
+def _vision_raster_spec(
+    *,
+    content: bytes,
+    suffix: str,
+    width_mm: float,
+    height_mm: float,
+    depth_mm: float,
+    name: str,
+    auto_scale: bool,
+) -> tuple[dict, bool, str]:
+    """Read the outline with Gemini Vision; scale comes from dims or pixels."""
+    from PIL import Image
+
+    from app.providers.gemini_vision import extract_vision_spec
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
+        handle.write(content)
+        image_path = Path(handle.name)
+    try:
+        if auto_scale:
+            with Image.open(image_path) as image:
+                width_mm, height_mm = float(image.width), float(image.height)
+        spec, note = extract_vision_spec(
+            image_path=image_path,
+            width_mm=width_mm,
+            height_mm=height_mm,
+            depth_mm=depth_mm,
+            name=name,
+        )
+        return validate_spec(spec), auto_scale, note
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"vision spec rejected: {exc}") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    finally:
+        image_path.unlink(missing_ok=True)
+
+
 async def convert_upload(
     request: Request,
     file: UploadFile = File(..., description="DXF, SVG or raster drawing"),
@@ -195,6 +233,7 @@ async def convert_upload(
     width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
     height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
     auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
+    vision: bool = Form(False, description="Use Gemini Vision to read the outline instead of local tracing"),
 ) -> ConversionResult:
     """Convert an uploaded drawing into a verified, dimensionally-correct solid.
 
@@ -238,10 +277,21 @@ async def convert_upload(
         raise HTTPException(status_code=400, detail="uploaded file is empty")
 
     approximate_scale = False
+    vision_note: str | None = None
     if not is_raster:
         raster_spec = None
     elif spec and spec.strip():
         raster_spec = _parse_raster_spec(spec)
+    elif vision and (auto_scale or (width_mm and height_mm)):
+        raster_spec, approximate_scale, vision_note = _vision_raster_spec(
+            content=content,
+            suffix=suffix,
+            width_mm=width_mm or 1.0,
+            height_mm=height_mm or 1.0,
+            depth_mm=depth_mm,
+            name=name or Path(original_name).stem,
+            auto_scale=auto_scale,
+        )
     elif trace and (auto_scale or (width_mm and height_mm)):
         raster_spec, approximate_scale = _trace_raster_spec(
             content=content,
@@ -271,6 +321,10 @@ async def convert_upload(
             result["warnings"].append(
                 "Approximate scale: 1 image pixel = 1 mm. Dimensions are not measured from the drawing."
             )
+        if vision_note is not None:
+            result["warnings"].append("Outline interpreted by Gemini Vision; verify manually.")
+            if vision_note:
+                result["warnings"].append(f"Gemini Vision: {vision_note}")
     else:
         try:
             display_name, stored_path = save_upload(
@@ -313,6 +367,7 @@ async def convert_download(
     width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
     height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
     auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
+    vision: bool = Form(False, description="Use Gemini Vision to read the outline instead of local tracing"),
 ) -> Response:
     """Stateless conversion: convert, then return a ZIP; persist nothing.
 
@@ -341,10 +396,21 @@ async def convert_download(
         raise HTTPException(status_code=400, detail="uploaded file is empty")
 
     approximate_scale = False
+    vision_note: str | None = None
     if not is_raster:
         raster_spec = None
     elif spec and spec.strip():
         raster_spec = _parse_raster_spec(spec)
+    elif vision and (auto_scale or (width_mm and height_mm)):
+        raster_spec, approximate_scale, vision_note = _vision_raster_spec(
+            content=content,
+            suffix=suffix,
+            width_mm=width_mm or 1.0,
+            height_mm=height_mm or 1.0,
+            depth_mm=depth_mm,
+            name=name or Path(original_name).stem,
+            auto_scale=auto_scale,
+        )
     elif trace and (auto_scale or (width_mm and height_mm)):
         raster_spec, approximate_scale = _trace_raster_spec(
             content=content,
@@ -374,6 +440,10 @@ async def convert_download(
             result["warnings"].append(
                 "Approximate scale: 1 image pixel = 1 mm. Dimensions are not measured from the drawing."
             )
+        if vision_note is not None:
+            result["warnings"].append("Outline interpreted by Gemini Vision; verify manually.")
+            if vision_note:
+                result["warnings"].append(f"Gemini Vision: {vision_note}")
     else:
         try:
             display_name, stored_path = save_upload(

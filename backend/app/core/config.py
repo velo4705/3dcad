@@ -78,6 +78,12 @@ class Settings(BaseSettings):
     azure_search_key: str | None = Field(default=None, alias="AZURE_SEARCH_KEY")
     azure_search_index: str | None = Field(default=None, alias="AZURE_SEARCH_INDEX")
 
+    # Optional Gemini Vision for reading a raster drawing into a polygon spec.
+    gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
+    gemini_model: str = Field(
+        default="gemini-3.8-flash", alias="GEMINI_MODEL"
+    )
+
     @model_validator(mode="after")
     def _normalize_paths(self) -> Settings:
         # Vercel serverless has a read-only app directory; only /tmp is writable.
@@ -106,6 +112,10 @@ class Settings(BaseSettings):
         return bool(
             self.azure_openai_endpoint and self.azure_openai_api_key and self.azure_openai_deployment
         )
+
+    @property
+    def is_gemini_configured(self) -> bool:
+        return bool(self.gemini_api_key)
 
     @property
     def is_azure_search_configured(self) -> bool:

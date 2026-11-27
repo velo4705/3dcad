@@ -289,4 +289,6 @@ export interface ConvertDrawingRequest {
   height_mm?: number
   /** Use image pixels as mm when no printed dimensions are available. */
   auto_scale?: boolean
+  /** Use Gemini Vision to read the outline instead of local tracing. */
+  vision?: boolean
 }

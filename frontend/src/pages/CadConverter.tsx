@@ -167,6 +167,7 @@ export function CadConverter() {
   const [zDepth, setZDepth] = useState<number | null>(null)
   const [trace, setTrace] = useState(true)
   const [autoScale, setAutoScale] = useState(true)
+  const [vision, setVision] = useState(false)
   const [traceWidth, setTraceWidth] = useState('')
   const [traceHeight, setTraceHeight] = useState('')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
@@ -290,6 +291,7 @@ export function CadConverter() {
       spec: raster && !trace ? spec.trim() || simpleSpec() : undefined,
       trace: raster ? trace : undefined,
       auto_scale: raster && trace ? autoScale : undefined,
+      vision: raster && trace ? vision : undefined,
       width_mm: raster && trace && !autoScale ? Number.parseFloat(traceWidth) : undefined,
       height_mm: raster && trace && !autoScale ? Number.parseFloat(traceHeight) : undefined,
     }
@@ -446,6 +448,15 @@ export function CadConverter() {
                         ? 'The outline is accurate; the physical size is approximate and will be flagged in the result.'
                         : 'Enter the dimensions printed in the drawing for measured millimetres.'}
                     </p>
+                    <label className="flex items-center gap-2 text-xs text-muted">
+                      <input
+                        type="checkbox"
+                        checked={vision}
+                        onChange={(event) => setVision(event.target.checked)}
+                        className="h-4 w-4 accent-accent"
+                      />
+                      Use Gemini Vision to read the outline (needs GEMINI_API_KEY)
+                    </label>
                     {!autoScale ? (
                       <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="Drawing width" required hint="Printed overall width in mm">

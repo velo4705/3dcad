@@ -168,3 +168,14 @@ cd ../frontend
 # leave VITE_API_URL unset for Vercel Services mode
 npx vercel@latest deploy --prod
 ```
+
+For the optional Gemini Vision path, set these **backend service** environment
+variables in the Vercel project (not `VITE_*`):
+
+```sh
+GEMINI_API_KEY=...        # Google AI Studio key, free tier is fine
+GEMINI_MODEL=gemini-3.8-flash
+```
+
+Create the key at https://aistudio.google.com/app/apikey. If it is absent, the
+Vision checkbox returns a clear `503` and local tracing remains available.

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image, ImageFilter
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry import Polygon
 from shapely.validation import make_valid
 
 # Moore neighbourhood in clockwise order, starting at north.
