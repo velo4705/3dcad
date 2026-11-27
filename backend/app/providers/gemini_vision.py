@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import mimetypes
+import time
 from pathlib import Path
 
 import httpx
@@ -137,10 +138,18 @@ def extract_vision_spec(
             models.append(bare)
 
     failures: list[str] = []
+    last_request_at = 0.0
     with httpx.Client(timeout=90.0) as client:
-        for model in models:
+        for index, model in enumerate(models):
+            gap = config.gemini_min_interval_seconds - (time.monotonic() - last_request_at)
+            if gap > 0:
+                time.sleep(gap)
+
+            retry_after = 0.0
+            body: dict | None = None
             url = _API_URL.format(model=model)
             try:
+                last_request_at = time.monotonic()
                 response = client.post(
                     url,
                     headers={"x-goog-api-key": config.gemini_api_key or ""},
@@ -152,11 +161,22 @@ def extract_vision_spec(
                 status = exc.response.status_code
                 if status in (401, 403):
                     raise RuntimeError("Gemini API key was rejected") from exc
+                header = exc.response.headers.get("retry-after")
+                if status == 429 and header:
+                    try:
+                        retry_after = min(30.0, float(header))
+                    except ValueError:
+                        pass
                 detail = exc.response.text[:200].replace("\n", " ")
                 failures.append(f"{model}: HTTP {status} {detail}")
-                continue
             except httpx.HTTPError as exc:
                 failures.append(f"{model}: request failed: {exc}")
+
+            if body is None:
+                if index < len(models) - 1:
+                    delay = max(config.gemini_retry_delay_seconds, retry_after)
+                    if delay > 0:
+                        time.sleep(delay)
                 continue
 
             try:
@@ -179,6 +199,8 @@ def extract_vision_spec(
                 scaled = _scale([outer, *hole_polygons], width_mm, height_mm)
             except (ValueError, TypeError, KeyError) as exc:
                 failures.append(f"{model}: {exc}")
+                if index < len(models) - 1 and config.gemini_retry_delay_seconds > 0:
+                    time.sleep(config.gemini_retry_delay_seconds)
                 continue
 
             spec = {

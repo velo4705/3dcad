@@ -176,14 +176,19 @@ variables in the Vercel project (not `VITE_*`):
 GEMINI_API_KEY=...                    # Google AI Studio key, free tier is fine
 GEMINI_MODEL=gemini-3.8-flash         # primary
 GEMINI_FALLBACK_MODELS=models/gemini-3.5-flash-lite,models/gemini-3.5-flash,models/gemini-3.1-flash-lite
+GEMINI_MIN_INTERVAL_SECONDS=1
+GEMINI_RETRY_DELAY_SECONDS=2
 ```
 
 `models/...` prefixes are accepted and normalised. The adapter tries the primary
 model first, then each fallback in order on rate limits (429), model errors
-(404) or 5xx; authentication errors (401/403) are not retried. `GEMINI_FALLBACK_MODEL`
-is still accepted as a single-model alias. Gemini free-tier quotas are enforced
-per model per project, so switching models can recover from an RPM/RPD limit —
-it cannot bypass an exhausted project-level cap. Create the key at
+(404) or 5xx; authentication errors (401/403) are not retried. It waits at least
+`GEMINI_MIN_INTERVAL_SECONDS` between calls, and `GEMINI_RETRY_DELAY_SECONDS`
+before each fallback, so switching is deliberately paced rather than instant.
+On 429 it also honors `Retry-After`, capped at 30 s for serverless.
+`GEMINI_FALLBACK_MODEL` is still accepted as a single-model alias. Gemini
+free-tier quotas are enforced per model per project, so switching models can
+recover from an RPM/RPD limit — it cannot bypass an exhausted project-level cap. Create the key at
 https://aistudio.google.com/app/apikey. If it is absent, the Vision checkbox
 returns a clear `503` and local tracing remains available.
 

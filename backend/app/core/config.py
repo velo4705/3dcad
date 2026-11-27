@@ -91,6 +91,18 @@ class Settings(BaseSettings):
         alias="GEMINI_FALLBACK_MODELS",
         description="Comma-separated fallback model chain, tried in order",
     )
+    gemini_min_interval_seconds: float = Field(
+        default=1.0,
+        ge=0,
+        alias="GEMINI_MIN_INTERVAL_SECONDS",
+        description="Minimum gap between Gemini requests",
+    )
+    gemini_retry_delay_seconds: float = Field(
+        default=2.0,
+        ge=0,
+        alias="GEMINI_RETRY_DELAY_SECONDS",
+        description="Cooldown before trying the next model",
+    )
 
     @model_validator(mode="after")
     def _normalize_paths(self) -> Settings:
