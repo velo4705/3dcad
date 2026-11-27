@@ -253,8 +253,8 @@ def _clean_polygon(points: list[tuple[float, float]], epsilon: float) -> list[tu
 
 def trace_raster(
     image_path: str,
-    width_mm: float,
-    height_mm: float,
+    width_mm: float | None,
+    height_mm: float | None,
     units: str = "mm",
     epsilon: float = 0.004,
     min_hole_area_ratio: float = 0.0004,
@@ -286,8 +286,13 @@ def trace_raster(
     if pixel_w < 10 or pixel_h < 10:
         raise ValueError("part outline is too small to trace")
 
-    scale_x = width_mm / pixel_w
-    scale_y = height_mm / pixel_h
+    # With no supplied dimensions, 1 pixel of the traced outline = 1 mm.
+    # This preserves the drawing's aspect ratio instead of stretching the
+    # outline to fill the whole image canvas.
+    target_width = width_mm if width_mm is not None else float(pixel_w)
+    target_height = height_mm if height_mm is not None else float(pixel_h)
+    scale_x = target_width / pixel_w
+    scale_y = target_height / pixel_h
 
     def to_mm(contour: list[tuple[int, int]]) -> list[tuple[float, float]]:
         points = [
@@ -330,7 +335,7 @@ def trace_raster(
     span_x, span_y = max(xs) - min(xs), max(ys) - min(ys)
     if span_x <= 0 or span_y <= 0:
         raise ValueError("traced outline has no measurable extent")
-    factor_x, factor_y = width_mm / span_x, height_mm / span_y
+    factor_x, factor_y = target_width / span_x, target_height / span_y
 
     def normalize(points: list[tuple[float, float]]) -> list[tuple[float, float]]:
         return [(

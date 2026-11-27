@@ -101,15 +101,13 @@ def _trace_raster_spec(
     *,
     content: bytes,
     suffix: str,
-    width_mm: float,
-    height_mm: float,
+    width_mm: float | None,
+    height_mm: float | None,
     depth_mm: float,
     name: str,
     auto_scale: bool = False,
 ) -> tuple[dict, bool]:
     """Trace the drawing's real outline; scale comes from dimensions or pixels."""
-    from PIL import Image
-
     try:
         from app.convert.raster_tracer import to_spec, trace_raster
     except ImportError as exc:
@@ -122,9 +120,6 @@ def _trace_raster_spec(
         handle.write(content)
         image_path = Path(handle.name)
     try:
-        if auto_scale:
-            with Image.open(image_path) as image:
-                width_mm, height_mm = float(image.width), float(image.height)
         traced = trace_raster(str(image_path), width_mm, height_mm)
         spec = to_spec(traced, depth_mm, name)
         return validate_spec(spec), auto_scale
@@ -199,24 +194,19 @@ def _vision_raster_spec(
     *,
     content: bytes,
     suffix: str,
-    width_mm: float,
-    height_mm: float,
+    width_mm: float | None,
+    height_mm: float | None,
     depth_mm: float,
     name: str,
     auto_scale: bool,
 ) -> tuple[dict, bool, str]:
     """Read the outline with Gemini Vision; scale comes from dims or pixels."""
-    from PIL import Image
-
     from app.providers.gemini_vision import extract_vision_spec
 
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
         handle.write(content)
         image_path = Path(handle.name)
     try:
-        if auto_scale:
-            with Image.open(image_path) as image:
-                width_mm, height_mm = float(image.width), float(image.height)
         spec, note = extract_vision_spec(
             image_path=image_path,
             width_mm=width_mm,
@@ -287,8 +277,8 @@ def _perform_conversion(
             raster_spec, approximate_scale = _trace_raster_spec(
                 content=content,
                 suffix=suffix,
-                width_mm=width_mm or 1.0,
-                height_mm=height_mm or 1.0,
+                width_mm=None if auto_scale else (width_mm or 1.0),
+                height_mm=None if auto_scale else (height_mm or 1.0),
                 depth_mm=depth_mm,
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
@@ -300,8 +290,8 @@ def _perform_conversion(
             raster_spec, approximate_scale, vision_note = _vision_raster_spec(
                 content=content,
                 suffix=suffix,
-                width_mm=width_mm or 1.0,
-                height_mm=height_mm or 1.0,
+                width_mm=None if auto_scale else (width_mm or 1.0),
+                height_mm=None if auto_scale else (height_mm or 1.0),
                 depth_mm=depth_mm,
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
@@ -313,8 +303,8 @@ def _perform_conversion(
         raster_spec, approximate_scale, vision_note = _vision_raster_spec(
             content=content,
             suffix=suffix,
-            width_mm=width_mm or 1.0,
-            height_mm=height_mm or 1.0,
+            width_mm=None if auto_scale else (width_mm or 1.0),
+            height_mm=None if auto_scale else (height_mm or 1.0),
             depth_mm=depth_mm,
             name=name or Path(original_name).stem,
             auto_scale=auto_scale,
@@ -564,8 +554,8 @@ async def convert_download(
             raster_spec, approximate_scale = _trace_raster_spec(
                 content=content,
                 suffix=suffix,
-                width_mm=width_mm or 1.0,
-                height_mm=height_mm or 1.0,
+                width_mm=None if auto_scale else (width_mm or 1.0),
+                height_mm=None if auto_scale else (height_mm or 1.0),
                 depth_mm=depth_mm,
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
@@ -577,8 +567,8 @@ async def convert_download(
             raster_spec, approximate_scale, vision_note = _vision_raster_spec(
                 content=content,
                 suffix=suffix,
-                width_mm=width_mm or 1.0,
-                height_mm=height_mm or 1.0,
+                width_mm=None if auto_scale else (width_mm or 1.0),
+                height_mm=None if auto_scale else (height_mm or 1.0),
                 depth_mm=depth_mm,
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
@@ -590,8 +580,8 @@ async def convert_download(
         raster_spec, approximate_scale, vision_note = _vision_raster_spec(
             content=content,
             suffix=suffix,
-            width_mm=width_mm or 1.0,
-            height_mm=height_mm or 1.0,
+            width_mm=None if auto_scale else (width_mm or 1.0),
+            height_mm=None if auto_scale else (height_mm or 1.0),
             depth_mm=depth_mm,
             name=name or Path(original_name).stem,
             auto_scale=auto_scale,

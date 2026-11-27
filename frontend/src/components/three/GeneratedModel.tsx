@@ -143,7 +143,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
     return (
       <div
         className={cn(
-          'relative h-[380px] w-full overflow-hidden rounded-xl border border-line bg-canvas md:h-[440px]',
+          'relative h-[460px] w-full overflow-hidden rounded-xl border border-line bg-canvas md:h-[560px]',
           className,
         )}
       >

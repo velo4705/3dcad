@@ -639,7 +639,7 @@ export function CadConverter() {
                 <img
                   src={sourcePreviewUrl}
                   alt={`Source drawing: ${file?.name ?? 'uploaded image'}`}
-                  className="mx-auto max-h-[320px] w-full object-contain"
+                  className="mx-auto max-h-[440px] w-full object-contain"
                 />
                 <p className="mt-2 truncate text-center font-mono text-[11px] text-subtle">
                   {file?.name}

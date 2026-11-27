@@ -75,8 +75,8 @@ def _points(value: object) -> list[list[float]]:
 
 def _scale(
     polygons: list[list[list[float]]],
-    width_mm: float,
-    height_mm: float,
+    width_mm: float | None,
+    height_mm: float | None,
 ) -> list[list[tuple[float, float]]]:
     """Scale normalised polygons and force the outer bbox to the exact size."""
     xs = [point[0] for polygon in polygons for point in polygon]
@@ -85,7 +85,9 @@ def _scale(
     span_x, span_y = max_x - min_x, max_y - min_y
     if span_x <= 0 or span_y <= 0:
         raise ValueError("model returned a degenerate outline")
-    factor_x, factor_y = width_mm / span_x, height_mm / span_y
+    target_width = width_mm if width_mm is not None else span_x
+    target_height = height_mm if height_mm is not None else span_y
+    factor_x, factor_y = target_width / span_x, target_height / span_y
 
     scaled: list[list[tuple[float, float]]] = []
     for polygon in polygons:
@@ -102,8 +104,8 @@ def _scale(
 def extract_vision_spec(
     *,
     image_path: Path,
-    width_mm: float,
-    height_mm: float,
+    width_mm: float | None,
+    height_mm: float | None,
     depth_mm: float,
     name: str,
     config: Settings | None = None,
