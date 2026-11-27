@@ -58,6 +58,18 @@ def test_trace_with_crop_box(client: TestClient) -> None:
     assert response.json()["output_bbox_mm"] == [100.0, 60.0, 8.0]
 
 
+def test_trace_preview_returns_editable_outline(client: TestClient) -> None:
+    response = client.post(
+        "/api/v1/conversion/trace",
+        files={"file": ("drawing.png", traced_image(), "image/png")},
+        data={"width_mm": "100", "height_mm": "60"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(body["outer"]) >= 3
+    assert len(body["holes"]) >= 1
+
+
 def test_trace_requires_scale(client: TestClient) -> None:
     response = client.post(
         CONVERT_URL,

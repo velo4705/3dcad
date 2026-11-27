@@ -6,6 +6,7 @@ import type {
   ConversionJobStatus,
   ConversionResult,
   ConvertDrawingRequest,
+  TracePreview,
 } from '../types/api'
 import { queryKeys } from './useAssets'
 
@@ -41,6 +42,27 @@ async function pollConversionJob(jobId: string): Promise<ConversionResult> {
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
   throw new Error('Conversion timed out; please retry')
+}
+
+export function useTraceDrawing() {
+  return useMutation({
+    mutationFn: async (request: ConvertDrawingRequest) => {
+      const form = new FormData()
+      form.append('file', request.file)
+      form.append('auto_scale', String(request.auto_scale ?? true))
+      if (!request.auto_scale) {
+        if (Number.isFinite(request.width_mm)) form.append('width_mm', String(request.width_mm))
+        if (Number.isFinite(request.height_mm)) form.append('height_mm', String(request.height_mm))
+      }
+      if (request.crop) {
+        form.append('crop_x', String(request.crop.x))
+        form.append('crop_y', String(request.crop.y))
+        form.append('crop_w', String(request.crop.width))
+        form.append('crop_h', String(request.crop.height))
+      }
+      return api.postForm<TracePreview>('/conversion/trace', form)
+    },
+  })
 }
 
 export function useConvertDrawing() {

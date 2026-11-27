@@ -46,6 +46,14 @@ class ConversionResult(BaseModel):
     artifacts_base64: dict[str, str] | None = None
 
 
+class TracePreview(BaseModel):
+    """Editable outline returned before any mesh is built."""
+
+    outer: list[list[float]]
+    holes: list[list[list[float]]]
+    warnings: list[str] = []
+
+
 class ConversionJobAccepted(BaseModel):
     """Job acceptance. On serverless the result is returned inline instead."""
 

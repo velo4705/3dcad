@@ -30,6 +30,7 @@ from app.schemas.conversion import (
     ConversionJobAccepted,
     ConversionJobStatus,
     ConversionResult,
+    TracePreview,
 )
 from app.services import async_conversion_service, conversion_service
 
@@ -547,6 +548,41 @@ async def convert_upload_async(
         id=job_id,
         status="pending",
         poll_url=f"/api/v1/conversion/jobs/{job_id}",
+    )
+
+
+@router.post("/trace", response_model=TracePreview)
+async def trace_preview(
+    request: Request,
+    file: UploadFile = File(..., description="Raster drawing to trace"),
+    auto_scale: bool = Form(True, description="Use image pixels as mm"),
+    width_mm: float | None = Form(None, gt=0),
+    height_mm: float | None = Form(None, gt=0),
+    crop_x: float | None = Form(None, ge=0, le=100),
+    crop_y: float | None = Form(None, ge=0, le=100),
+    crop_w: float | None = Form(None, gt=0, le=100),
+    crop_h: float | None = Form(None, gt=0, le=100),
+) -> TracePreview:
+    """Return the raw editable outline without building a mesh."""
+    raw_form = await request.form()
+    raw_unit = raw_form.get("unit_override")
+    if isinstance(raw_unit, str) and not raw_unit.strip():
+        raise HTTPException(status_code=400, detail="unit_override must not be empty")
+    crop = _parse_crop(crop_x, crop_y, crop_w, crop_h)
+    spec, _ = _trace_raster_spec(
+        content=await file.read(),
+        suffix=Path(file.filename or "drawing").suffix.lower(),
+        width_mm=width_mm,
+        height_mm=height_mm,
+        depth_mm=10.0,
+        name="trace-preview",
+        auto_scale=auto_scale,
+        crop=crop,
+    )
+    return TracePreview(
+        outer=spec["outer"]["points"],
+        holes=[hole["points"] for hole in spec.get("holes", [])],
+        warnings=spec.get("cleanup_warnings", []),
     )
 
 

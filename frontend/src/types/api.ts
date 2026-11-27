@@ -274,6 +274,12 @@ export interface ConversionCapabilities {
   providers: ConversionProvider[]
 }
 
+export interface TracePreview {
+  outer: number[][]
+  holes: number[][][]
+  warnings: string[]
+}
+
 export interface ConversionJobAccepted {
   id: string
   status: string

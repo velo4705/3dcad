@@ -206,6 +206,12 @@ removed because its wheel pushed the Vercel function bundle over the 500 MB
 Lambda limit; the tracer implements thresholding, flood fill, connected
 components and Moore-neighbour contour tracing directly instead.
 
+`POST /api/v1/conversion/trace` returns the raw LDT outer/hole polygons before
+any mesh is built. The CAD Converter can overlay them on the source image; click
+an orange vertex or a red hole to remove it, then convert. The cleaned outline
+is submitted as an explicit polygon `spec`, so no mesh is built from the
+unwanted geometry.
+
 The converter accepts optional `crop_x`, `crop_y`, `crop_w` and `crop_h` form
 fields (percent of the image). When supplied, LDT traces only that region, so
 title blocks and dimension text outside the part are ignored. Supply all four

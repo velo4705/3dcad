@@ -26,6 +26,7 @@ import {
   useConversionCapabilities,
   useConversionJobs,
   useConvertDrawing,
+  useTraceDrawing,
 } from '../hooks/useConversion'
 import { api, describeError } from '../lib/api'
 import { cn, fileSize, formatDateTime, formatNumber } from '../lib/utils'
@@ -45,6 +46,16 @@ type ExportFormat = (typeof EXPORT_FORMATS)[number]
 
 function isRasterFile(name: string): boolean {
   return RASTER_EXTENSION.test(name)
+}
+
+function pointInPolygon(x: number, y: number, polygon: number[][]): boolean {
+  let inside = false
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i]
+    const [xj, yj] = polygon[j]
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
 }
 
 function specErrorFor(raster: boolean, value: string): string | null {
@@ -152,6 +163,7 @@ export function CadConverter() {
   const jobs = useConversionJobs()
   const capabilities = useConversionCapabilities()
   const convert = useConvertDrawing()
+  const traceMutation = useTraceDrawing()
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -172,6 +184,14 @@ export function CadConverter() {
   const [cropY, setCropY] = useState('')
   const [cropW, setCropW] = useState('')
   const [cropH, setCropH] = useState('')
+  const [editedOutline, setEditedOutline] = useState<{
+    outer: number[][]
+    holes: number[][][]
+  } | null>(null)
+  const [originalOutline, setOriginalOutline] = useState<{
+    outer: number[][]
+    holes: number[][][]
+  } | null>(null)
   const [traceWidth, setTraceWidth] = useState('')
   const [traceHeight, setTraceHeight] = useState('')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
@@ -197,6 +217,8 @@ export function CadConverter() {
       return
     }
     setFile(incoming)
+    setEditedOutline(null)
+    setOriginalOutline(null)
     if (RASTER_EXTENSION.test(incoming.name)) setTrace(true)
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
@@ -210,6 +232,8 @@ export function CadConverter() {
 
   const removeFile = () => {
     setFile(null)
+    setEditedOutline(null)
+    setOriginalOutline(null)
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
       return null
@@ -283,6 +307,56 @@ export function CadConverter() {
     return null
   }
 
+  const runTrace = () => {
+    if (!file) return
+    const cropValues = [cropX, cropY, cropW, cropH]
+    const crop =
+      cropValues.every((value) => value.trim() !== '')
+        ? {
+            x: Number.parseFloat(cropX),
+            y: Number.parseFloat(cropY),
+            width: Number.parseFloat(cropW),
+            height: Number.parseFloat(cropH),
+          }
+        : undefined
+    traceMutation.mutate(
+      {
+        file,
+        operation: 'extrude',
+        depth_mm: Number.parseFloat(simpleThickness),
+        trace: true,
+        auto_scale: autoScale,
+        width_mm: autoScale ? undefined : Number.parseFloat(traceWidth),
+        height_mm: autoScale ? undefined : Number.parseFloat(traceHeight),
+        crop,
+      },
+      {
+        onSuccess: (preview) => {
+          const outline = { outer: preview.outer, holes: preview.holes }
+          setOriginalOutline(outline)
+          setEditedOutline({ outer: [...preview.outer], holes: preview.holes.map((h) => [...h]) })
+        },
+      },
+    )
+  }
+
+  const removeVertex = (x: number, y: number) => {
+    setEditedOutline((current) => {
+      if (!current) return current
+      const keep = current.outer.filter((point) => Math.hypot(point[0] - x, point[1] - y) > 12)
+      return keep.length >= 3 ? { ...current, outer: keep } : current
+    })
+  }
+
+  const removeHoleAt = (x: number, y: number) => {
+    setEditedOutline((current) => {
+      if (!current) return current
+      const index = current.holes.findIndex((hole) => pointInPolygon(x, y, hole))
+      if (index < 0) return current
+      return { ...current, holes: current.holes.filter((_, i) => i !== index) }
+    })
+  }
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const error = validate()
@@ -297,13 +371,23 @@ export function CadConverter() {
     setValidationError(null)
     const raster = isRasterFile(file.name)
     const cropValues = [cropX, cropY, cropW, cropH]
+    const editedSpec = editedOutline
+      ? JSON.stringify({
+          units: 'mm',
+          outer: { shape: 'polygon', points: editedOutline.outer },
+          holes: editedOutline.holes.map((points) => ({ shape: 'polygon', points })),
+          operation: 'extrude',
+          depth_mm: Number.parseFloat(simpleThickness),
+          name: name.trim() || undefined,
+        })
+      : undefined
     const request: ConvertDrawingRequest = {
       file,
       operation: raster ? 'extrude' : operation,
       depth_mm: raster ? Number.parseFloat(simpleThickness) : Number.parseFloat(depth),
       unit_override: raster ? undefined : unitOverride || undefined,
       name: name.trim() || undefined,
-      spec: raster && !trace ? spec.trim() || simpleSpec() : undefined,
+      spec: editedSpec ?? (raster && !trace ? spec.trim() || simpleSpec() : undefined),
       trace: raster ? trace : undefined,
       auto_scale: raster && trace ? autoScale : undefined,
       vision: raster && trace ? vision : undefined,
@@ -368,6 +452,17 @@ export function CadConverter() {
   const localConverter = capabilities.data?.local_vector_converter
   const localAvailable = localConverter?.status === 'available'
   const isRaster = file ? isRasterFile(file.name) : false
+  const outlinePoints = editedOutline?.outer ?? []
+  const minX = outlinePoints.length ? Math.min(...outlinePoints.map((p) => p[0])) : 0
+  const maxX = outlinePoints.length ? Math.max(...outlinePoints.map((p) => p[0])) : 1
+  const minY = outlinePoints.length ? Math.min(...outlinePoints.map((p) => p[1])) : 0
+  const maxY = outlinePoints.length ? Math.max(...outlinePoints.map((p) => p[1])) : 1
+  const outlineSpanX = Math.max(maxX - minX, 1)
+  const outlineSpanY = Math.max(maxY - minY, 1)
+  const toView = (point: number[]) => ({
+    x: ((point[0] - minX) / outlineSpanX) * 100,
+    y: ((point[1] - minY) / outlineSpanY) * 100,
+  })
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -511,6 +606,34 @@ export function CadConverter() {
                         </Field>
                       </div>
                     </details>
+                    <button
+                      type="button"
+                      onClick={runTrace}
+                      disabled={!file || !isRaster || traceMutation.isPending}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface/60 px-2.5 py-1.5 text-[11px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+                    >
+                      {traceMutation.isPending ? 'Tracing…' : 'Trace and edit outline'}
+                    </button>
+                    {editedOutline ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] text-subtle">
+                          {editedOutline.outer.length} points · {editedOutline.holes.length} hole(s)
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => originalOutline && setEditedOutline({
+                            outer: [...originalOutline.outer],
+                            holes: originalOutline.holes.map((h) => [...h]),
+                          })}
+                          className="rounded border border-line px-2 py-1 text-[11px] text-muted hover:text-ink"
+                        >
+                          Reset edits
+                        </button>
+                      </div>
+                    ) : null}
+                    {traceMutation.isError ? (
+                      <p className="text-[11px] text-danger">{describeError(traceMutation.error)}</p>
+                    ) : null}
                     {!autoScale ? (
                       <div className="grid gap-3 sm:grid-cols-2">
                         <Field label="Drawing width" required hint="Printed overall width in mm">
@@ -686,11 +809,64 @@ export function CadConverter() {
           >
             {sourcePreviewUrl ? (
               <div className="rounded-xl border border-line bg-surface/50 p-3">
-                <img
-                  src={sourcePreviewUrl}
-                  alt={`Source drawing: ${file?.name ?? 'uploaded image'}`}
-                  className="mx-auto max-h-[440px] w-full object-contain"
-                />
+                <div className="relative inline-block w-full">
+                  <img
+                    src={sourcePreviewUrl}
+                    alt={`Source drawing: ${file?.name ?? 'uploaded image'}`}
+                    className="mx-auto max-h-[440px] w-full object-contain"
+                  />
+                  {editedOutline && outlinePoints.length >= 3 ? (
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 h-full w-full"
+                    >
+                      <polygon
+                        points={outlinePoints.map((point) => {
+                          const v = toView(point)
+                          return `${v.x},${v.y}`
+                        }).join(' ')}
+                        fill="rgba(249,115,22,0.08)"
+                        stroke="rgb(249,115,22)"
+                        strokeWidth="0.4"
+                      />
+                      {editedOutline.holes.map((hole, index) => (
+                        <polygon
+                          key={`hole-${index}`}
+                          points={hole.map((point) => {
+                            const v = toView(point)
+                            return `${v.x},${v.y}`
+                          }).join(' ')}
+                          fill="rgba(239,68,68,0.25)"
+                          stroke="rgb(239,68,68)"
+                          strokeWidth="0.4"
+                          className="cursor-pointer"
+                          onClick={(event) => {
+                            const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect()
+                            if (!rect) return
+                            const x = ((event.clientX - rect.left) / rect.width) * outlineSpanX + minX
+                            const y = ((event.clientY - rect.top) / rect.height) * outlineSpanY + minY
+                            removeHoleAt(x, y)
+                          }}
+                        />
+                      ))}
+                      {outlinePoints.map((point, index) => {
+                        const v = toView(point)
+                        return (
+                          <circle
+                            key={`vertex-${index}`}
+                            cx={v.x}
+                            cy={v.y}
+                            r="0.8"
+                            fill="rgb(249,115,22)"
+                            className="cursor-pointer"
+                            onClick={() => removeVertex(point[0], point[1])}
+                          />
+                        )
+                      })}
+                    </svg>
+                  ) : null}
+                </div>
                 <p className="mt-2 truncate text-center font-mono text-[11px] text-subtle">
                   {file?.name}
                 </p>
