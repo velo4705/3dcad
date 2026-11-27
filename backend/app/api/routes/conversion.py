@@ -275,6 +275,7 @@ def _perform_conversion(
 
     approximate_scale = False
     vision_note: str | None = None
+    ldt_used = False
     if not is_raster:
         raster_spec = None
     elif spec and spec.strip():
@@ -292,6 +293,7 @@ def _perform_conversion(
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
             )
+            ldt_used = True
         except HTTPException as ldt_error:
             if not vision:
                 raise
@@ -341,6 +343,8 @@ def _perform_conversion(
             if vision_note:
                 result["warnings"].append(f"Gemini Vision: {vision_note}")
         result["warnings"].extend((raster_spec or {}).get("cleanup_warnings", []))
+        if ldt_used:
+            result["warnings"].append("Outline traced locally from image pixels (LDT).")
     else:
         try:
             display_name, stored_path = save_upload(
@@ -548,6 +552,7 @@ async def convert_download(
 
     approximate_scale = False
     vision_note: str | None = None
+    ldt_used = False
     if not is_raster:
         raster_spec = None
     elif spec and spec.strip():
@@ -565,6 +570,7 @@ async def convert_download(
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
             )
+            ldt_used = True
         except HTTPException as ldt_error:
             if not vision:
                 raise
@@ -614,6 +620,8 @@ async def convert_download(
             if vision_note:
                 result["warnings"].append(f"Gemini Vision: {vision_note}")
         result["warnings"].extend((raster_spec or {}).get("cleanup_warnings", []))
+        if ldt_used:
+            result["warnings"].append("Outline traced locally from image pixels (LDT).")
     else:
         try:
             display_name, stored_path = save_upload(
