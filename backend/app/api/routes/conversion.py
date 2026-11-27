@@ -150,6 +150,21 @@ def _convert_raster(
     return result
 
 
+def _inline_artifacts(result: dict) -> dict:
+    """Embed generated files so serverless deployments need no cross-request disk."""
+    import base64
+
+    directory = job_directory(result["id"])
+    embedded: dict[str, str] = {}
+    for fmt in ("obj", "glb", "stl"):
+        artifact = directory / f"{result['id']}.{fmt}"
+        if artifact.exists():
+            embedded[fmt] = base64.b64encode(artifact.read_bytes()).decode("ascii")
+    if embedded:
+        result["artifacts_base64"] = embedded
+    return result
+
+
 @router.post("/convert", response_model=ConversionResult, status_code=201)
 async def convert_upload(
     request: Request,
@@ -256,6 +271,7 @@ async def convert_upload(
         finally:
             stored_path.unlink(missing_ok=True)
 
+    result = _inline_artifacts(result)
     conversion_service.save_result(result)
     return ConversionResult.model_validate(result)
 

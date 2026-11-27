@@ -293,6 +293,24 @@ export function CadConverter() {
     setDownloadError(null)
     try {
       const depth = zDepth ?? result.depth_mm
+      const inline = result.artifacts_base64?.[format]
+      if (inline && Math.abs(depth - result.depth_mm) < 0.001) {
+        const binary = atob(inline)
+        const bytes = new Uint8Array(binary.length)
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index)
+        }
+        const mime = format === 'glb'
+          ? 'model/gltf-binary'
+          : format === 'stl' ? 'model/stl' : 'text/plain'
+        const href = URL.createObjectURL(new Blob([bytes], { type: mime }))
+        const anchor = document.createElement('a')
+        anchor.href = href
+        anchor.download = exportFilename(result, format, depth)
+        anchor.click()
+        URL.revokeObjectURL(href)
+        return
+      }
       const separator = result.downloads[format].includes('?') ? '&' : '?'
       const path = `${result.downloads[format]}${separator}depth_mm=${encodeURIComponent(String(depth))}`
       await api.download(path, exportFilename(result, format, depth))
@@ -573,7 +591,9 @@ export function CadConverter() {
             }
           >
             <GeneratedModel
-              url={result?.downloads.glb ?? ''}
+              url={result?.artifacts_base64?.glb
+                ? `data:model/gltf-binary;base64,${result.artifacts_base64.glb}`
+                : result?.downloads.glb ?? ''}
               depthMm={result ? (zDepth ?? result.depth_mm) : undefined}
               baseDepthMm={result?.depth_mm}
             />

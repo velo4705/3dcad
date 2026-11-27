@@ -22,7 +22,7 @@ export const apiEndpoint = (path: string): string =>
  * Handles absolute URLs, full `/api/...` paths and bare conversion paths.
  */
 export const resolveApiUrl = (path: string): string => {
-  if (/^https?:\/\//i.test(path)) return path
+  if (/^(https?:|data:|blob:)/i.test(path)) return path
   const normalized = path.startsWith('/') ? path : `/${path}`
   if (normalized.startsWith('/api/')) return `${BASE_URL}${normalized}`
   return apiEndpoint(normalized)

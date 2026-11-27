@@ -249,6 +249,8 @@ export interface ConversionResult {
   warnings: string[]
   created_at: string
   downloads: ConversionDownloads
+  /** Inline base64 artifacts for serverless deployments. */
+  artifacts_base64?: Record<string, string> | null
 }
 
 export interface ConversionLocalConverter {

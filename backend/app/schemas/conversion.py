@@ -42,6 +42,8 @@ class ConversionResult(BaseModel):
     warnings: list[str]
     created_at: str
     downloads: ConversionDownloads
+    # Inline base64 artifacts for stateless serverless deployments.
+    artifacts_base64: dict[str, str] | None = None
 
 
 class LocalConverterCapability(BaseModel):
