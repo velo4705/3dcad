@@ -243,7 +243,8 @@ def _smooth(points: list[tuple[float, float]], iterations: int = 2) -> list[tupl
 def _clean_polygon(points: list[tuple[float, float]], epsilon: float) -> list[tuple[float, float]]:
     if len(points) < 3:
         return points
-    points = _cap_points(points, epsilon)
+    # The Moore-neighbour contour is already a clean, simple ring. RDP tends
+    # to cut across short step edges, so keep the raw pixel contour.
     geometry = make_valid(Polygon(points))
     polygon = _largest_polygon(geometry)
     if polygon is None:
@@ -303,7 +304,7 @@ def trace_raster(
             return points
         # A pixel-boundary staircase makes perimeter-relative epsilon huge.
         # Use a fixed ~1.5 px tolerance so curves keep their shape.
-        tolerance = max(0.2, min(scale_x, scale_y) * epsilon * 375)
+        tolerance = max(0.2, min(scale_x, scale_y) * epsilon * 125)
         return _smooth(_clean_polygon(points, tolerance))
 
     outer_points = to_mm(outer)
