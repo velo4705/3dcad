@@ -139,11 +139,22 @@ def extract_vision_spec(
 
     failures: list[str] = []
     last_request_at = 0.0
-    with httpx.Client(timeout=90.0) as client:
+    deadline = time.monotonic() + config.gemini_total_budget_seconds
+    with httpx.Client(timeout=config.gemini_request_timeout_seconds) as client:
         for index, model in enumerate(models):
+            remaining = deadline - time.monotonic()
+            if remaining <= 1:
+                failures.append("Gemini time budget exhausted")
+                break
+
             gap = config.gemini_min_interval_seconds - (time.monotonic() - last_request_at)
             if gap > 0:
-                time.sleep(gap)
+                time.sleep(min(gap, max(0.0, deadline - time.monotonic() - 0.5)))
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 1:
+                failures.append("Gemini time budget exhausted")
+                break
 
             retry_after = 0.0
             body: dict | None = None
@@ -154,6 +165,7 @@ def extract_vision_spec(
                     url,
                     headers={"x-goog-api-key": config.gemini_api_key or ""},
                     json=payload,
+                    timeout=min(config.gemini_request_timeout_seconds, remaining),
                 )
                 response.raise_for_status()
                 body = response.json()
@@ -164,7 +176,7 @@ def extract_vision_spec(
                 header = exc.response.headers.get("retry-after")
                 if status == 429 and header:
                     try:
-                        retry_after = min(30.0, float(header))
+                        retry_after = min(3.0, float(header))
                     except ValueError:
                         pass
                 detail = exc.response.text[:200].replace("\n", " ")
@@ -175,6 +187,7 @@ def extract_vision_spec(
             if body is None:
                 if index < len(models) - 1:
                     delay = max(config.gemini_retry_delay_seconds, retry_after)
+                    delay = min(delay, max(0.0, deadline - time.monotonic() - 0.5))
                     if delay > 0:
                         time.sleep(delay)
                 continue
@@ -200,7 +213,12 @@ def extract_vision_spec(
             except (ValueError, TypeError, KeyError) as exc:
                 failures.append(f"{model}: {exc}")
                 if index < len(models) - 1 and config.gemini_retry_delay_seconds > 0:
-                    time.sleep(config.gemini_retry_delay_seconds)
+                    delay = min(
+                        config.gemini_retry_delay_seconds,
+                        max(0.0, deadline - time.monotonic() - 0.5),
+                    )
+                    if delay > 0:
+                        time.sleep(delay)
                 continue
 
             spec = {

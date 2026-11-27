@@ -92,16 +92,28 @@ class Settings(BaseSettings):
         description="Comma-separated fallback model chain, tried in order",
     )
     gemini_min_interval_seconds: float = Field(
-        default=1.0,
+        default=0.2,
         ge=0,
         alias="GEMINI_MIN_INTERVAL_SECONDS",
         description="Minimum gap between Gemini requests",
     )
     gemini_retry_delay_seconds: float = Field(
-        default=2.0,
+        default=0.5,
         ge=0,
         alias="GEMINI_RETRY_DELAY_SECONDS",
         description="Cooldown before trying the next model",
+    )
+    gemini_request_timeout_seconds: float = Field(
+        default=12.0,
+        gt=0,
+        alias="GEMINI_REQUEST_TIMEOUT_SECONDS",
+        description="Per-model Gemini request timeout",
+    )
+    gemini_total_budget_seconds: float = Field(
+        default=40.0,
+        gt=0,
+        alias="GEMINI_TOTAL_BUDGET_SECONDS",
+        description="Total time budget for the Gemini fallback chain",
     )
 
     @model_validator(mode="after")
