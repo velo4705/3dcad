@@ -7,11 +7,12 @@ stays well under the Lambda size limit.
 
 from __future__ import annotations
 
+import math
 from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 from shapely.geometry import Polygon
 from shapely.validation import make_valid
 
@@ -33,6 +34,20 @@ def _threshold_and_close(image: Image.Image) -> np.ndarray:
     binary = Image.fromarray(np.where(gray < 185, 255, 0).astype(np.uint8))
     closed = binary.filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.MinFilter(3))
     return np.array(closed) > 127
+
+
+def _close_mask(mask: np.ndarray, size: int = 7) -> np.ndarray:
+    """Bridge thin dark drafting lines between enclosed part regions."""
+    image = Image.fromarray(mask.astype(np.uint8) * 255)
+    closed = image.filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.MinFilter(size))
+    return np.array(closed) > 127
+
+
+def _filled_outline(shape: tuple[int, int], contour: list[tuple[int, int]]) -> np.ndarray:
+    """Rasterize a closed pixel contour into a filled boolean mask."""
+    image = Image.new("L", (shape[1], shape[0]), 0)
+    ImageDraw.Draw(image).polygon(contour, fill=255)
+    return np.array(image) > 127
 
 
 def _flood_exterior(white: np.ndarray) -> np.ndarray:
@@ -114,9 +129,8 @@ def _trace_boundary(mask: np.ndarray) -> list[tuple[int, int]]:
 
     contour: list[tuple[int, int]] = []
     current = start
-    backtrack = first_backtrack
     index = back_index
-    limit = 4 * width * height + 32
+    limit = min(4 * width * height + 32, 8 * int(mask.sum()) + 64)
 
     for _ in range(limit):
         contour.append(current)
@@ -127,14 +141,13 @@ def _trace_boundary(mask: np.ndarray) -> list[tuple[int, int]]:
             dx, dy = _NEIGHBOURS[candidate_index]
             nx, ny = current[0] + dx, current[1] + dy
             if 0 <= nx < width and 0 <= ny < height and mask[ny, nx]:
-                backtrack = current
                 current = (nx, ny)
                 index = (candidate_index + 4) % 8
                 moved = True
                 break
         if not moved:
             break
-        if current == start and backtrack == first_backtrack:
+        if current == start and len(contour) > 2:
             break
     return contour
 
@@ -165,18 +178,55 @@ def _largest_polygon(geometry: object) -> Polygon | None:
     return None
 
 
+def _rdp(points: list[tuple[float, float]], epsilon: float) -> list[tuple[float, float]]:
+    """Ramer-Douglas-Peucker simplification for a closed ring."""
+    if len(points) < 4:
+        return points
+    pts = points[:-1] if points[0] == points[-1] else list(points)
+    count = len(pts)
+    keep = [False] * count
+    keep[0] = keep[count - 1] = True
+    stack = [(0, count - 1)]
+    while stack:
+        first, last = stack.pop()
+        ax, ay = pts[first]
+        bx, by = pts[last]
+        dx, dy = bx - ax, by - ay
+        denominator = math.hypot(dx, dy)
+        max_distance = -1.0
+        farthest = first
+        for index in range(first + 1, last):
+            px, py = pts[index]
+            if denominator:
+                distance = abs(dy * px - dx * py + bx * ay - by * ax) / denominator
+            else:
+                distance = math.hypot(px - ax, py - ay)
+            if distance > max_distance:
+                max_distance, farthest = distance, index
+        if max_distance > epsilon:
+            keep[farthest] = True
+            stack.append((first, farthest))
+            stack.append((farthest, last))
+    return [pts[index] for index in range(count) if keep[index]]
+
+
+def _cap_points(
+    points: list[tuple[float, float]], epsilon: float, limit: int = 1000
+) -> list[tuple[float, float]]:
+    """Bound polygon size before Shapely repair, which is superlinear."""
+    # A single RDP pass preserves the silhouette. Escalating the tolerance to
+    # hit a point cap collapses curves into a hexagon, so don't do that.
+    return _rdp(points, epsilon)
+
+
 def _clean_polygon(points: list[tuple[float, float]], epsilon: float) -> list[tuple[float, float]]:
     if len(points) < 3:
         return points
+    points = _cap_points(points, epsilon)
     geometry = make_valid(Polygon(points))
     polygon = _largest_polygon(geometry)
     if polygon is None:
         return points
-    if epsilon > 0:
-        simplified = polygon.simplify(epsilon, preserve_topology=True)
-        polygon = _largest_polygon(make_valid(simplified))
-        if polygon is None:
-            return points
     return [(round(x, 3), round(y, 3)) for x, y in polygon.exterior.coords[:-1]]
 
 
@@ -186,7 +236,7 @@ def trace_raster(
     height_mm: float,
     units: str = "mm",
     epsilon: float = 0.004,
-    min_hole_area_ratio: float = 0.002,
+    min_hole_area_ratio: float = 0.0004,
 ) -> TracedDrawing:
     dark = _threshold_and_close(Image.open(image_path))
     white = ~dark
@@ -204,6 +254,8 @@ def trace_raster(
         if area >= max_area * 0.02:
             interior |= region
 
+    # Bridge the thin interior drafting lines so the whole part is one outline.
+    interior = _close_mask(interior)
     outlines = _components(interior)
     if not outlines:
         raise ValueError("could not trace the part outline")
@@ -223,18 +275,25 @@ def trace_raster(
         ]
         if len(points) < 3:
             return points
-        perimeter = sum(
-            float(np.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]))
-            for i in range(len(points))
-        )
-        return _clean_polygon(points, epsilon * perimeter)
+        # A pixel-boundary staircase makes perimeter-relative epsilon huge.
+        # Use a fixed ~1.5 px tolerance so curves keep their shape.
+        tolerance = max(0.2, min(scale_x, scale_y) * epsilon * 375)
+        return _clean_polygon(points, tolerance)
 
     outer_points = to_mm(outer)
     hole_points: list[list[tuple[float, float]]] = []
-    hole_mask = dark & interior
-    for contour in (_trace_boundary(component) for component in _components(hole_mask)):
+    outer_filled = _filled_outline(dark.shape, outer)
+    eroded = np.array(
+        Image.fromarray(outer_filled.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(5))
+    ) > 127
+    hole_mask = dark & eroded
+    minimum_hole_area = 300.0
+    for component in _components(hole_mask):
+        if int(component.sum()) < 50:
+            continue
+        contour = _trace_boundary(component)
         area = _area([(float(px), float(py)) for px, py in contour])
-        if area < max_area * min_hole_area_ratio:
+        if area < minimum_hole_area:
             continue
         hole = to_mm(contour)
         if len(hole) >= 3:
