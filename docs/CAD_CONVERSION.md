@@ -184,10 +184,10 @@ returned `201`, output bbox `[235.0,279.0,10.0]`, watertight, with inline
 OBJ/GLB/STL and the approximate-scale warning. Measured mode with width `50` and
 height `120` returned bbox `[50.0,120.0,10.0]`. 424 backend tests pass.
 
-Raster tracing imports `opencv-python-headless`; it must be present in
-`backend/requirements.txt`, otherwise Vercel installs without it and the trace
-endpoint fails with an opaque 500. The import is now guarded with a clear
-server-side error.
+Raster tracing deliberately uses only Pillow, NumPy and Shapely. OpenCV was
+removed because its wheel pushed the Vercel function bundle over the 500 MB
+Lambda limit; the tracer implements thresholding, flood fill, connected
+components and Moore-neighbour contour tracing directly instead.
 
 ## Raster drawing datasets
 

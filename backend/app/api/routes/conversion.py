@@ -110,7 +110,7 @@ def _trace_raster_spec(
     except ImportError as exc:
         raise HTTPException(
             status_code=500,
-            detail="raster tracing unavailable: opencv-python-headless is not installed",
+            detail="raster tracing unavailable: required image dependencies are missing",
         ) from exc
 
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
