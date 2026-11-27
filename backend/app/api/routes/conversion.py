@@ -271,18 +271,36 @@ def _perform_conversion(
         raster_spec = None
     elif spec and spec.strip():
         raster_spec = _parse_raster_spec(spec)
+    elif trace and (auto_scale or (width_mm and height_mm)):
+        # LDT is the primary path. Gemini Vision is only a fallback when the
+        # deterministic pixel tracer cannot produce a usable outline.
+        try:
+            raster_spec, approximate_scale = _trace_raster_spec(
+                content=content,
+                suffix=suffix,
+                width_mm=width_mm or 1.0,
+                height_mm=height_mm or 1.0,
+                depth_mm=depth_mm,
+                name=name or Path(original_name).stem,
+                auto_scale=auto_scale,
+            )
+        except HTTPException as ldt_error:
+            if not vision:
+                raise
+            raster_spec, approximate_scale, vision_note = _vision_raster_spec(
+                content=content,
+                suffix=suffix,
+                width_mm=width_mm or 1.0,
+                height_mm=height_mm or 1.0,
+                depth_mm=depth_mm,
+                name=name or Path(original_name).stem,
+                auto_scale=auto_scale,
+            )
+            vision_note = (
+                f"fallback after local tracing failed: {ldt_error.detail}; {vision_note}"
+            )
     elif vision and (auto_scale or (width_mm and height_mm)):
         raster_spec, approximate_scale, vision_note = _vision_raster_spec(
-            content=content,
-            suffix=suffix,
-            width_mm=width_mm or 1.0,
-            height_mm=height_mm or 1.0,
-            depth_mm=depth_mm,
-            name=name or Path(original_name).stem,
-            auto_scale=auto_scale,
-        )
-    elif trace and (auto_scale or (width_mm and height_mm)):
-        raster_spec, approximate_scale = _trace_raster_spec(
             content=content,
             suffix=suffix,
             width_mm=width_mm or 1.0,
@@ -498,18 +516,36 @@ async def convert_download(
         raster_spec = None
     elif spec and spec.strip():
         raster_spec = _parse_raster_spec(spec)
+    elif trace and (auto_scale or (width_mm and height_mm)):
+        # LDT is the primary path. Gemini Vision is only a fallback when the
+        # deterministic pixel tracer cannot produce a usable outline.
+        try:
+            raster_spec, approximate_scale = _trace_raster_spec(
+                content=content,
+                suffix=suffix,
+                width_mm=width_mm or 1.0,
+                height_mm=height_mm or 1.0,
+                depth_mm=depth_mm,
+                name=name or Path(original_name).stem,
+                auto_scale=auto_scale,
+            )
+        except HTTPException as ldt_error:
+            if not vision:
+                raise
+            raster_spec, approximate_scale, vision_note = _vision_raster_spec(
+                content=content,
+                suffix=suffix,
+                width_mm=width_mm or 1.0,
+                height_mm=height_mm or 1.0,
+                depth_mm=depth_mm,
+                name=name or Path(original_name).stem,
+                auto_scale=auto_scale,
+            )
+            vision_note = (
+                f"fallback after local tracing failed: {ldt_error.detail}; {vision_note}"
+            )
     elif vision and (auto_scale or (width_mm and height_mm)):
         raster_spec, approximate_scale, vision_note = _vision_raster_spec(
-            content=content,
-            suffix=suffix,
-            width_mm=width_mm or 1.0,
-            height_mm=height_mm or 1.0,
-            depth_mm=depth_mm,
-            name=name or Path(original_name).stem,
-            auto_scale=auto_scale,
-        )
-    elif trace and (auto_scale or (width_mm and height_mm)):
-        raster_spec, approximate_scale = _trace_raster_spec(
             content=content,
             suffix=suffix,
             width_mm=width_mm or 1.0,

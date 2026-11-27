@@ -205,6 +205,10 @@ removed because its wheel pushed the Vercel function bundle over the 500 MB
 Lambda limit; the tracer implements thresholding, flood fill, connected
 components and Moore-neighbour contour tracing directly instead.
 
+The local deterministic tracer (LDT) is always attempted first when `trace=true`.
+Gemini Vision is only a fallback: if LDT raises an error and `vision=true`, the
+backend retries with Gemini and adds a warning saying local tracing failed.
+
 An optional **Gemini Vision** path (`vision=true`) sends the image to
 `gemini-3.8-flash` via REST using `httpx` and asks it for a normalised polygon
 spec, which the local converter then extrudes. It requires `GEMINI_API_KEY` on
