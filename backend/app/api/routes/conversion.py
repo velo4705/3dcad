@@ -100,17 +100,23 @@ def _trace_raster_spec(
     height_mm: float,
     depth_mm: float,
     name: str,
-) -> dict:
-    """Trace the drawing's real outline from pixels; AI supplies only the scale."""
+    auto_scale: bool = False,
+) -> tuple[dict, bool]:
+    """Trace the drawing's real outline; scale comes from dimensions or pixels."""
+    from PIL import Image
+
     from app.convert.raster_tracer import to_spec, trace_raster
 
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
         handle.write(content)
         image_path = Path(handle.name)
     try:
+        if auto_scale:
+            with Image.open(image_path) as image:
+                width_mm, height_mm = float(image.width), float(image.height)
         traced = trace_raster(str(image_path), width_mm, height_mm)
         spec = to_spec(traced, depth_mm, name)
-        return validate_spec(spec)
+        return validate_spec(spec), auto_scale
     except (TypeError, ValueError, KeyError) as exc:
         raise HTTPException(status_code=400, detail=f"could not trace drawing: {exc}") from exc
     finally:
@@ -177,6 +183,7 @@ async def convert_upload(
     trace: bool = Form(False, description="Trace the real outline from raster pixels"),
     width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
     height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
+    auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
 ) -> ConversionResult:
     """Convert an uploaded drawing into a verified, dimensionally-correct solid.
 
@@ -219,24 +226,26 @@ async def convert_upload(
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
 
+    approximate_scale = False
     if not is_raster:
         raster_spec = None
     elif spec and spec.strip():
         raster_spec = _parse_raster_spec(spec)
-    elif trace and width_mm and height_mm:
-        raster_spec = _trace_raster_spec(
+    elif trace and (auto_scale or (width_mm and height_mm)):
+        raster_spec, approximate_scale = _trace_raster_spec(
             content=content,
             suffix=suffix,
-            width_mm=width_mm,
-            height_mm=height_mm,
+            width_mm=width_mm or 1.0,
+            height_mm=height_mm or 1.0,
             depth_mm=depth_mm,
             name=name or Path(original_name).stem,
+            auto_scale=auto_scale,
         )
     else:
         raise HTTPException(
             status_code=400,
             detail=(_RASTER_SPEC_REQUIRED
-                    + " or enable trace with width_mm and height_mm"),
+                    + " or enable trace with width_mm and height_mm or auto_scale"),
         )
 
     if is_raster:
@@ -247,6 +256,10 @@ async def convert_upload(
             suffix=suffix,
             name=name,
         )
+        if approximate_scale:
+            result["warnings"].append(
+                "Approximate scale: 1 image pixel = 1 mm. Dimensions are not measured from the drawing."
+            )
     else:
         try:
             display_name, stored_path = save_upload(
@@ -288,6 +301,7 @@ async def convert_download(
     trace: bool = Form(False, description="Trace the real outline from raster pixels"),
     width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
     height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
+    auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
 ) -> Response:
     """Stateless conversion: convert, then return a ZIP; persist nothing.
 
@@ -315,24 +329,26 @@ async def convert_download(
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
 
+    approximate_scale = False
     if not is_raster:
         raster_spec = None
     elif spec and spec.strip():
         raster_spec = _parse_raster_spec(spec)
-    elif trace and width_mm and height_mm:
-        raster_spec = _trace_raster_spec(
+    elif trace and (auto_scale or (width_mm and height_mm)):
+        raster_spec, approximate_scale = _trace_raster_spec(
             content=content,
             suffix=suffix,
-            width_mm=width_mm,
-            height_mm=height_mm,
+            width_mm=width_mm or 1.0,
+            height_mm=height_mm or 1.0,
             depth_mm=depth_mm,
             name=name or Path(original_name).stem,
+            auto_scale=auto_scale,
         )
     else:
         raise HTTPException(
             status_code=400,
             detail=(_RASTER_SPEC_REQUIRED
-                    + " or enable trace with width_mm and height_mm"),
+                    + " or enable trace with width_mm and height_mm or auto_scale"),
         )
 
     if is_raster:
@@ -343,6 +359,10 @@ async def convert_download(
             suffix=suffix,
             name=name,
         )
+        if approximate_scale:
+            result["warnings"].append(
+                "Approximate scale: 1 image pixel = 1 mm. Dimensions are not measured from the drawing."
+            )
     else:
         try:
             display_name, stored_path = save_upload(

@@ -47,3 +47,17 @@ def test_trace_requires_scale(client: TestClient) -> None:
     )
     assert response.status_code == 400
     assert "width_mm" in response.json()["detail"]
+
+
+def test_trace_auto_scale_needs_no_dimensions(client: TestClient) -> None:
+    response = client.post(
+        CONVERT_URL,
+        files={"file": ("drawing.png", traced_image(), "image/png")},
+        data={"trace": "true", "auto_scale": "true", "depth_mm": "8"},
+    )
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["output_bbox_mm"][2] == 8.0
+    assert body["watertight"] is True
+    assert any("Approximate scale" in warning for warning in body["warnings"])
+    assert set(body["artifacts_base64"]) == {"obj", "glb", "stl"}

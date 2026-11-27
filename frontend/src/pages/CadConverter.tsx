@@ -166,6 +166,7 @@ export function CadConverter() {
   const [depth, setDepth] = useState('12')
   const [zDepth, setZDepth] = useState<number | null>(null)
   const [trace, setTrace] = useState(true)
+  const [autoScale, setAutoScale] = useState(true)
   const [traceWidth, setTraceWidth] = useState('')
   const [traceHeight, setTraceHeight] = useState('')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
@@ -243,7 +244,7 @@ export function CadConverter() {
       return 'Only .dxf, .svg, and the listed image formats are supported.'
     }
     if (file.size > MAX_FILE_BYTES) return 'The selected drawing exceeds the 20 MB upload limit.'
-    if (isRasterFile(file.name) && trace) {
+    if (isRasterFile(file.name) && trace && !autoScale) {
       const width = Number.parseFloat(traceWidth)
       const height = Number.parseFloat(traceHeight)
       if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
@@ -288,8 +289,9 @@ export function CadConverter() {
       name: name.trim() || undefined,
       spec: raster && !trace ? spec.trim() || simpleSpec() : undefined,
       trace: raster ? trace : undefined,
-      width_mm: raster && trace ? Number.parseFloat(traceWidth) : undefined,
-      height_mm: raster && trace ? Number.parseFloat(traceHeight) : undefined,
+      auto_scale: raster && trace ? autoScale : undefined,
+      width_mm: raster && trace && !autoScale ? Number.parseFloat(traceWidth) : undefined,
+      height_mm: raster && trace && !autoScale ? Number.parseFloat(traceHeight) : undefined,
     }
     convert.mutate(request, {
       onSuccess: (conversion) => {
@@ -426,22 +428,39 @@ export function CadConverter() {
                 </label>
                 <p className="text-[11px] leading-relaxed text-subtle">
                   Computer vision reads the real shape, so the model follows the drawing.
-                  Supply only the overall width and height printed in the drawing. Leaving
-                  this off builds a simple plate and will not match the drawing.
+                  Leaving this off builds a simple plate and will not match the drawing.
                 </p>
                 {trace ? (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Drawing width" required hint="Printed overall width in mm">
-                      <Input type="number" inputMode="decimal" min="0" step="0.1"
-                        placeholder="e.g. 50" value={traceWidth}
-                        onChange={(e) => setTraceWidth(e.target.value)} />
-                    </Field>
-                    <Field label="Drawing height" required hint="Printed overall height in mm">
-                      <Input type="number" inputMode="decimal" min="0" step="0.1"
-                        placeholder="e.g. 120" value={traceHeight}
-                        onChange={(e) => setTraceHeight(e.target.value)} />
-                    </Field>
-                  </div>
+                  <>
+                    <label className="flex items-center gap-2 text-xs text-muted">
+                      <input
+                        type="checkbox"
+                        checked={autoScale}
+                        onChange={(event) => setAutoScale(event.target.checked)}
+                        className="h-4 w-4 accent-accent"
+                      />
+                      No dimensions needed — use image pixel scale (approximate)
+                    </label>
+                    <p className="text-[11px] leading-relaxed text-subtle">
+                      {autoScale
+                        ? 'The outline is accurate; the physical size is approximate and will be flagged in the result.'
+                        : 'Enter the dimensions printed in the drawing for measured millimetres.'}
+                    </p>
+                    {!autoScale ? (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <Field label="Drawing width" required hint="Printed overall width in mm">
+                          <Input type="number" inputMode="decimal" min="0" step="0.1"
+                            placeholder="e.g. 50" value={traceWidth}
+                            onChange={(e) => setTraceWidth(e.target.value)} />
+                        </Field>
+                        <Field label="Drawing height" required hint="Printed overall height in mm">
+                          <Input type="number" inputMode="decimal" min="0" step="0.1"
+                            placeholder="e.g. 120" value={traceHeight}
+                            onChange={(e) => setTraceHeight(e.target.value)} />
+                        </Field>
+                      </div>
+                    ) : null}
+                  </>
                 ) : null}
               </div>
             ) : null}

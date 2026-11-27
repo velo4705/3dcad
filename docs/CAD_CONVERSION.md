@@ -159,19 +159,30 @@ the original job stays unchanged (regression test `test_scaled_download.py`).
 ## Direct raster upload (PNG, JPG, WEBP, ...)
 
 `POST /convert` and `POST /convert/download` now also accept `.png`, `.jpg`,
-`.jpeg`, `.webp`, `.bmp`, `.tif` and `.tiff`. A raster has no scale, so it
-requires a `spec` form field: a JSON object with the dimensions read from the
-drawing. The backend authors a measured DXF from that spec, converts it, and
-returns the same result/ZIP as a vector upload. Without a spec the request is
-rejected with a clear error; nothing is guessed from pixels.
+`.jpeg`, `.webp`, `.bmp`, `.tif` and `.tiff`. A raster has no intrinsic scale, so
+there are three honest ways to supply one:
 
-The CAD Converter page accepts these image types and exposes the spec as a JSON
-textarea. Vector files still work exactly as before and ignore `spec`.
+1. `trace=true` plus `width_mm` and `height_mm` read from the printed drawing.
+   The raster tracer extracts the real enclosed outline and scales it to those
+   dimensions. This is the measured mode.
+2. `trace=true` plus `auto_scale=true`. No dimensions are required; the image
+   width/height in pixels are used as millimetres. The outline is traced from
+   the drawing, but the physical size is approximate. The result carries an
+   explicit warning: *"Approximate scale: 1 image pixel = 1 mm. Dimensions are
+   not measured from the drawing."*
+3. A `spec` form field: a JSON object with the dimensions read from the
+   drawing. The backend authors a measured DXF from that spec. Without any of
+   the above the request is rejected with a clear error.
 
-Verified through the Vercel-routed API: a WEBP upload with a 100 × 60 mm spec and
-a Ø10 hole produced `[100,60,8]`, `measurement_error_mm: 0.0`, watertight, with
-`source_format: webp`. 414 backend tests pass, including raster validation,
-missing/malformed spec rejection, temp-DXF cleanup and stateless ZIP output.
+The CAD Converter page previews the uploaded image beside the generated 3D
+model. Tracing is enabled by default for raster uploads and the "no dimensions
+needed" option is the default; uncheck it to enter measured millimetres. The
+advanced JSON spec remains available. Vector files ignore all raster fields.
+
+Verified locally with the hook drawing: `trace=true&auto_scale=true&depth_mm=10`
+returned `201`, output bbox `[235.0,279.0,10.0]`, watertight, with inline
+OBJ/GLB/STL and the approximate-scale warning. Measured mode with width `50` and
+height `120` returned bbox `[50.0,120.0,10.0]`. 423 backend tests pass.
 
 ## Raster drawing datasets
 

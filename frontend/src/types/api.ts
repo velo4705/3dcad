@@ -287,4 +287,6 @@ export interface ConvertDrawingRequest {
   /** Overall drawing dimensions read from the image; required with trace. */
   width_mm?: number
   height_mm?: number
+  /** Use image pixels as mm when no printed dimensions are available. */
+  auto_scale?: boolean
 }
