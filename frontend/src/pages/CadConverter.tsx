@@ -165,9 +165,9 @@ export function CadConverter() {
   const [operation, setOperation] = useState<ConversionOperation>('extrude')
   const [depth, setDepth] = useState('12')
   const [zDepth, setZDepth] = useState<number | null>(null)
-  const [trace, setTrace] = useState(false)
-  const [traceWidth, setTraceWidth] = useState('100')
-  const [traceHeight, setTraceHeight] = useState('60')
+  const [trace, setTrace] = useState(true)
+  const [traceWidth, setTraceWidth] = useState('')
+  const [traceHeight, setTraceHeight] = useState('')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
   const [name, setName] = useState('')
   const [result, setResult] = useState<ConversionResult | null>(null)
@@ -191,6 +191,7 @@ export function CadConverter() {
       return
     }
     setFile(incoming)
+    if (RASTER_EXTENSION.test(incoming.name)) setTrace(true)
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
       return RASTER_EXTENSION.test(incoming.name) ? URL.createObjectURL(incoming) : null
@@ -421,21 +422,24 @@ export function CadConverter() {
                     onChange={(event) => setTrace(event.target.checked)}
                     className="h-4 w-4 accent-accent"
                   />
-                  Trace the drawing outline from the image
+                  Trace the drawing outline from the image (recommended)
                 </label>
                 <p className="text-[11px] leading-relaxed text-subtle">
-                  Computer vision reads the real shape. Supply only the overall width and
-                  height printed in the drawing; no polygon spec is needed.
+                  Computer vision reads the real shape, so the model follows the drawing.
+                  Supply only the overall width and height printed in the drawing. Leaving
+                  this off builds a simple plate and will not match the drawing.
                 </p>
                 {trace ? (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Drawing width" required hint="Printed overall width in mm">
                       <Input type="number" inputMode="decimal" min="0" step="0.1"
-                        value={traceWidth} onChange={(e) => setTraceWidth(e.target.value)} />
+                        placeholder="e.g. 50" value={traceWidth}
+                        onChange={(e) => setTraceWidth(e.target.value)} />
                     </Field>
                     <Field label="Drawing height" required hint="Printed overall height in mm">
                       <Input type="number" inputMode="decimal" min="0" step="0.1"
-                        value={traceHeight} onChange={(e) => setTraceHeight(e.target.value)} />
+                        placeholder="e.g. 120" value={traceHeight}
+                        onChange={(e) => setTraceHeight(e.target.value)} />
                     </Field>
                   </div>
                 ) : null}
