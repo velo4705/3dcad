@@ -73,12 +73,13 @@ function formatBbox3(values: readonly number[]): string {
   return `${formatMm(values[0])} × ${formatMm(values[1])} × ${formatMm(values[2])}`
 }
 
-function exportFilename(result: ConversionResult, format: ExportFormat): string {
+function exportFilename(result: ConversionResult, format: ExportFormat, depth?: number): string {
   const base = result.name
     .trim()
     .replace(/[^a-z0-9_-]+/gi, '-')
     .replace(/^-+|-+$/g, '')
-  return `${base || result.id}.${format}`
+  const suffix = depth && Math.abs(depth - result.depth_mm) > 0.001 ? `-z${depth}` : ''
+  return `${base || result.id}${suffix}.${format}`
 }
 
 function MetricTile({
@@ -162,6 +163,7 @@ export function CadConverter() {
   const [simpleThickness, setSimpleThickness] = useState('10')
   const [operation, setOperation] = useState<ConversionOperation>('extrude')
   const [depth, setDepth] = useState('12')
+  const [zDepth, setZDepth] = useState<number | null>(null)
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
   const [name, setName] = useState('')
   const [result, setResult] = useState<ConversionResult | null>(null)
@@ -206,6 +208,17 @@ export function CadConverter() {
       operation: 'extrude',
     })
   }
+
+  const updateZ = (value: string) => {
+    const parsed = Number.parseFloat(value)
+    setZDepth(Number.isFinite(parsed) ? parsed : null)
+    if (file && isRasterFile(file.name)) setSimpleThickness(value)
+    else setDepth(value)
+  }
+
+  const zValue = zDepth !== null
+    ? String(zDepth)
+    : file && isRasterFile(file.name) ? simpleThickness : depth
 
   const validate = (): string | null => {
     if (!file) return 'Choose a DXF, SVG, or raster drawing to convert.'
@@ -253,6 +266,7 @@ export function CadConverter() {
     convert.mutate(request, {
       onSuccess: (conversion) => {
         setResult(conversion)
+        setZDepth(conversion.depth_mm)
         setDownloadError(null)
         setDownloading(null)
       },
@@ -264,7 +278,10 @@ export function CadConverter() {
     setDownloading(format)
     setDownloadError(null)
     try {
-      await api.download(result.downloads[format], exportFilename(result, format))
+      const depth = zDepth ?? result.depth_mm
+      const separator = result.downloads[format].includes('?') ? '&' : '?'
+      const path = `${result.downloads[format]}${separator}depth_mm=${encodeURIComponent(String(depth))}`
+      await api.download(path, exportFilename(result, format, depth))
     } catch (error) {
       setDownloadError(`Could not download ${format.toUpperCase()}: ${describeError(error)}`)
     } finally {
@@ -365,16 +382,16 @@ export function CadConverter() {
                     <div className="space-y-3">
                       <ThicknessSlider
                         label="Drag to set depth"
-                        value={simpleThickness}
-                        onChange={setSimpleThickness}
+                        value={zValue}
+                        onChange={updateZ}
                       />
                       <Input
                         type="number"
                         inputMode="decimal"
                         min="0.5"
                         step="0.5"
-                        value={simpleThickness}
-                        onChange={(event) => setSimpleThickness(event.target.value)}
+                        value={zValue}
+                        onChange={(event) => updateZ(event.target.value)}
                         aria-label="Exact thickness in millimetres"
                       />
                     </div>
@@ -400,8 +417,8 @@ export function CadConverter() {
                       {operation === 'extrude' ? (
                         <ThicknessSlider
                           label="Drag to set Z depth"
-                          value={depth}
-                          onChange={setDepth}
+                          value={zValue}
+                          onChange={updateZ}
                         />
                       ) : null}
                       <Input
@@ -409,8 +426,8 @@ export function CadConverter() {
                         inputMode="decimal"
                         min="0.5"
                         step="0.5"
-                        value={depth}
-                        onChange={(event) => setDepth(event.target.value)}
+                        value={zValue}
+                        onChange={(event) => updateZ(event.target.value)}
                         placeholder="e.g. 12"
                         disabled={operation === 'revolve'}
                       />
@@ -507,7 +524,11 @@ export function CadConverter() {
               ) : undefined
             }
           >
-            <GeneratedModel url={result?.downloads.glb ?? ''} />
+            <GeneratedModel
+              url={result?.downloads.glb ?? ''}
+              depthMm={result ? (zDepth ?? result.depth_mm) : undefined}
+              baseDepthMm={result?.depth_mm}
+            />
           </SectionCard>
 
           {result ? (

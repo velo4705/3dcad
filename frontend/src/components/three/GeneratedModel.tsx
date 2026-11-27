@@ -15,7 +15,7 @@ import { ContactShadows, Grid, Html, OrbitControls, useGLTF } from '@react-three
 import * as THREE from 'three'
 import { AlertTriangle, Box, Loader2, RotateCcw } from 'lucide-react'
 import { resolveApiUrl } from '../../lib/api'
-import { cn } from '../../lib/utils'
+import { cn, formatNumber } from '../../lib/utils'
 
 export interface GeneratedModelHandle {
   reset: () => void
@@ -24,6 +24,10 @@ export interface GeneratedModelHandle {
 export interface GeneratedModelProps {
   /** Relative `/api/...` download path (or absolute URL) for a generated GLB. */
   url: string
+  /** User-selected Z depth in mm; applied without re-running conversion. */
+  depthMm?: number
+  /** Z depth the source mesh was generated with, used as the scale basis. */
+  baseDepthMm?: number
   className?: string
 }
 
@@ -84,7 +88,7 @@ class ViewerErrorBoundary extends ReactComponent<ViewerBoundaryProps, ViewerBoun
 }
 
 /** Loads the generated GLB and normalises it into a comfortable, centred view. */
-function GeneratedMesh({ url }: { url: string }) {
+function GeneratedMesh({ url, zRatio }: { url: string; zRatio: number }) {
   const { scene } = useGLTF(url)
 
   const model = useMemo(() => {
@@ -102,7 +106,8 @@ function GeneratedMesh({ url }: { url: string }) {
       -center.y * scale + (size.y * scale) / 2,
       -center.z * scale,
     )
-    copy.scale.setScalar(scale)
+    copy.scale.set(scale, scale, scale * zRatio)
+    copy.position.z = -center.z * scale * zRatio
     copy.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.castShadow = true
@@ -110,7 +115,7 @@ function GeneratedMesh({ url }: { url: string }) {
       }
     })
     return copy
-  }, [scene])
+  }, [scene, zRatio])
 
   // Each conversion has a unique URL, so the GLTF cache needs no manual clearing.
   // Clearing it during unmount races with React/R3F teardown in development.
@@ -119,10 +124,12 @@ function GeneratedMesh({ url }: { url: string }) {
 }
 
 export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelProps>(
-  function GeneratedModel({ url, className }, ref) {
+  function GeneratedModel({ url, depthMm, baseDepthMm, className }, ref) {
     const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null)
     const [retryKey, setRetryKey] = useState(0)
     const resolvedUrl = resolveApiUrl(url)
+    const base = baseDepthMm && baseDepthMm > 0 ? baseDepthMm : depthMm
+    const zRatio = depthMm && base && base > 0 ? depthMm / base : 1
 
     const reset = useCallback(() => {
       controlsRef.current?.reset()
@@ -177,7 +184,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
                 </Html>
               }
             >
-              <GeneratedMesh url={resolvedUrl} />
+              <GeneratedMesh url={resolvedUrl} zRatio={zRatio} />
             </Suspense>
             ) : null}
 
@@ -249,7 +256,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
             Drag to orbit · scroll to zoom
           </span>
           <span className="rounded-md border border-line-strong bg-canvas/80 px-2.5 py-1.5 text-[10px] text-subtle backdrop-blur-sm">
-            Auto-scaled for display · actual dimensions in mm below
+            {depthMm ? `Z depth ${formatNumber(depthMm)} mm · live` : 'Auto-scaled for display · actual dimensions in mm below'}
           </span>
         </div>
       </div>

@@ -151,7 +151,10 @@ the generated board. It is synchronised with an exact numeric field. For vector
 drawings the slider sets extrusion depth; for raster uploads it sets the spec's
 `depth_mm`. Revolve ignores depth because its Z axis comes from the profile.
 Verified: slider 55.5 mm produced result bbox `[100,60,55.5]` and a reloaded GLB
-with extents `[100,60,55.5]`, watertight.
+with extents `[100,60,55.5]`, watertight. After conversion, moving the slider
+rescales the live Three.js preview and download URLs include `?depth_mm=...`;
+the backend rescales the stored mesh on Z without any AI or re-conversion, and
+the original job stays unchanged (regression test `test_scaled_download.py`).
 
 ## Direct raster upload (PNG, JPG, WEBP, ...)
 

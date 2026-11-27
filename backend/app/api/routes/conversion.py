@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from app.adapters.drawing_spec_adapter import validate_spec
@@ -363,11 +363,35 @@ def get_conversion(job_id: str) -> ConversionResult:
 
 
 @router.get("/{job_id}/download/{fmt}")
-def download_artifact(job_id: str, fmt: str) -> FileResponse:
-    """Download an exported OBJ/GLB/STL artifact as an attachment."""
+def download_artifact(
+    job_id: str,
+    fmt: str,
+    depth_mm: float | None = Query(default=None, gt=0),
+) -> Response:
+    """Download an artifact, optionally rescaled on Z without re-converting."""
     path = conversion_service.artifact_path(job_id, fmt)
     if path is None:
         raise HTTPException(status_code=404, detail="Conversion artifact not found")
+
+    if depth_mm is not None:
+        import trimesh
+
+        result = conversion_service.get_result(job_id)
+        original_depth = float(result["depth_mm"]) if result else 0.0
+        if original_depth <= 0:
+            raise HTTPException(status_code=400, detail="Source depth is unknown")
+        ratio = depth_mm / original_depth
+        mesh = trimesh.load(path, force="mesh")
+        mesh.apply_scale([1.0, 1.0, ratio])
+        data = mesh.export(file_type=fmt)
+        if isinstance(data, str):
+            data = data.encode()
+        return Response(
+            content=data,
+            media_type=MEDIA_TYPES[fmt],
+            headers={"Content-Disposition": f'attachment; filename="{job_id}.{fmt}"'},
+        )
+
     return FileResponse(
         path,
         media_type=MEDIA_TYPES[fmt],
