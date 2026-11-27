@@ -23,5 +23,7 @@ svgpathtools>=1.6,<2
 manifold3d>=3,<4
 numpy>=1.26,<3
 Pillow>=10,<12
+# Raster outline tracing (imported lazily by app/convert/raster_tracer.py).
+opencv-python-headless>=4.10,<5
 pygltflib>=1.16,<2
 fast-simplification>=0.1,<1

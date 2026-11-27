@@ -105,7 +105,13 @@ def _trace_raster_spec(
     """Trace the drawing's real outline; scale comes from dimensions or pixels."""
     from PIL import Image
 
-    from app.convert.raster_tracer import to_spec, trace_raster
+    try:
+        from app.convert.raster_tracer import to_spec, trace_raster
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="raster tracing unavailable: opencv-python-headless is not installed",
+        ) from exc
 
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
         handle.write(content)
