@@ -159,15 +159,23 @@ def _convert_raster(
     # unit fields must not rescale an already-measured, authored DXF.
     operation = str(spec.get("operation", "extrude"))
     depth_mm = float(spec.get("depth_mm", 10.0))
-    with _authored_dxf(spec) as authored:
-        result = _run_conversion(
-            authored,
-            operation=operation,
-            depth_mm=depth_mm,
-            unit_override=None,
-            name=name or Path(display_name).stem,
-            source_filename=display_name,
-        )
+    try:
+        with _authored_dxf(spec) as authored:
+            result = _run_conversion(
+                authored,
+                operation=operation,
+                depth_mm=depth_mm,
+                unit_override=None,
+                name=name or Path(display_name).stem,
+                source_filename=display_name,
+            )
+    except ConversionError as exc:
+        raise HTTPException(status_code=400, detail=f"invalid drawing geometry: {exc}") from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"raster conversion crashed: {type(exc).__name__}: {exc}",
+        ) from exc
     result["source_format"] = suffix[1:]
     return result
 
