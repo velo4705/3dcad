@@ -191,9 +191,10 @@ synchronous for local tests and API compatibility.
 
 Job state is written to `data/conversions/{id}/job.json`. On Vercel, `/tmp` is
 ephemeral and not shared between function instances, so a daemon-thread worker
-is reliable locally but not across cold starts. For production, the worker
-must be backed by a durable queue/store; this POC uses the simplest honest
-implementation.
+cannot be polled across invocations. When `VERCEL` is set, `convert-async`
+therefore runs the bounded conversion inline and returns the completed result
+in the same `202` response (`result` field); the frontend skips polling in that
+case. For a production queue, replace this with a durable store/worker.
 
 Verified locally with the hook drawing: `trace=true&auto_scale=true&depth_mm=10`
 returned `201`, output bbox `[235.0,279.0,10.0]`, watertight, with inline

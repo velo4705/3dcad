@@ -67,6 +67,7 @@ export function useConvertDrawing() {
         '/conversion/convert-async',
         form,
       )
+      if (accepted.result) return accepted.result
       return pollConversionJob(accepted.id)
     },
     onSuccess: () => {

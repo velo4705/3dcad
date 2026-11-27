@@ -278,6 +278,7 @@ export interface ConversionJobAccepted {
   id: string
   status: string
   poll_url: string
+  result?: ConversionResult | null
 }
 
 export interface ConversionJobStatus {

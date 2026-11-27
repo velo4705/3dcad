@@ -104,13 +104,13 @@ class Settings(BaseSettings):
         description="Cooldown before trying the next model",
     )
     gemini_request_timeout_seconds: float = Field(
-        default=12.0,
+        default=10.0,
         gt=0,
         alias="GEMINI_REQUEST_TIMEOUT_SECONDS",
         description="Per-model Gemini request timeout",
     )
     gemini_total_budget_seconds: float = Field(
-        default=40.0,
+        default=25.0,
         gt=0,
         alias="GEMINI_TOTAL_BUDGET_SECONDS",
         description="Total time budget for the Gemini fallback chain",
@@ -134,6 +134,10 @@ class Settings(BaseSettings):
             relative = self.database_url[len("sqlite:///") :]
             self.database_url = f"sqlite:///{_resolve_path(relative)}"
         return self
+
+    @property
+    def on_vercel(self) -> bool:
+        return bool(os.getenv("VERCEL"))
 
     @property
     def max_upload_bytes(self) -> int:

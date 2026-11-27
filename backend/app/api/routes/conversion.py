@@ -460,7 +460,35 @@ async def convert_upload_async(
         "auto_scale": auto_scale,
         "vision": vision,
     }
-    job_id = async_conversion_service.create_job(payload, await file.read())
+    content = await file.read()
+
+    # Vercel function instances do not share /tmp between invocations, so a
+    # daemon-thread job cannot be polled reliably. Run inline there and return
+    # the completed result in the same response (artifacts are already inline).
+    if settings.on_vercel:
+        result = _perform_conversion(
+            content=content,
+            original_name=payload["original_name"],
+            operation=operation,
+            depth_mm=depth_mm,
+            unit_override=unit_override,
+            name=name,
+            spec=spec,
+            trace=trace,
+            width_mm=width_mm,
+            height_mm=height_mm,
+            auto_scale=auto_scale,
+            vision=vision,
+        )
+        conversion_service.save_result(result)
+        return ConversionJobAccepted(
+            id=result["id"],
+            status="completed",
+            poll_url=f"/api/v1/conversion/jobs/{result['id']}",
+            result=ConversionResult.model_validate(result),
+        )
+
+    job_id = async_conversion_service.create_job(payload, content)
     async_conversion_service.start_worker(job_id, _run_async_job)
     return ConversionJobAccepted(
         id=job_id,

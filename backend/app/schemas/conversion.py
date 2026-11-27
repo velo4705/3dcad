@@ -47,11 +47,12 @@ class ConversionResult(BaseModel):
 
 
 class ConversionJobAccepted(BaseModel):
-    """Returned immediately by the async conversion endpoint."""
+    """Job acceptance. On serverless the result is returned inline instead."""
 
     id: str
     status: str
     poll_url: str
+    result: ConversionResult | None = None
 
 
 class ConversionJobStatus(BaseModel):
