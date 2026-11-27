@@ -86,6 +86,11 @@ class Settings(BaseSettings):
     gemini_fallback_model: str | None = Field(
         default="gemini-3.5-flash-lite", alias="GEMINI_FALLBACK_MODEL"
     )
+    gemini_fallback_models: str | None = Field(
+        default=None,
+        alias="GEMINI_FALLBACK_MODELS",
+        description="Comma-separated fallback model chain, tried in order",
+    )
 
     @model_validator(mode="after")
     def _normalize_paths(self) -> Settings:

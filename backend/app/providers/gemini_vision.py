@@ -118,8 +118,18 @@ def extract_vision_spec(
             "temperature": 0,
         },
     }
+    candidates = [config.gemini_model]
+    if config.gemini_fallback_models:
+        candidates.extend(
+            item.strip()
+            for item in config.gemini_fallback_models.split(",")
+            if item.strip()
+        )
+    if config.gemini_fallback_model:
+        candidates.append(config.gemini_fallback_model)
+
     models: list[str] = []
-    for candidate in (config.gemini_model, config.gemini_fallback_model):
+    for candidate in candidates:
         if not candidate:
             continue
         bare = candidate.strip().removeprefix("models/")

@@ -175,12 +175,15 @@ variables in the Vercel project (not `VITE_*`):
 ```sh
 GEMINI_API_KEY=...                    # Google AI Studio key, free tier is fine
 GEMINI_MODEL=gemini-3.8-flash         # primary
-GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+GEMINI_FALLBACK_MODELS=models/gemini-3.5-flash-lite,models/gemini-3.5-flash,models/gemini-3.1-flash-lite
 ```
 
 `models/...` prefixes are accepted and normalised. The adapter tries the primary
-model first, then the fallback on rate limits (429), model errors (404) or 5xx;
-authentication errors (401/403) are not retried. Create the key at
+model first, then each fallback in order on rate limits (429), model errors
+(404) or 5xx; authentication errors (401/403) are not retried. `GEMINI_FALLBACK_MODEL`
+is still accepted as a single-model alias. Gemini free-tier quotas are enforced
+per model per project, so switching models can recover from an RPM/RPD limit —
+it cannot bypass an exhausted project-level cap. Create the key at
 https://aistudio.google.com/app/apikey. If it is absent, the Vision checkbox
 returns a clear `503` and local tracing remains available.
 
