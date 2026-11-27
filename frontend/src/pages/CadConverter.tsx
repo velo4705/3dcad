@@ -164,6 +164,9 @@ export function CadConverter() {
   const [operation, setOperation] = useState<ConversionOperation>('extrude')
   const [depth, setDepth] = useState('12')
   const [zDepth, setZDepth] = useState<number | null>(null)
+  const [trace, setTrace] = useState(false)
+  const [traceWidth, setTraceWidth] = useState('100')
+  const [traceHeight, setTraceHeight] = useState('60')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
   const [name, setName] = useState('')
   const [result, setResult] = useState<ConversionResult | null>(null)
@@ -226,6 +229,14 @@ export function CadConverter() {
       return 'Only .dxf, .svg, and the listed image formats are supported.'
     }
     if (file.size > MAX_FILE_BYTES) return 'The selected drawing exceeds the 20 MB upload limit.'
+    if (isRasterFile(file.name) && trace) {
+      const width = Number.parseFloat(traceWidth)
+      const height = Number.parseFloat(traceHeight)
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        return 'Enter the drawing width and height in millimetres.'
+      }
+      return null
+    }
     if (isRasterFile(file.name) && !spec.trim()) {
       const values = [simpleWidth, simpleHeight, simpleThickness].map(Number.parseFloat)
       if (values.some((value) => !Number.isFinite(value) || value <= 0)) {
@@ -261,7 +272,10 @@ export function CadConverter() {
       depth_mm: raster ? Number.parseFloat(simpleThickness) : Number.parseFloat(depth),
       unit_override: raster ? undefined : unitOverride || undefined,
       name: name.trim() || undefined,
-      spec: raster ? spec.trim() || simpleSpec() : undefined,
+      spec: raster && !trace ? spec.trim() || simpleSpec() : undefined,
+      trace: raster ? trace : undefined,
+      width_mm: raster && trace ? Number.parseFloat(traceWidth) : undefined,
+      height_mm: raster && trace ? Number.parseFloat(traceHeight) : undefined,
     }
     convert.mutate(request, {
       onSuccess: (conversion) => {
@@ -367,17 +381,51 @@ export function CadConverter() {
               ) : null}
             </div>
 
+            {isRaster ? (
+              <div className="space-y-3 rounded-lg border border-line bg-surface/50 p-3">
+                <label className="flex items-center gap-2 text-sm text-ink">
+                  <input
+                    type="checkbox"
+                    checked={trace}
+                    onChange={(event) => setTrace(event.target.checked)}
+                    className="h-4 w-4 accent-accent"
+                  />
+                  Trace the drawing outline from the image
+                </label>
+                <p className="text-[11px] leading-relaxed text-subtle">
+                  Computer vision reads the real shape. Supply only the overall width and
+                  height printed in the drawing; no polygon spec is needed.
+                </p>
+                {trace ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Drawing width" required hint="Printed overall width in mm">
+                      <Input type="number" inputMode="decimal" min="0" step="0.1"
+                        value={traceWidth} onChange={(e) => setTraceWidth(e.target.value)} />
+                    </Field>
+                    <Field label="Drawing height" required hint="Printed overall height in mm">
+                      <Input type="number" inputMode="decimal" min="0" step="0.1"
+                        value={traceHeight} onChange={(e) => setTraceHeight(e.target.value)} />
+                    </Field>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             <div className="grid gap-4 sm:grid-cols-2">
               {isRaster ? (
                 <>
-                  <Field label="Width" required hint="The width printed in the drawing, in mm">
-                    <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleWidth}
-                      onChange={(event) => setSimpleWidth(event.target.value)} />
-                  </Field>
-                  <Field label="Height" required hint="The height printed in the drawing, in mm">
-                    <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleHeight}
-                      onChange={(event) => setSimpleHeight(event.target.value)} />
-                  </Field>
+                  {!trace ? (
+                    <>
+                      <Field label="Width" required hint="The width printed in the drawing, in mm">
+                        <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleWidth}
+                          onChange={(event) => setSimpleWidth(event.target.value)} />
+                      </Field>
+                      <Field label="Height" required hint="The height printed in the drawing, in mm">
+                        <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleHeight}
+                          onChange={(event) => setSimpleHeight(event.target.value)} />
+                      </Field>
+                    </>
+                  ) : null}
                   <Field label="Thickness (Z axis)" required hint="The slider sets the board thickness in millimetres">
                     <div className="space-y-3">
                       <ThicknessSlider
@@ -460,7 +508,7 @@ export function CadConverter() {
               </Field>
             </div>
 
-            {isRaster ? (
+            {isRaster && !trace ? (
               <details className="rounded-lg border border-line bg-surface/40 p-3">
                 <summary className="cursor-pointer text-xs text-muted">
                   Advanced: custom dimension spec (JSON)

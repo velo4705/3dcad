@@ -278,6 +278,11 @@ export interface ConvertDrawingRequest {
   depth_mm: number
   unit_override?: ConversionUnitOverride | ''
   name?: string
-  /** JSON dimension spec. Required for raster images; ignored for DXF/SVG. */
+  /** JSON dimension spec for raster images; ignored for DXF/SVG. */
   spec?: string
+  /** Trace the real outline from raster pixels instead of using a spec polygon. */
+  trace?: boolean
+  /** Overall drawing dimensions read from the image; required with trace. */
+  width_mm?: number
+  height_mm?: number
 }

@@ -92,6 +92,31 @@ def _run_conversion(
         raise HTTPException(status_code=400, detail=f"conversion failed: {exc}") from exc
 
 
+def _trace_raster_spec(
+    *,
+    content: bytes,
+    suffix: str,
+    width_mm: float,
+    height_mm: float,
+    depth_mm: float,
+    name: str,
+) -> dict:
+    """Trace the drawing's real outline from pixels; AI supplies only the scale."""
+    from app.convert.raster_tracer import to_spec, trace_raster
+
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
+        handle.write(content)
+        image_path = Path(handle.name)
+    try:
+        traced = trace_raster(str(image_path), width_mm, height_mm)
+        spec = to_spec(traced, depth_mm, name)
+        return validate_spec(spec)
+    except (TypeError, ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=f"could not trace drawing: {exc}") from exc
+    finally:
+        image_path.unlink(missing_ok=True)
+
+
 def _convert_raster(
     *,
     spec: dict,
@@ -134,6 +159,9 @@ async def convert_upload(
     unit_override: str | None = Form(None),
     name: str | None = Form(None),
     spec: str | None = Form(None, description="JSON dimension spec for raster drawings"),
+    trace: bool = Form(False, description="Trace the real outline from raster pixels"),
+    width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
+    height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
 ) -> ConversionResult:
     """Convert an uploaded drawing into a verified, dimensionally-correct solid.
 
@@ -172,11 +200,29 @@ async def convert_upload(
                 "raster drawing with a dimension spec"
             ),
         )
-    raster_spec = _parse_raster_spec(spec) if is_raster else None
-
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
+
+    if not is_raster:
+        raster_spec = None
+    elif spec and spec.strip():
+        raster_spec = _parse_raster_spec(spec)
+    elif trace and width_mm and height_mm:
+        raster_spec = _trace_raster_spec(
+            content=content,
+            suffix=suffix,
+            width_mm=width_mm,
+            height_mm=height_mm,
+            depth_mm=depth_mm,
+            name=name or Path(original_name).stem,
+        )
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=(_RASTER_SPEC_REQUIRED
+                    + " or enable trace with width_mm and height_mm"),
+        )
 
     if is_raster:
         result = _convert_raster(
@@ -223,6 +269,9 @@ async def convert_download(
     unit_override: str | None = Form(None),
     name: str | None = Form(None),
     spec: str | None = Form(None, description="JSON dimension spec for raster drawings"),
+    trace: bool = Form(False, description="Trace the real outline from raster pixels"),
+    width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
+    height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
 ) -> Response:
     """Stateless conversion: convert, then return a ZIP; persist nothing.
 
@@ -246,11 +295,29 @@ async def convert_download(
             status_code=400,
             detail="supply DXF, SVG or a raster drawing with a dimension spec",
         )
-    raster_spec = _parse_raster_spec(spec) if is_raster else None
-
     content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
+
+    if not is_raster:
+        raster_spec = None
+    elif spec and spec.strip():
+        raster_spec = _parse_raster_spec(spec)
+    elif trace and width_mm and height_mm:
+        raster_spec = _trace_raster_spec(
+            content=content,
+            suffix=suffix,
+            width_mm=width_mm,
+            height_mm=height_mm,
+            depth_mm=depth_mm,
+            name=name or Path(original_name).stem,
+        )
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=(_RASTER_SPEC_REQUIRED
+                    + " or enable trace with width_mm and height_mm"),
+        )
 
     if is_raster:
         result = _convert_raster(

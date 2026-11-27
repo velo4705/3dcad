@@ -38,6 +38,11 @@ export function useConvertDrawing() {
       if (request.unit_override) form.append('unit_override', request.unit_override)
       if (request.name?.trim()) form.append('name', request.name.trim())
       if (request.spec?.trim()) form.append('spec', request.spec.trim())
+      if (request.trace) {
+        form.append('trace', 'true')
+        form.append('width_mm', String(request.width_mm ?? ''))
+        form.append('height_mm', String(request.height_mm ?? ''))
+      }
       return api.postForm<ConversionResult>('/conversion/convert', form)
     },
     onSuccess: () => {
