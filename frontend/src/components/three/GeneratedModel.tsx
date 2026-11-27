@@ -127,6 +127,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
   function GeneratedModel({ url, depthMm, baseDepthMm, className }, ref) {
     const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null)
     const [retryKey, setRetryKey] = useState(0)
+    const [frontView, setFrontView] = useState(false)
     const resolvedUrl = resolveApiUrl(url)
     const base = baseDepthMm && baseDepthMm > 0 ? baseDepthMm : depthMm
     const zRatio = depthMm && base && base > 0 ? depthMm / base : 1
@@ -151,7 +152,13 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
           onRetry={() => setRetryKey((value) => value + 1)}
         >
           <Canvas
-            camera={{ position: [4.4, 3.2, 5], fov: 42, near: 0.01, far: 500 }}
+            key={frontView ? 'front' : 'iso'}
+            camera={{
+              position: frontView ? [0, 0, 6] : [4.4, 3.2, 5],
+              fov: 42,
+              near: 0.01,
+              far: 500,
+            }}
             dpr={[1, 1.75]}
             shadows
           >
@@ -241,14 +248,23 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
             Generated from source drawing coordinates · not engineering-validated
           </div>
-          <button
-            type="button"
-            onClick={reset}
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-canvas/85 px-2.5 py-1.5 text-[11px] text-muted backdrop-blur-sm transition-colors hover:text-ink"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Reset view
-          </button>
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFrontView((value) => !value)}
+              className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-canvas/85 px-2.5 py-1.5 text-[11px] text-muted backdrop-blur-sm transition-colors hover:text-ink"
+            >
+              {frontView ? '3D view' : 'Front view'}
+            </button>
+            <button
+              type="button"
+              onClick={reset}
+              className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-canvas/85 px-2.5 py-1.5 text-[11px] text-muted backdrop-blur-sm transition-colors hover:text-ink"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset view
+            </button>
+          </div>
         </div>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-wrap items-end justify-between gap-2 p-3">

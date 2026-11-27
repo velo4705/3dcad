@@ -36,7 +36,7 @@ def _threshold_and_close(image: Image.Image) -> np.ndarray:
     return np.array(closed) > 127
 
 
-def _close_mask(mask: np.ndarray, size: int = 7) -> np.ndarray:
+def _close_mask(mask: np.ndarray, size: int = 3) -> np.ndarray:
     """Bridge thin dark drafting lines between enclosed part regions."""
     image = Image.fromarray(mask.astype(np.uint8) * 255)
     closed = image.filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.MinFilter(size))
@@ -219,6 +219,27 @@ def _cap_points(
     return _rdp(points, epsilon)
 
 
+def _smooth(points: list[tuple[float, float]], iterations: int = 2) -> list[tuple[float, float]]:
+    """Gently round pixel-stair corners without erasing real geometry."""
+    result = list(points)
+    for _ in range(iterations):
+        count = len(result)
+        if count < 4:
+            break
+        result = [
+            (
+                0.5 * result[index][0]
+                + 0.25 * result[index - 1][0]
+                + 0.25 * result[(index + 1) % count][0],
+                0.5 * result[index][1]
+                + 0.25 * result[index - 1][1]
+                + 0.25 * result[(index + 1) % count][1],
+            )
+            for index in range(count)
+        ]
+    return result
+
+
 def _clean_polygon(points: list[tuple[float, float]], epsilon: float) -> list[tuple[float, float]]:
     if len(points) < 3:
         return points
@@ -278,7 +299,7 @@ def trace_raster(
         # A pixel-boundary staircase makes perimeter-relative epsilon huge.
         # Use a fixed ~1.5 px tolerance so curves keep their shape.
         tolerance = max(0.2, min(scale_x, scale_y) * epsilon * 375)
-        return _clean_polygon(points, tolerance)
+        return _smooth(_clean_polygon(points, tolerance))
 
     outer_points = to_mm(outer)
     hole_points: list[list[tuple[float, float]]] = []
