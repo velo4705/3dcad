@@ -173,9 +173,17 @@ For the optional Gemini Vision path, set these **backend service** environment
 variables in the Vercel project (not `VITE_*`):
 
 ```sh
-GEMINI_API_KEY=...        # Google AI Studio key, free tier is fine
-GEMINI_MODEL=gemini-3.8-flash
+GEMINI_API_KEY=...                    # Google AI Studio key, free tier is fine
+GEMINI_MODEL=gemini-3.8-flash         # primary
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 ```
 
-Create the key at https://aistudio.google.com/app/apikey. If it is absent, the
-Vision checkbox returns a clear `503` and local tracing remains available.
+`models/...` prefixes are accepted and normalised. The adapter tries the primary
+model first, then the fallback on rate limits (429), model errors (404) or 5xx;
+authentication errors (401/403) are not retried. Create the key at
+https://aistudio.google.com/app/apikey. If it is absent, the Vision checkbox
+returns a clear `503` and local tracing remains available.
+
+Avoid `gemma-4-26b-a4b-it` for this path: although it is multimodal, Gemini API
+image requests to Gemma 4 have been returning `400 INVALID_ARGUMENT` since
+1 Nov 2026. Use a Flash model.

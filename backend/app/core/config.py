@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     gemini_model: str = Field(
         default="gemini-3.8-flash", alias="GEMINI_MODEL"
     )
+    gemini_fallback_model: str | None = Field(
+        default="gemini-3.5-flash-lite", alias="GEMINI_FALLBACK_MODEL"
+    )
 
     @model_validator(mode="after")
     def _normalize_paths(self) -> Settings:

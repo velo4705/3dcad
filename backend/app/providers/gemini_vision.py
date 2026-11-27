@@ -118,45 +118,71 @@ def extract_vision_spec(
             "temperature": 0,
         },
     }
-    url = _API_URL.format(model=config.gemini_model)
-    try:
-        with httpx.Client(timeout=90.0) as client:
-            response = client.post(
-                url,
-                headers={"x-goog-api-key": config.gemini_api_key or ""},
-                json=payload,
-            )
-            response.raise_for_status()
-            body = response.json()
-    except httpx.HTTPStatusError as exc:
-        raise RuntimeError(f"Gemini Vision HTTP {exc.response.status_code}") from exc
-    except httpx.HTTPError as exc:
-        raise RuntimeError(f"Gemini Vision request failed: {exc}") from exc
+    models: list[str] = []
+    for candidate in (config.gemini_model, config.gemini_fallback_model):
+        if not candidate:
+            continue
+        bare = candidate.strip().removeprefix("models/")
+        if bare and bare not in models:
+            models.append(bare)
 
-    parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-    text = "".join(part.get("text", "") for part in parts if isinstance(part, dict))
-    if not text.strip():
-        raise ValueError("Gemini Vision returned no text")
-    parsed = json.loads(_clean_json(text))
-    if not isinstance(parsed, dict):
-        raise ValueError("Gemini Vision returned invalid JSON")
-    if parsed.get("error"):
-        raise ValueError(str(parsed["error"]))
+    failures: list[str] = []
+    with httpx.Client(timeout=90.0) as client:
+        for model in models:
+            url = _API_URL.format(model=model)
+            try:
+                response = client.post(
+                    url,
+                    headers={"x-goog-api-key": config.gemini_api_key or ""},
+                    json=payload,
+                )
+                response.raise_for_status()
+                body = response.json()
+            except httpx.HTTPStatusError as exc:
+                status = exc.response.status_code
+                if status in (401, 403):
+                    raise RuntimeError("Gemini API key was rejected") from exc
+                detail = exc.response.text[:200].replace("\n", " ")
+                failures.append(f"{model}: HTTP {status} {detail}")
+                continue
+            except httpx.HTTPError as exc:
+                failures.append(f"{model}: request failed: {exc}")
+                continue
 
-    outer = _points((parsed.get("outer") or {}).get("points"))
-    hole_polygons = [
-        _points((hole or {}).get("points")) for hole in parsed.get("holes", [])
-    ]
-    scaled = _scale([outer, *hole_polygons], width_mm, height_mm)
-    spec = {
-        "units": "mm",
-        "outer": {"shape": "polygon", "points": [list(point) for point in scaled[0]]},
-        "holes": [
-            {"shape": "polygon", "points": [list(point) for point in polygon]}
-            for polygon in scaled[1:]
-        ],
-        "operation": "extrude",
-        "depth_mm": depth_mm,
-        "name": name,
-    }
-    return spec, str(parsed.get("note", "")).strip()
+            try:
+                parts = body.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                text = "".join(
+                    part.get("text", "") for part in parts if isinstance(part, dict)
+                )
+                if not text.strip():
+                    raise ValueError("returned no text")
+                parsed = json.loads(_clean_json(text))
+                if not isinstance(parsed, dict):
+                    raise ValueError("returned invalid JSON")
+                if parsed.get("error"):
+                    raise ValueError(str(parsed["error"]))
+
+                outer = _points((parsed.get("outer") or {}).get("points"))
+                hole_polygons = [
+                    _points((hole or {}).get("points")) for hole in parsed.get("holes", [])
+                ]
+                scaled = _scale([outer, *hole_polygons], width_mm, height_mm)
+            except (ValueError, TypeError, KeyError) as exc:
+                failures.append(f"{model}: {exc}")
+                continue
+
+            spec = {
+                "units": "mm",
+                "outer": {"shape": "polygon", "points": [list(point) for point in scaled[0]]},
+                "holes": [
+                    {"shape": "polygon", "points": [list(point) for point in polygon]}
+                    for polygon in scaled[1:]
+                ],
+                "operation": "extrude",
+                "depth_mm": depth_mm,
+                "name": name,
+            }
+            note = str(parsed.get("note", "")).strip()
+            return spec, f"model={model}; {note}" if note else f"model={model}"
+
+    raise RuntimeError("Gemini Vision failed: " + " | ".join(failures))
