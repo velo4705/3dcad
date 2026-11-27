@@ -135,23 +135,34 @@ def clean_invalid_holes(spec: dict) -> list[str]:
     kept: list[Polygon] = []
     kept_holes: list[dict] = []
     reasons: list[str] = []
+    annotation_holes = 0
     for hole in spec.get("holes", []):
         polygon = _to_polygon(hole)
         reason = None
         if polygon is None:
             reason = "degenerate"
-        elif not shell.covers(polygon.representative_point()):
-            reason = "outside the outer profile"
-        elif shell.exterior.intersects(polygon.exterior):
-            reason = "touches the outer profile"
-        elif any(existing.exterior.intersects(polygon.exterior) for existing in kept):
-            reason = "touches another hole"
+        else:
+            if polygon.length > 0 and hole.get("shape") != "circle":
+                circularity = 4 * math.pi * polygon.area / (polygon.length ** 2)
+                if circularity < 0.35:
+                    annotation_holes += 1
+                    reason = "annotation-like"
+            if reason is None and not shell.covers(polygon.representative_point()):
+                reason = "outside the outer profile"
+            elif reason is None and shell.exterior.intersects(polygon.exterior):
+                reason = "touches the outer profile"
+            elif reason is None and any(
+                existing.exterior.intersects(polygon.exterior) for existing in kept
+            ):
+                reason = "touches another hole"
         if reason:
             reasons.append(reason)
             continue
         kept.append(polygon)
         kept_holes.append(hole)
 
+    if annotation_holes:
+        warnings.append(f"Ignored {annotation_holes} annotation-like hole region(s).")
     if not reasons:
         return warnings
 
