@@ -1,0 +1,210 @@
+[
+  {
+    "image": "0e637a73bc1383c82afeed4696fe707f.jpg",
+    "status": "converted",
+    "outer_points": 26,
+    "holes": 1,
+    "bbox": [
+      190.5,
+      228.6,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-7784C4C7"
+  },
+  {
+    "image": "1450865095.webp",
+    "status": "converted",
+    "outer_points": 6,
+    "holes": 0,
+    "bbox": [
+      360.0,
+      650.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-6C29EE7E"
+  },
+  {
+    "image": "2D CAD Drawing.webp",
+    "status": "converted",
+    "outer_points": 29,
+    "holes": 2,
+    "bbox": [
+      147.42,
+      88.9,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-5C873A13"
+  },
+  {
+    "image": "90f0ac00e75f29c1252875de4420031a.jpg",
+    "status": "converted",
+    "outer_points": 31,
+    "holes": 0,
+    "bbox": [
+      50.0,
+      120.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-7C21976F"
+  },
+  {
+    "image": "CAD-Practice-Drawings-13-724x1024.webp",
+    "status": "converted",
+    "outer_points": 5,
+    "holes": 2,
+    "bbox": [
+      140.0,
+      98.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-BCCFE2E7"
+  },
+  {
+    "image": "CAD-Practice-Drawings-16-724x1024.webp",
+    "status": "converted",
+    "outer_points": 5,
+    "holes": 2,
+    "bbox": [
+      22.0,
+      13.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-2C16D3E6"
+  },
+  {
+    "image": "ChatGPT-Image-Dec-11-2025-11_41_29-AM.webp",
+    "status": "converted",
+    "outer_points": 23,
+    "holes": 2,
+    "bbox": [
+      60.0,
+      60.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-C0B90CF4"
+  },
+  {
+    "image": "Crane-hook-CAD-drawing-by-Kenan-Kalamujic.avif",
+    "status": "converted",
+    "outer_points": 4,
+    "holes": 1,
+    "bbox": [
+      500.0,
+      817.0,
+      20.0
+    ],
+    "watertight": true,
+    "id": "CNV-014CF672"
+  },
+  {
+    "image": "blogContent_ab171058df9d_1787063571185.webp",
+    "status": "converted",
+    "outer_points": 29,
+    "holes": 1,
+    "bbox": [
+      96.0,
+      75.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-B1CB89CE"
+  },
+  {
+    "image": "blogContent_ae7176c16cbd_1787063570576.webp",
+    "status": "converted",
+    "outer_points": 36,
+    "holes": 1,
+    "bbox": [
+      12.0,
+      18.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-A3DC2817"
+  },
+  {
+    "image": "c06dc001525e0439808bae2f43cc39c6.jpg",
+    "status": "converted",
+    "outer_points": 4,
+    "holes": 3,
+    "bbox": [
+      133.0,
+      120.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-04AA7687"
+  },
+  {
+    "image": "images (1).jpeg",
+    "status": "converted",
+    "outer_points": 54,
+    "holes": 5,
+    "bbox": [
+      105.5,
+      44.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-F396DE0A"
+  },
+  {
+    "image": "images (1).png",
+    "status": "converted",
+    "outer_points": 17,
+    "holes": 2,
+    "bbox": [
+      460.0,
+      900.0,
+      20.0
+    ],
+    "watertight": true,
+    "id": "CNV-03D8CD96"
+  },
+  {
+    "image": "images.jpeg",
+    "status": "converted",
+    "outer_points": 5,
+    "holes": 2,
+    "bbox": [
+      100.0,
+      120.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-FDDBFDE7"
+  },
+  {
+    "image": "images.png",
+    "status": "converted",
+    "outer_points": 14,
+    "holes": 2,
+    "bbox": [
+      14.0,
+      10.0,
+      3.0
+    ],
+    "watertight": true,
+    "id": "CNV-E8C1B3A9"
+  },
+  {
+    "image": "samples7-lrg.jpg",
+    "status": "converted",
+    "outer_points": 18,
+    "holes": 1,
+    "bbox": [
+      12000.0,
+      8000.0,
+      10.0
+    ],
+    "watertight": true,
+    "id": "CNV-3B55AC7C"
+  }
+]

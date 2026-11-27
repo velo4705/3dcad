@@ -1,0 +1,10 @@
+{
+  "expected_bbox_mm": [
+    60.0,
+    60.0,
+    10.0
+  ],
+  "depth_mm": 10.0,
+  "operation": "extrude",
+  "units": "mm"
+}
