@@ -1,8 +1,16 @@
 // In production the Vercel service rewrite sends /api/(.*) to the backend
 // service on the same origin, so an empty base is correct there. Local
 // development can still point at a standalone backend with VITE_API_URL.
-const RAW_BASE = (import.meta.env.VITE_API_URL ?? '') as string
-const BASE_URL = RAW_BASE.replace(/\/+$/, '')
+// Placeholder values from hosting dashboards must never become fetch targets.
+const PLACEHOLDERS = [
+  '',
+  '<your-backend-host>',
+  'https://<your-backend-host>',
+  'http://<your-backend-host>',
+  'your-backend-host',
+]
+const RAW_BASE = (import.meta.env.VITE_API_URL ?? '').trim()
+const BASE_URL = PLACEHOLDERS.includes(RAW_BASE) ? '' : RAW_BASE.replace(/\/+$/, '')
 const API_PREFIX = '/api/v1'
 
 export const apiBaseUrl = BASE_URL
