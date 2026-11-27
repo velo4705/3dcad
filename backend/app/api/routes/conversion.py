@@ -182,7 +182,6 @@ def _inline_artifacts(result: dict) -> dict:
     return result
 
 
-@router.post("/convert", response_model=ConversionResult, status_code=201)
 def _vision_raster_spec(
     *,
     content: bytes,
@@ -221,6 +220,7 @@ def _vision_raster_spec(
         image_path.unlink(missing_ok=True)
 
 
+@router.post("/convert", response_model=ConversionResult, status_code=201)
 async def convert_upload(
     request: Request,
     file: UploadFile = File(..., description="DXF, SVG or raster drawing"),
