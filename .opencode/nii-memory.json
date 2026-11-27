@@ -2,15 +2,65 @@
   "version": 1,
   "project": "4b7bccd7df593fe28aeb1f45e222e5ae9f3bc991",
   "ruledOut": [
+    "shell: index: 403",
+    "shell: === <path> headers ===",
+    "unknown: Cannot read binary file: datasets<path>",
+    "tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.",
+    "shell: patched",
+    "shell: \"\"\"REST endpoints for local, dimensionally-correct vector 2D -> 3D conversion.\"\"\"",
+    "shell: (no output)",
     "shell: Traceback (most recent call last):"
   ],
   "pivots": [
-    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: Traceback (most recent call last):.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes."
+    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes.",
+    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes."
   ],
   "strategies": [
     {
       "signature": "shell: Traceback (most recent call last):",
-      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: Traceback (most recent call last):.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and de",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior ar",
+      "uses": 2,
+      "ineffective": false
+    },
+    {
+      "signature": "shell: index: 403",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior ar",
+      "uses": 1,
+      "ineffective": false
+    },
+    {
+      "signature": "shell: === <path> headers ===",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior ar",
+      "uses": 1,
+      "ineffective": false
+    },
+    {
+      "signature": "unknown: Cannot read binary file: datasets<path>",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior ar",
+      "uses": 1,
+      "ineffective": false
+    },
+    {
+      "signature": "tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior ar",
+      "uses": 1,
+      "ineffective": false
+    },
+    {
+      "signature": "shell: patched",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior ar",
+      "uses": 1,
+      "ineffective": false
+    },
+    {
+      "signature": "shell: \"\"\"REST endpoints for local, dimensionally-correct vector 2D -> 3D conversion.\"\"\"",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior ar",
+      "uses": 1,
+      "ineffective": false
+    },
+    {
+      "signature": "shell: (no output)",
+      "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior ar",
       "uses": 1,
       "ineffective": false
     }
