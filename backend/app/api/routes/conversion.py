@@ -325,6 +325,7 @@ async def convert_upload(
             result["warnings"].append("Outline interpreted by Gemini Vision; verify manually.")
             if vision_note:
                 result["warnings"].append(f"Gemini Vision: {vision_note}")
+        result["warnings"].extend((raster_spec or {}).get("cleanup_warnings", []))
     else:
         try:
             display_name, stored_path = save_upload(
@@ -444,6 +445,7 @@ async def convert_download(
             result["warnings"].append("Outline interpreted by Gemini Vision; verify manually.")
             if vision_note:
                 result["warnings"].append(f"Gemini Vision: {vision_note}")
+        result["warnings"].extend((raster_spec or {}).get("cleanup_warnings", []))
     else:
         try:
             display_name, stored_path = save_upload(

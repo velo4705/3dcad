@@ -15,6 +15,7 @@ import urllib.request
 from pathlib import Path
 from typing import Protocol
 
+from app.convert.profile_cleanup import clean_invalid_holes
 from app.convert.spec_author import UNITS
 
 GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -66,6 +67,9 @@ def validate_spec(spec: dict) -> dict:
         raise ValueError("depth_mm must be positive")
     if spec.get("operation", "extrude") not in {"extrude", "revolve"}:
         raise ValueError("operation must be extrude or revolve")
+    warnings = clean_invalid_holes(spec)
+    if warnings:
+        spec["cleanup_warnings"] = warnings
     return spec
 
 
