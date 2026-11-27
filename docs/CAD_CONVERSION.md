@@ -179,6 +179,22 @@ model. Tracing is enabled by default for raster uploads and the "no dimensions
 needed" option is the default; uncheck it to enter measured millimetres. The
 advanced JSON spec remains available. Vector files ignore all raster fields.
 
+### Async conversion
+
+The UI calls `POST /api/v1/conversion/convert-async`, which accepts the same
+multipart form as `/convert` and returns `202` with a job id and poll URL almost
+immediately. `GET /api/v1/conversion/jobs/{job_id}` returns `pending`,
+`running`, `completed` (with the same `ConversionResult` as the sync endpoint)
+or `failed` (with an error string). This keeps long Gemini Vision chains from
+hitting Vercel's 60 s function timeout. The original `/convert` endpoint remains
+synchronous for local tests and API compatibility.
+
+Job state is written to `data/conversions/{id}/job.json`. On Vercel, `/tmp` is
+ephemeral and not shared between function instances, so a daemon-thread worker
+is reliable locally but not across cold starts. For production, the worker
+must be backed by a durable queue/store; this POC uses the simplest honest
+implementation.
+
 Verified locally with the hook drawing: `trace=true&auto_scale=true&depth_mm=10`
 returned `201`, output bbox `[235.0,279.0,10.0]`, watertight, with inline
 OBJ/GLB/STL and the approximate-scale warning. Measured mode with width `50` and

@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import type {
   ConversionCapabilities,
+  ConversionJobAccepted,
+  ConversionJobStatus,
   ConversionResult,
   ConvertDrawingRequest,
 } from '../types/api'
@@ -27,10 +29,24 @@ export function useConversionCapabilities() {
   })
 }
 
+async function pollConversionJob(jobId: string): Promise<ConversionResult> {
+  for (let attempt = 0; attempt < 90; attempt += 1) {
+    const status = await api.get<ConversionJobStatus>(
+      `/conversion/jobs/${encodeURIComponent(jobId)}`,
+    )
+    if (status.status === 'completed' && status.result) return status.result
+    if (status.status === 'failed') {
+      throw new Error(status.error || 'Conversion failed')
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+  throw new Error('Conversion timed out; please retry')
+}
+
 export function useConvertDrawing() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (request: ConvertDrawingRequest) => {
+    mutationFn: async (request: ConvertDrawingRequest) => {
       const form = new FormData()
       form.append('file', request.file)
       form.append('operation', request.operation)
@@ -47,7 +63,11 @@ export function useConvertDrawing() {
           if (Number.isFinite(request.height_mm)) form.append('height_mm', String(request.height_mm))
         }
       }
-      return api.postForm<ConversionResult>('/conversion/convert', form)
+      const accepted = await api.postForm<ConversionJobAccepted>(
+        '/conversion/convert-async',
+        form,
+      )
+      return pollConversionJob(accepted.id)
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: conversionKeys.jobs })

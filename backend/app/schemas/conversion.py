@@ -46,6 +46,23 @@ class ConversionResult(BaseModel):
     artifacts_base64: dict[str, str] | None = None
 
 
+class ConversionJobAccepted(BaseModel):
+    """Returned immediately by the async conversion endpoint."""
+
+    id: str
+    status: str
+    poll_url: str
+
+
+class ConversionJobStatus(BaseModel):
+    """Polling response for an async conversion job."""
+
+    id: str
+    status: str
+    error: str | None = None
+    result: ConversionResult | None = None
+
+
 class LocalConverterCapability(BaseModel):
     status: str
     formats: list[str]

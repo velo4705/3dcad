@@ -25,8 +25,13 @@ from app.convert.exporters import MEDIA_TYPES, job_directory
 from app.convert.spec_author import author_dxf
 from app.core.config import settings
 from app.core.security import UploadValidationError, save_upload, validate_upload
-from app.schemas.conversion import ConversionCapabilities, ConversionResult
-from app.services import conversion_service
+from app.schemas.conversion import (
+    ConversionCapabilities,
+    ConversionJobAccepted,
+    ConversionJobStatus,
+    ConversionResult,
+)
+from app.services import async_conversion_service, conversion_service
 
 router = APIRouter(prefix="/conversion", tags=["conversion"])
 
@@ -220,40 +225,26 @@ def _vision_raster_spec(
         image_path.unlink(missing_ok=True)
 
 
-@router.post("/convert", response_model=ConversionResult, status_code=201)
-async def convert_upload(
-    request: Request,
-    file: UploadFile = File(..., description="DXF, SVG or raster drawing"),
-    operation: str = Form("extrude"),
-    depth_mm: float = Form(10.0),
-    unit_override: str | None = Form(None),
-    name: str | None = Form(None),
-    spec: str | None = Form(None, description="JSON dimension spec for raster drawings"),
-    trace: bool = Form(False, description="Trace the real outline from raster pixels"),
-    width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
-    height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
-    auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
-    vision: bool = Form(False, description="Use Gemini Vision to read the outline instead of local tracing"),
-) -> ConversionResult:
-    """Convert an uploaded drawing into a verified, dimensionally-correct solid.
-
-    Vector drawings (DXF/SVG) use their own coordinates and ignore ``spec``.
-    Raster drawings have no scale, so they require ``spec`` with the numbers
-    actually read from the image; pixels are never used as measurements.
-    """
+def _perform_conversion(
+    *,
+    content: bytes,
+    original_name: str,
+    operation: str,
+    depth_mm: float,
+    unit_override: str | None,
+    name: str | None,
+    spec: str | None,
+    trace: bool,
+    width_mm: float | None,
+    height_mm: float | None,
+    auto_scale: bool,
+    vision: bool,
+) -> dict:
+    """Run the conversion core. Shared by the sync and async endpoints."""
     if operation not in {"extrude", "revolve"}:
         raise HTTPException(
             status_code=400,
             detail="operation must be 'extrude' or 'revolve'",
-        )
-    # Pydantic coerces an empty form string to None, so inspect the raw form to
-    # keep the API's own "omit it or choose a unit" contract honest.
-    raw_form = await request.form()
-    raw_unit = raw_form.get("unit_override")
-    if isinstance(raw_unit, str) and not raw_unit.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="unit_override must not be empty; omit it or choose mm, cm, m, in, inch or ft",
         )
     if unit_override is not None and unit_override.strip().lower() not in _ALLOWED_UNITS:
         raise HTTPException(
@@ -261,7 +252,6 @@ async def convert_upload(
             detail="unit_override must be one of mm, cm, m, in, inch, ft",
         )
 
-    original_name = file.filename or "drawing"
     suffix = Path(original_name).suffix.lower()
     is_raster = suffix in IMAGE_EXTENSIONS
     if suffix not in VECTOR_EXTENSIONS and not is_raster:
@@ -272,7 +262,6 @@ async def convert_upload(
                 "raster drawing with a dimension spec"
             ),
         )
-    content = await file.read()
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
 
@@ -337,7 +326,6 @@ async def convert_upload(
             )
         except UploadValidationError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-
         try:
             result = _run_conversion(
                 stored_path,
@@ -350,9 +338,117 @@ async def convert_upload(
         finally:
             stored_path.unlink(missing_ok=True)
 
-    result = _inline_artifacts(result)
+    return _inline_artifacts(result)
+
+
+@router.post("/convert", response_model=ConversionResult, status_code=201)
+async def convert_upload(
+    request: Request,
+    file: UploadFile = File(..., description="DXF, SVG or raster drawing"),
+    operation: str = Form("extrude"),
+    depth_mm: float = Form(10.0),
+    unit_override: str | None = Form(None),
+    name: str | None = Form(None),
+    spec: str | None = Form(None, description="JSON dimension spec for raster drawings"),
+    trace: bool = Form(False, description="Trace the real outline from raster pixels"),
+    width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
+    height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
+    auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
+    vision: bool = Form(False, description="Use Gemini Vision to read the outline instead of local tracing"),
+) -> ConversionResult:
+    """Synchronous conversion. Kept for API compatibility and local tests."""
+    raw_form = await request.form()
+    raw_unit = raw_form.get("unit_override")
+    if isinstance(raw_unit, str) and not raw_unit.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="unit_override must not be empty; omit it or choose mm, cm, m, in, inch or ft",
+        )
+    result = _perform_conversion(
+        content=await file.read(),
+        original_name=file.filename or "drawing",
+        operation=operation,
+        depth_mm=depth_mm,
+        unit_override=unit_override,
+        name=name,
+        spec=spec,
+        trace=trace,
+        width_mm=width_mm,
+        height_mm=height_mm,
+        auto_scale=auto_scale,
+        vision=vision,
+    )
     conversion_service.save_result(result)
     return ConversionResult.model_validate(result)
+
+
+def _run_async_job(job_id: str) -> None:
+    """Worker invoked in a daemon thread after the HTTP response is returned."""
+    job = async_conversion_service.get_job(job_id)
+    if job is None:
+        return
+    payload = job["payload"]
+    result = _perform_conversion(
+        content=async_conversion_service.input_content(job_id),
+        original_name=payload["original_name"],
+        operation=payload["operation"],
+        depth_mm=payload["depth_mm"],
+        unit_override=payload["unit_override"],
+        name=payload["name"],
+        spec=payload["spec"],
+        trace=payload["trace"],
+        width_mm=payload["width_mm"],
+        height_mm=payload["height_mm"],
+        auto_scale=payload["auto_scale"],
+        vision=payload["vision"],
+    )
+    conversion_service.save_result(result)
+    async_conversion_service.set_status(job_id, "completed", result_id=result["id"])
+
+
+@router.post("/convert-async", response_model=ConversionJobAccepted, status_code=202)
+async def convert_upload_async(
+    request: Request,
+    file: UploadFile = File(..., description="DXF, SVG or raster drawing"),
+    operation: str = Form("extrude"),
+    depth_mm: float = Form(10.0),
+    unit_override: str | None = Form(None),
+    name: str | None = Form(None),
+    spec: str | None = Form(None, description="JSON dimension spec for raster drawings"),
+    trace: bool = Form(False, description="Trace the real outline from raster pixels"),
+    width_mm: float | None = Form(None, gt=0, description="Drawing width read by AI"),
+    height_mm: float | None = Form(None, gt=0, description="Drawing height read by AI"),
+    auto_scale: bool = Form(False, description="Use image pixels as mm when no dimensions are available"),
+    vision: bool = Form(False, description="Use Gemini Vision to read the outline instead of local tracing"),
+) -> ConversionJobAccepted:
+    """Accept a conversion and return immediately; poll the returned URL."""
+    raw_form = await request.form()
+    raw_unit = raw_form.get("unit_override")
+    if isinstance(raw_unit, str) and not raw_unit.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="unit_override must not be empty; omit it or choose mm, cm, m, in, inch or ft",
+        )
+    payload = {
+        "original_name": file.filename or "drawing",
+        "operation": operation,
+        "depth_mm": depth_mm,
+        "unit_override": unit_override,
+        "name": name,
+        "spec": spec,
+        "trace": trace,
+        "width_mm": width_mm,
+        "height_mm": height_mm,
+        "auto_scale": auto_scale,
+        "vision": vision,
+    }
+    job_id = async_conversion_service.create_job(payload, await file.read())
+    async_conversion_service.start_worker(job_id, _run_async_job)
+    return ConversionJobAccepted(
+        id=job_id,
+        status="pending",
+        poll_url=f"/api/v1/conversion/jobs/{job_id}",
+    )
 
 
 @router.post("/convert/download", response_class=Response)
@@ -485,6 +581,25 @@ async def convert_download(
         content=buffer.getvalue(),
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{safe_name}_3dcad.zip"'},
+    )
+
+
+@router.get("/jobs/{job_id}", response_model=ConversionJobStatus)
+def get_async_job(job_id: str) -> ConversionJobStatus:
+    """Poll an async conversion job."""
+    job = async_conversion_service.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Conversion job not found")
+    result = None
+    if job.get("status") == "completed" and job.get("result_id"):
+        data = conversion_service.get_result(job["result_id"])
+        if data is not None:
+            result = ConversionResult.model_validate(data)
+    return ConversionJobStatus(
+        id=job["id"],
+        status=job["status"],
+        error=job.get("error"),
+        result=result,
     )
 
 

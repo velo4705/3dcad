@@ -274,6 +274,19 @@ export interface ConversionCapabilities {
   providers: ConversionProvider[]
 }
 
+export interface ConversionJobAccepted {
+  id: string
+  status: string
+  poll_url: string
+}
+
+export interface ConversionJobStatus {
+  id: string
+  status: 'pending' | 'running' | 'completed' | 'failed'
+  error: string | null
+  result: ConversionResult | null
+}
+
 export interface ConvertDrawingRequest {
   file: File
   operation: ConversionOperation
