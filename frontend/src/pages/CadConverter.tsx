@@ -142,7 +142,7 @@ export function CadConverter() {
   const [validationError, setValidationError] = useState<string | null>(null)
   const [thickness, setThickness] = useState('10')
   const [zDepth, setZDepth] = useState<number | null>(null)
-  const [vision, setVision] = useState(true)
+  const [vision, setVision] = useState(false)
   const [name, setName] = useState('')
   const [result, setResult] = useState<ConversionResult | null>(null)
   const [downloading, setDownloading] = useState<ExportFormat | null>(null)
@@ -355,11 +355,11 @@ export function CadConverter() {
                     onChange={(event) => setVision(event.target.checked)}
                     className="h-4 w-4 accent-accent"
                   />
-                  Enable AI mode
+                  Enable AI mode (experimental fallback)
                 </label>
                 <p className="mt-2 text-[11px] leading-relaxed text-subtle">
-                  The outline is traced from the image automatically. Size is approximate
-                  and flagged in the result.
+                  Local pixel tracing runs first. AI is used only if that fails; it can
+                  misread technical drawings. Size is approximate and flagged in the result.
                 </p>
               </div>
             ) : null}

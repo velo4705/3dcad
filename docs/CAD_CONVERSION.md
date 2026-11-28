@@ -223,10 +223,10 @@ fields (percent of the image). When supplied, LDT traces only that region, so
 title blocks and dimension text outside the part are ignored. Supply all four
 or none; the box must stay inside the image.
 
-When AI mode is enabled (`vision=true`), Gemini Vision is attempted first and
-produces the outline before any pixel tracer. The local deterministic tracer
-(LDT) is used only if Gemini fails and `trace=true`; the warning says which
-path produced the result. With AI mode off, LDT is the primary path.
+The local deterministic tracer (LDT) is the primary path. Gemini Vision is an
+experimental fallback used only when LDT fails and `vision=true`; the warning
+says which path produced the result. Tests showed Gemini can misread technical
+drawings, so it is off by default.
 
 An optional **Gemini Vision** path (`vision=true`) sends the image to
 `gemini-3.8-flash` via REST using `httpx` and asks it for a normalised polygon
