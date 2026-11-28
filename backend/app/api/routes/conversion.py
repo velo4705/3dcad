@@ -349,10 +349,36 @@ def _perform_conversion(
         raster_spec = None
     elif spec and spec.strip():
         raster_spec = _parse_raster_spec(spec)
-    elif trace and (auto_scale or (width_mm and height_mm)):
-        # LDT is the reliable primary path. Gemini Vision is an opt-in fallback
-        # only when the deterministic tracer cannot produce an outline.
-        try:
+    elif (vision or trace) and (auto_scale or (width_mm and height_mm)):
+        # AI-first: Gemini Vision produces the material mask before any pixel tracer.
+        if vision:
+            try:
+                raster_spec, approximate_scale, vision_note = _vision_raster_spec(
+                    content=content,
+                    suffix=suffix,
+                    width_mm=None if auto_scale else (width_mm or 1.0),
+                    height_mm=None if auto_scale else (height_mm or 1.0),
+                    depth_mm=depth_mm,
+                    name=name or Path(original_name).stem,
+                    auto_scale=auto_scale,
+                )
+            except HTTPException as vision_error:
+                if not trace:
+                    raise
+                raster_spec, approximate_scale = _trace_raster_spec(
+                    content=content,
+                    suffix=suffix,
+                    width_mm=None if auto_scale else (width_mm or 1.0),
+                    height_mm=None if auto_scale else (height_mm or 1.0),
+                    depth_mm=depth_mm,
+                    name=name or Path(original_name).stem,
+                    auto_scale=auto_scale,
+                    crop=crop,
+                    erase_boxes=erase_boxes,
+                )
+                ldt_used = True
+                vision_note = f"Gemini Vision failed; used local tracing: {vision_error.detail}"
+        else:
             raster_spec, approximate_scale = _trace_raster_spec(
                 content=content,
                 suffix=suffix,
@@ -365,31 +391,6 @@ def _perform_conversion(
                 erase_boxes=erase_boxes,
             )
             ldt_used = True
-        except HTTPException as ldt_error:
-            if not vision:
-                raise
-            raster_spec, approximate_scale, vision_note = _vision_raster_spec(
-                content=content,
-                suffix=suffix,
-                width_mm=None if auto_scale else (width_mm or 1.0),
-                height_mm=None if auto_scale else (height_mm or 1.0),
-                depth_mm=depth_mm,
-                name=name or Path(original_name).stem,
-                auto_scale=auto_scale,
-            )
-            vision_note = (
-                f"fallback after local tracing failed: {ldt_error.detail}; {vision_note}"
-            )
-    elif vision and (auto_scale or (width_mm and height_mm)):
-        raster_spec, approximate_scale, vision_note = _vision_raster_spec(
-            content=content,
-            suffix=suffix,
-            width_mm=None if auto_scale else (width_mm or 1.0),
-            height_mm=None if auto_scale else (height_mm or 1.0),
-            depth_mm=depth_mm,
-            name=name or Path(original_name).stem,
-            auto_scale=auto_scale,
-        )
     else:
         raise HTTPException(
             status_code=400,
@@ -695,10 +696,36 @@ async def convert_download(
         raster_spec = None
     elif spec and spec.strip():
         raster_spec = _parse_raster_spec(spec)
-    elif trace and (auto_scale or (width_mm and height_mm)):
-        # LDT is the reliable primary path. Gemini Vision is an opt-in fallback
-        # only when the deterministic tracer cannot produce an outline.
-        try:
+    elif (vision or trace) and (auto_scale or (width_mm and height_mm)):
+        # AI-first: Gemini Vision produces the material mask before any pixel tracer.
+        if vision:
+            try:
+                raster_spec, approximate_scale, vision_note = _vision_raster_spec(
+                    content=content,
+                    suffix=suffix,
+                    width_mm=None if auto_scale else (width_mm or 1.0),
+                    height_mm=None if auto_scale else (height_mm or 1.0),
+                    depth_mm=depth_mm,
+                    name=name or Path(original_name).stem,
+                    auto_scale=auto_scale,
+                )
+            except HTTPException as vision_error:
+                if not trace:
+                    raise
+                raster_spec, approximate_scale = _trace_raster_spec(
+                    content=content,
+                    suffix=suffix,
+                    width_mm=None if auto_scale else (width_mm or 1.0),
+                    height_mm=None if auto_scale else (height_mm or 1.0),
+                    depth_mm=depth_mm,
+                    name=name or Path(original_name).stem,
+                    auto_scale=auto_scale,
+                    crop=crop,
+                    erase_boxes=erase_boxes,
+                )
+                ldt_used = True
+                vision_note = f"Gemini Vision failed; used local tracing: {vision_error.detail}"
+        else:
             raster_spec, approximate_scale = _trace_raster_spec(
                 content=content,
                 suffix=suffix,
@@ -711,31 +738,6 @@ async def convert_download(
                 erase_boxes=erase_boxes,
             )
             ldt_used = True
-        except HTTPException as ldt_error:
-            if not vision:
-                raise
-            raster_spec, approximate_scale, vision_note = _vision_raster_spec(
-                content=content,
-                suffix=suffix,
-                width_mm=None if auto_scale else (width_mm or 1.0),
-                height_mm=None if auto_scale else (height_mm or 1.0),
-                depth_mm=depth_mm,
-                name=name or Path(original_name).stem,
-                auto_scale=auto_scale,
-            )
-            vision_note = (
-                f"fallback after local tracing failed: {ldt_error.detail}; {vision_note}"
-            )
-    elif vision and (auto_scale or (width_mm and height_mm)):
-        raster_spec, approximate_scale, vision_note = _vision_raster_spec(
-            content=content,
-            suffix=suffix,
-            width_mm=None if auto_scale else (width_mm or 1.0),
-            height_mm=None if auto_scale else (height_mm or 1.0),
-            depth_mm=depth_mm,
-            name=name or Path(original_name).stem,
-            auto_scale=auto_scale,
-        )
     else:
         raise HTTPException(
             status_code=400,

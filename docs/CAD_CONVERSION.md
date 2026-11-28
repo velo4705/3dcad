@@ -223,10 +223,9 @@ fields (percent of the image). When supplied, LDT traces only that region, so
 title blocks and dimension text outside the part are ignored. Supply all four
 or none; the box must stay inside the image.
 
-The local deterministic tracer (LDT) is the primary path. Gemini Vision is an
-experimental fallback used only when LDT fails and `vision=true`; the warning
-says which path produced the result. Tests showed Gemini can misread technical
-drawings, so it is off by default.
+When AI mode is enabled (`vision=true`), Gemini Vision is the primary path and
+produces the material mask before any pixel tracer. LDT is used only if Gemini
+fails. The warning says which path produced the result.
 
 Gemini Vision now returns a 48×48 **material mask** rather than raw polygon
 coordinates. The model marks solid material and enclosed holes; the local
