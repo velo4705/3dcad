@@ -252,15 +252,17 @@ def _clean_polygon(points: list[tuple[float, float]], epsilon: float) -> list[tu
     return [(round(x, 3), round(y, 3)) for x, y in polygon.exterior.coords[:-1]]
 
 
-def trace_raster(
-    image_path: str,
+def trace_mask(
+    mask: np.ndarray,
     width_mm: float | None,
     height_mm: float | None,
     units: str = "mm",
     epsilon: float = 0.004,
     min_hole_area_ratio: float = 0.0004,
+    holes_are_background: bool = False,
 ) -> TracedDrawing:
-    dark = _threshold_and_close(Image.open(image_path))
+    """Convert a boolean part mask into a measured polygon drawing."""
+    dark = mask
     white = ~dark
 
     # Flood the exterior; everything left white is enclosed by drawing lines.
@@ -313,7 +315,7 @@ def trace_raster(
     eroded = np.array(
         Image.fromarray(outer_filled.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(5))
     ) > 127
-    hole_mask = dark & eroded
+    hole_mask = (~dark if holes_are_background else dark) & eroded
     minimum_hole_area = 300.0
     for component in _components(hole_mask):
         if int(component.sum()) < 50:
@@ -370,6 +372,21 @@ def trace_raster(
         holes_mm=hole_points,
         pixel_bbox=(x, y, pixel_w, pixel_h),
         units=units,
+    )
+
+
+def trace_raster(
+    image_path: str,
+    width_mm: float | None,
+    height_mm: float | None,
+    units: str = "mm",
+    epsilon: float = 0.004,
+    min_hole_area_ratio: float = 0.0004,
+) -> TracedDrawing:
+    """Threshold a raster image and trace its structural outline."""
+    dark = _threshold_and_close(Image.open(image_path))
+    return trace_mask(
+        dark, width_mm, height_mm, units, epsilon, min_hole_area_ratio
     )
 
 

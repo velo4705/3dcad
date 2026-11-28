@@ -228,6 +228,12 @@ experimental fallback used only when LDT fails and `vision=true`; the warning
 says which path produced the result. Tests showed Gemini can misread technical
 drawings, so it is off by default.
 
+Gemini Vision now returns a 48×48 **material mask** rather than raw polygon
+coordinates. The model marks solid material and enclosed holes; the local
+contour code converts that mask into the polygon spec. This keeps the AI
+responsible for semantic shape understanding while the geometry stays
+deterministic.
+
 An optional **Gemini Vision** path (`vision=true`) sends the image to
 `gemini-3.8-flash` via REST using `httpx` and asks it for a normalised polygon
 spec, which the local converter then extrudes. It requires `GEMINI_API_KEY` on

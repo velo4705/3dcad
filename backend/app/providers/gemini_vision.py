@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 import httpx
+import numpy as np
 
 from app.core.config import Settings, settings
 
@@ -21,32 +22,24 @@ _API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:gene
 
 _PROMPT = """You read engineering drawings. Return ONLY a JSON object, no prose.
 
-The image is a 2D part drawing. Identify the OUTER SILHOUETTE of the actual solid
-part and any enclosed HOLES. The part boundary is the continuous thick outline
-that encloses material.
+Task: produce a clean MATERIAL MASK of the actual solid part.
 
 STRICTLY IGNORE:
 - dimension lines, extension lines, leader lines and arrowheads
 - all text, numbers, radius/diameter labels and notes
 - dashed centre lines, hatch patterns, title blocks and sheet borders
-A leader line that points at an edge is NOT part of the outline. Never connect
-a part edge to a dimension label or arrowhead.
+Those marks are annotations, not material.
 
-Use coordinates normalised to 0-1000, origin at the TOP-LEFT of the image:
+Return a 48 by 48 grid. Each row is a string of exactly 48 characters.
+Use '1' where the solid material exists, '0' where there is empty space.
+Fill the whole part silhouette solid; do not trace only its edge line.
+Set enclosed holes to '0'. Do not draw dimension lines or text.
 
-{
-  "outer": {"points": [[x, y], ...]},
-  "holes": [{"points": [[x, y], ...]}],
-  "note": "short description of what you saw"
-}
+JSON shape:
+{"mask": ["0000...", "0011...", ...], "note": "short description"}
 
-Rules:
-- "outer" must be one closed loop around the material, with 24 to 60 points.
-- Trace curved edges with many points; do not cut corners or add straight
-  segments between distant parts of a curve.
-- No spikes, hooks or thin antennae: every vertex must lie on the real part edge.
-- "holes" must only include genuinely enclosed empty regions inside the part.
-- If the outline is ambiguous, return {"error": "ambiguous outline"} instead.
+The grid row 0 is the TOP of the image, column 0 is the LEFT.
+If the part is ambiguous, return {"error": "ambiguous outline"}.
 """
 
 
@@ -57,6 +50,21 @@ def _clean_json(text: str) -> str:
         if stripped.lstrip().startswith("json"):
             stripped = stripped.lstrip()[4:]
     return stripped.strip()
+
+
+def _mask_from_parsed(parsed: dict) -> np.ndarray:
+    """Convert the model's 48x48 textual grid into a boolean material mask."""
+    raw = parsed.get("mask")
+    if not isinstance(raw, list) or len(raw) != 48:
+        raise ValueError("mask needs exactly 48 rows")
+    rows: list[str] = []
+    for row in raw:
+        if isinstance(row, list):
+            row = "".join(str(value) for value in row)
+        if not isinstance(row, str) or len(row) != 48 or any(char not in "01" for char in row):
+            raise ValueError("each mask row needs 48 zeroes or ones")
+        rows.append(row)
+    return np.array([[char == "1" for char in row] for row in rows], dtype=bool)
 
 
 def _points(value: object) -> list[list[float]]:
@@ -114,6 +122,7 @@ def extract_vision_spec(
     config = config or settings
     if not config.is_gemini_configured:
         raise RuntimeError("GEMINI_API_KEY is not configured")
+    from app.convert.raster_tracer import to_spec, trace_mask
 
     data = image_path.read_bytes()
     mime_type = mimetypes.guess_type(image_path.name)[0] or "image/jpeg"
@@ -215,11 +224,11 @@ def extract_vision_spec(
                 if parsed.get("error"):
                     raise ValueError(str(parsed["error"]))
 
-                outer = _points((parsed.get("outer") or {}).get("points"))
-                hole_polygons = [
-                    _points((hole or {}).get("points")) for hole in parsed.get("holes", [])
-                ]
-                scaled = _scale([outer, *hole_polygons], width_mm, height_mm)
+                mask = _mask_from_parsed(parsed)
+                traced = trace_mask(
+                    mask, width_mm, height_mm, holes_are_background=True
+                )
+                spec = to_spec(traced, depth_mm, name)
             except (ValueError, TypeError, KeyError) as exc:
                 failures.append(f"{model}: {exc}")
                 if index < len(models) - 1 and config.gemini_retry_delay_seconds > 0:
@@ -230,18 +239,6 @@ def extract_vision_spec(
                     if delay > 0:
                         time.sleep(delay)
                 continue
-
-            spec = {
-                "units": "mm",
-                "outer": {"shape": "polygon", "points": [list(point) for point in scaled[0]]},
-                "holes": [
-                    {"shape": "polygon", "points": [list(point) for point in polygon]}
-                    for polygon in scaled[1:]
-                ],
-                "operation": "extrude",
-                "depth_mm": depth_mm,
-                "name": name,
-            }
             note = str(parsed.get("note", "")).strip()
             return spec, f"model={model}; {note}" if note else f"model={model}"
 
