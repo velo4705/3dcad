@@ -313,4 +313,6 @@ export interface ConvertDrawingRequest {
   vision?: boolean
   /** Optional crop box in percent of the image: x, y, width, height. */
   crop?: { x: number; y: number; width: number; height: number }
+  /** Regions to whiten before tracing, in percent: x, y, width, height. */
+  eraseBoxes?: Array<{ x: number; y: number; width: number; height: number }>
 }

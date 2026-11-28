@@ -206,6 +206,12 @@ removed because its wheel pushed the Vercel function bundle over the 500 MB
 Lambda limit; the tracer implements thresholding, flood fill, connected
 components and Moore-neighbour contour tracing directly instead.
 
+The converter also accepts `erase_boxes`: a JSON list of `[x, y, width, height]`
+percent rectangles that are whitened before thresholding. Use this to remove
+measurement text and leader lines that would otherwise be traced as geometry.
+This is the most effective LDT improvement for drawings whose annotations touch
+the part outline.
+
 `POST /api/v1/conversion/trace` returns the raw LDT outer/hole polygons before
 any mesh is built. The CAD Converter can overlay them on the source image; click
 an orange vertex or a red hole to remove it, then convert. The cleaned outline

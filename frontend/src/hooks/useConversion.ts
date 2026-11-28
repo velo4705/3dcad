@@ -60,6 +60,9 @@ export function useTraceDrawing() {
         form.append('crop_w', String(request.crop.width))
         form.append('crop_h', String(request.crop.height))
       }
+      if (request.eraseBoxes?.length) {
+        form.append('erase_boxes', JSON.stringify(request.eraseBoxes))
+      }
       return api.postForm<TracePreview>('/conversion/trace', form)
     },
   })
@@ -81,6 +84,9 @@ export function useConvertDrawing() {
         form.append('crop_y', String(request.crop.y))
         form.append('crop_w', String(request.crop.width))
         form.append('crop_h', String(request.crop.height))
+      }
+      if (request.eraseBoxes?.length) {
+        form.append('erase_boxes', JSON.stringify(request.eraseBoxes))
       }
       if (request.trace) {
         form.append('trace', 'true')

@@ -202,6 +202,9 @@ export function CadConverter() {
   const [selection, setSelection] = useState<{
     x1: number; y1: number; x2: number; y2: number
   } | null>(null)
+  const [eraseBoxes, setEraseBoxes] = useState<Array<{
+    x: number; y: number; width: number; height: number
+  }>>([])
   const [traceWidth, setTraceWidth] = useState('')
   const [traceHeight, setTraceHeight] = useState('')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
@@ -230,6 +233,7 @@ export function CadConverter() {
     setEditedOutline(null)
     setOriginalOutline(null)
     setSelection(null)
+    setEraseBoxes([])
     if (RASTER_EXTENSION.test(incoming.name)) setTrace(true)
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
@@ -246,6 +250,7 @@ export function CadConverter() {
     setEditedOutline(null)
     setOriginalOutline(null)
     setSelection(null)
+    setEraseBoxes([])
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
       return null
@@ -341,6 +346,7 @@ export function CadConverter() {
         width_mm: autoScale ? undefined : Number.parseFloat(traceWidth),
         height_mm: autoScale ? undefined : Number.parseFloat(traceHeight),
         crop,
+        eraseBoxes,
       },
       {
         onSuccess: (preview) => {
@@ -413,6 +419,7 @@ export function CadConverter() {
             height: Number.parseFloat(cropH),
           }
         : undefined,
+      eraseBoxes: eraseBoxes.length ? eraseBoxes : undefined,
     }
     convert.mutate(request, {
       onSuccess: (conversion) => {
@@ -505,6 +512,10 @@ export function CadConverter() {
     const y2 = Math.max(selection.y1, selection.y2)
     setSelection(null)
     if (x2 - x1 < 1 || y2 - y1 < 1) return
+    if (!editedOutline) {
+      setEraseBoxes((boxes) => [...boxes, { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }])
+      return
+    }
     setEditedOutline((current) => {
       if (!current) return current
       const inside = (point: number[]) => {
@@ -659,6 +670,19 @@ export function CadConverter() {
                         </Field>
                       </div>
                     </details>
+                    <p className="text-[11px] leading-relaxed text-subtle">
+                      Drag a box on the source preview to whiten measurement text and
+                      lines before tracing. Then click Trace and edit outline.
+                    </p>
+                    {eraseBoxes.length ? (
+                      <button
+                        type="button"
+                        onClick={() => setEraseBoxes([])}
+                        className="rounded border border-line px-2 py-1 text-[11px] text-muted hover:text-ink"
+                      >
+                        Clear {eraseBoxes.length} erase box(es)
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={runTrace}
@@ -871,7 +895,7 @@ export function CadConverter() {
                     alt={`Source drawing: ${file?.name ?? 'uploaded image'}`}
                     className="mx-auto max-h-[440px] w-full object-contain"
                   />
-                  {editedOutline && outlinePoints.length >= 3 ? (
+                  {sourcePreviewUrl && isRaster ? (
                     <svg
                       viewBox="0 0 100 100"
                       preserveAspectRatio="none"
@@ -881,6 +905,18 @@ export function CadConverter() {
                       onPointerUp={finishSelection}
                       onPointerCancel={() => setSelection(null)}
                     >
+                      {eraseBoxes.map((box, index) => (
+                        <rect
+                          key={`erase-${index}`}
+                          x={box.x}
+                          y={box.y}
+                          width={box.width}
+                          height={box.height}
+                          fill="rgba(255,255,255,0.55)"
+                          stroke="rgb(250,250,250)"
+                          strokeWidth="0.4"
+                        />
+                      ))}
                       {selection ? (
                         <rect
                           x={Math.min(selection.x1, selection.x2)}
@@ -893,49 +929,53 @@ export function CadConverter() {
                           strokeDasharray="1 1"
                         />
                       ) : null}
-                      <polygon
-                        points={outlinePoints.map((point) => {
-                          const v = toView(point)
-                          return `${v.x},${v.y}`
-                        }).join(' ')}
-                        fill="rgba(249,115,22,0.08)"
-                        stroke="rgb(249,115,22)"
-                        strokeWidth="0.4"
-                      />
-                      {editedOutline.holes.map((hole, index) => (
-                        <polygon
-                          key={`hole-${index}`}
-                          points={hole.map((point) => {
-                            const v = toView(point)
-                            return `${v.x},${v.y}`
-                          }).join(' ')}
-                          fill="rgba(239,68,68,0.25)"
-                          stroke="rgb(239,68,68)"
-                          strokeWidth="0.4"
-                          className="cursor-pointer"
-                          onClick={(event) => {
-                            const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect()
-                            if (!rect) return
-                            const x = ((event.clientX - rect.left) / rect.width) * outlineSpanX + minX
-                            const y = ((event.clientY - rect.top) / rect.height) * outlineSpanY + minY
-                            removeHoleAt(x, y)
-                          }}
-                        />
-                      ))}
-                      {outlinePoints.map((point, index) => {
-                        const v = toView(point)
-                        return (
-                          <circle
-                            key={`vertex-${index}`}
-                            cx={v.x}
-                            cy={v.y}
-                            r="0.8"
-                            fill="rgb(249,115,22)"
-                            className="cursor-pointer"
-                            onClick={() => removeVertex(point[0], point[1])}
+                      {editedOutline && outlinePoints.length >= 3 ? (
+                        <>
+                          <polygon
+                            points={outlinePoints.map((point) => {
+                              const v = toView(point)
+                              return `${v.x},${v.y}`
+                            }).join(' ')}
+                            fill="rgba(249,115,22,0.08)"
+                            stroke="rgb(249,115,22)"
+                            strokeWidth="0.4"
                           />
-                        )
-                      })}
+                          {editedOutline.holes.map((hole, index) => (
+                            <polygon
+                              key={`hole-${index}`}
+                              points={hole.map((point) => {
+                                const v = toView(point)
+                                return `${v.x},${v.y}`
+                              }).join(' ')}
+                              fill="rgba(239,68,68,0.25)"
+                              stroke="rgb(239,68,68)"
+                              strokeWidth="0.4"
+                              className="cursor-pointer"
+                              onClick={(event) => {
+                                const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect()
+                                if (!rect) return
+                                const x = ((event.clientX - rect.left) / rect.width) * outlineSpanX + minX
+                                const y = ((event.clientY - rect.top) / rect.height) * outlineSpanY + minY
+                                removeHoleAt(x, y)
+                              }}
+                            />
+                          ))}
+                          {outlinePoints.map((point, index) => {
+                            const v = toView(point)
+                            return (
+                              <circle
+                                key={`vertex-${index}`}
+                                cx={v.x}
+                                cy={v.y}
+                                r="0.8"
+                                fill="rgb(249,115,22)"
+                                className="cursor-pointer"
+                                onClick={() => removeVertex(point[0], point[1])}
+                              />
+                            )
+                          })}
+                        </>
+                      ) : null}
                     </svg>
                   ) : null}
                 </div>

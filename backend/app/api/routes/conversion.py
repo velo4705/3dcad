@@ -115,6 +115,30 @@ def _parse_crop(
     return (x, y, width, height)
 
 
+def _parse_erase_boxes(value: str | None) -> list[tuple[float, float, float, float]]:
+    """Parse JSON [[x, y, w, h], ...] percentages of the image."""
+    if not value or not value.strip():
+        return []
+    try:
+        raw = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="erase_boxes must be valid JSON") from exc
+    if not isinstance(raw, list):
+        raise HTTPException(status_code=400, detail="erase_boxes must be a list")
+    boxes: list[tuple[float, float, float, float]] = []
+    for item in raw:
+        if not isinstance(item, list) or len(item) != 4:
+            raise HTTPException(status_code=400, detail="each erase box needs x, y, w, h")
+        try:
+            x, y, width, height = (float(number) for number in item)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="erase box values must be numbers") from exc
+        if min(x, y) < 0 or width <= 0 or height <= 0 or x + width > 100 or y + height > 100:
+            raise HTTPException(status_code=400, detail="erase box must stay inside the image")
+        boxes.append((x, y, width, height))
+    return boxes
+
+
 def _trace_raster_spec(
     *,
     content: bytes,
@@ -125,10 +149,11 @@ def _trace_raster_spec(
     name: str,
     auto_scale: bool = False,
     crop: tuple[float, float, float, float] | None = None,
+    erase_boxes: list[tuple[float, float, float, float]] | None = None,
 ) -> tuple[dict, bool]:
     """Trace the drawing's real outline; scale comes from dimensions or pixels."""
     try:
-        from PIL import Image
+        from PIL import Image, ImageDraw
 
         from app.convert.raster_tracer import to_spec, trace_raster
     except ImportError as exc:
@@ -141,6 +166,7 @@ def _trace_raster_spec(
         handle.write(content)
         image_path = Path(handle.name)
     cropped_path: Path | None = None
+    erased_path: Path | None = None
     try:
         trace_path = image_path
         if crop is not None:
@@ -154,6 +180,19 @@ def _trace_raster_spec(
                 cropped_path = image_path.with_name(image_path.stem + "_crop" + image_path.suffix)
                 image.crop((left, top, right, bottom)).save(cropped_path)
             trace_path = cropped_path
+        if erase_boxes:
+            with Image.open(trace_path).convert("RGB") as image:
+                draw = ImageDraw.Draw(image)
+                px_w, px_h = image.size
+                for x, y, width, height in erase_boxes:
+                    left = max(0, round(x / 100 * px_w))
+                    top = max(0, round(y / 100 * px_h))
+                    right = min(px_w, round((x + width) / 100 * px_w))
+                    bottom = min(px_h, round((y + height) / 100 * px_h))
+                    draw.rectangle((left, top, right, bottom), fill="white")
+                erased_path = trace_path.with_name(trace_path.stem + "_erased" + trace_path.suffix)
+                image.save(erased_path)
+            trace_path = erased_path
         traced = trace_raster(str(trace_path), width_mm, height_mm)
         spec = to_spec(traced, depth_mm, name)
         return validate_spec(spec), auto_scale
@@ -168,6 +207,8 @@ def _trace_raster_spec(
         image_path.unlink(missing_ok=True)
         if cropped_path is not None:
             cropped_path.unlink(missing_ok=True)
+        if erased_path is not None:
+            erased_path.unlink(missing_ok=True)
 
 
 def _convert_raster(
@@ -274,6 +315,7 @@ def _perform_conversion(
     auto_scale: bool,
     vision: bool,
     crop: tuple[float, float, float, float] | None = None,
+    erase_boxes: list[tuple[float, float, float, float]] | None = None,
 ) -> dict:
     """Run the conversion core. Shared by the sync and async endpoints."""
     if operation not in {"extrude", "revolve"}:
@@ -320,6 +362,7 @@ def _perform_conversion(
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
                 crop=crop,
+                erase_boxes=erase_boxes,
             )
             ldt_used = True
         except HTTPException as ldt_error:
@@ -417,6 +460,7 @@ async def convert_upload(
     crop_y: float | None = Form(None, ge=0, le=100, description="Crop top in percent"),
     crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
     crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
+    erase_boxes: str | None = Form(None, description="JSON list of [x,y,w,h] percent regions to whiten"),
 ) -> ConversionResult:
     """Synchronous conversion. Kept for API compatibility and local tests."""
     raw_form = await request.form()
@@ -427,6 +471,7 @@ async def convert_upload(
             detail="unit_override must not be empty; omit it or choose mm, cm, m, in, inch or ft",
         )
     crop = _parse_crop(crop_x, crop_y, crop_w, crop_h)
+    erase_boxes = _parse_erase_boxes(erase_boxes)
     result = _perform_conversion(
         content=await file.read(),
         original_name=file.filename or "drawing",
@@ -441,6 +486,7 @@ async def convert_upload(
         auto_scale=auto_scale,
         vision=vision,
         crop=crop,
+        erase_boxes=erase_boxes,
     )
     conversion_service.save_result(result)
     return ConversionResult.model_validate(result)
@@ -466,6 +512,7 @@ def _run_async_job(job_id: str) -> None:
         auto_scale=payload["auto_scale"],
         vision=payload["vision"],
         crop=payload.get("crop"),
+        erase_boxes=payload.get("erase_boxes"),
     )
     conversion_service.save_result(result)
     async_conversion_service.set_status(job_id, "completed", result_id=result["id"])
@@ -489,6 +536,7 @@ async def convert_upload_async(
     crop_y: float | None = Form(None, ge=0, le=100, description="Crop top in percent"),
     crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
     crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
+    erase_boxes: str | None = Form(None, description="JSON list of [x,y,w,h] percent regions to whiten"),
 ) -> ConversionJobAccepted:
     """Accept a conversion and return immediately; poll the returned URL."""
     raw_form = await request.form()
@@ -499,6 +547,7 @@ async def convert_upload_async(
             detail="unit_override must not be empty; omit it or choose mm, cm, m, in, inch or ft",
         )
     crop = _parse_crop(crop_x, crop_y, crop_w, crop_h)
+    erase_boxes = _parse_erase_boxes(erase_boxes)
     payload = {
         "original_name": file.filename or "drawing",
         "operation": operation,
@@ -512,6 +561,7 @@ async def convert_upload_async(
         "auto_scale": auto_scale,
         "vision": vision,
         "crop": crop,
+        "erase_boxes": erase_boxes,
     }
     content = await file.read()
 
@@ -533,6 +583,7 @@ async def convert_upload_async(
             auto_scale=auto_scale,
             vision=vision,
             crop=crop,
+            erase_boxes=erase_boxes,
         )
         conversion_service.save_result(result)
         return ConversionJobAccepted(
@@ -562,6 +613,7 @@ async def trace_preview(
     crop_y: float | None = Form(None, ge=0, le=100),
     crop_w: float | None = Form(None, gt=0, le=100),
     crop_h: float | None = Form(None, gt=0, le=100),
+    erase_boxes: str | None = Form(None, description="JSON list of [x,y,w,h] percent regions to whiten"),
 ) -> TracePreview:
     """Return the raw editable outline without building a mesh."""
     raw_form = await request.form()
@@ -569,6 +621,7 @@ async def trace_preview(
     if isinstance(raw_unit, str) and not raw_unit.strip():
         raise HTTPException(status_code=400, detail="unit_override must not be empty")
     crop = _parse_crop(crop_x, crop_y, crop_w, crop_h)
+    erase_boxes = _parse_erase_boxes(erase_boxes)
     spec, _ = _trace_raster_spec(
         content=await file.read(),
         suffix=Path(file.filename or "drawing").suffix.lower(),
@@ -578,6 +631,7 @@ async def trace_preview(
         name="trace-preview",
         auto_scale=auto_scale,
         crop=crop,
+        erase_boxes=erase_boxes,
     )
     return TracePreview(
         outer=spec["outer"]["points"],
@@ -604,6 +658,7 @@ async def convert_download(
     crop_y: float | None = Form(None, ge=0, le=100, description="Crop top in percent"),
     crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
     crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
+    erase_boxes: str | None = Form(None, description="JSON list of [x,y,w,h] percent regions to whiten"),
 ) -> Response:
     """Stateless conversion: convert, then return a ZIP; persist nothing.
 
@@ -631,6 +686,7 @@ async def convert_download(
     if not content:
         raise HTTPException(status_code=400, detail="uploaded file is empty")
     crop = _parse_crop(crop_x, crop_y, crop_w, crop_h)
+    erase_boxes = _parse_erase_boxes(erase_boxes)
 
     approximate_scale = False
     vision_note: str | None = None
@@ -652,6 +708,7 @@ async def convert_download(
                 name=name or Path(original_name).stem,
                 auto_scale=auto_scale,
                 crop=crop,
+                erase_boxes=erase_boxes,
             )
             ldt_used = True
         except HTTPException as ldt_error:
