@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type FormEvent,
-  type PointerEvent as ReactPointerEvent,
-} from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import {
   AlertTriangle,
   Box,
@@ -25,24 +18,17 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { EmptyState } from '../components/ui/empty-state'
 import { ErrorState } from '../components/ui/error-state'
-import { Field, Input, Textarea } from '../components/ui/input'
-import { Select } from '../components/ui/select'
+import { Field, Input } from '../components/ui/input'
 import { Skeleton } from '../components/ui/skeleton'
 import { StatusChip } from '../components/ui/status-chip'
 import {
   useConversionCapabilities,
   useConversionJobs,
   useConvertDrawing,
-  useTraceDrawing,
 } from '../hooks/useConversion'
 import { api, describeError } from '../lib/api'
 import { cn, fileSize, formatDateTime, formatNumber } from '../lib/utils'
-import type {
-  ConversionOperation,
-  ConversionResult,
-  ConversionUnitOverride,
-  ConvertDrawingRequest,
-} from '../types/api'
+import type { ConversionResult, ConvertDrawingRequest } from '../types/api'
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024
 const RASTER_EXTENSION = /\.(png|jpe?g|webp|bmp|tiff?|avif)$/i
@@ -53,27 +39,6 @@ type ExportFormat = (typeof EXPORT_FORMATS)[number]
 
 function isRasterFile(name: string): boolean {
   return RASTER_EXTENSION.test(name)
-}
-
-function pointInPolygon(x: number, y: number, polygon: number[][]): boolean {
-  let inside = false
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const [xi, yi] = polygon[i]
-    const [xj, yj] = polygon[j]
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-
-function specErrorFor(raster: boolean, value: string): string | null {
-  if (!raster) return null
-  if (!value.trim()) return 'A dimension spec is required for raster drawings.'
-  try {
-    JSON.parse(value)
-  } catch {
-    return 'The dimension spec must be valid JSON.'
-  }
-  return null
 }
 
 function formatMm(value: number | null | undefined): string {
@@ -170,44 +135,14 @@ export function CadConverter() {
   const jobs = useConversionJobs()
   const capabilities = useConversionCapabilities()
   const convert = useConvertDrawing()
-  const traceMutation = useTraceDrawing()
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null)
   const [validationError, setValidationError] = useState<string | null>(null)
-  const [spec, setSpec] = useState('')
-  const [specError, setSpecError] = useState<string | null>(null)
-  const [simpleWidth, setSimpleWidth] = useState('100')
-  const [simpleHeight, setSimpleHeight] = useState('60')
-  const [simpleThickness, setSimpleThickness] = useState('10')
-  const [operation, setOperation] = useState<ConversionOperation>('extrude')
-  const [depth, setDepth] = useState('12')
+  const [thickness, setThickness] = useState('10')
   const [zDepth, setZDepth] = useState<number | null>(null)
-  const [trace, setTrace] = useState(true)
-  const [autoScale, setAutoScale] = useState(true)
-  const [vision, setVision] = useState(false)
-  const [cropX, setCropX] = useState('')
-  const [cropY, setCropY] = useState('')
-  const [cropW, setCropW] = useState('')
-  const [cropH, setCropH] = useState('')
-  const [editedOutline, setEditedOutline] = useState<{
-    outer: number[][]
-    holes: number[][][]
-  } | null>(null)
-  const [originalOutline, setOriginalOutline] = useState<{
-    outer: number[][]
-    holes: number[][][]
-  } | null>(null)
-  const [selection, setSelection] = useState<{
-    x1: number; y1: number; x2: number; y2: number
-  } | null>(null)
-  const [eraseBoxes, setEraseBoxes] = useState<Array<{
-    x: number; y: number; width: number; height: number
-  }>>([])
-  const [traceWidth, setTraceWidth] = useState('')
-  const [traceHeight, setTraceHeight] = useState('')
-  const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
+  const [vision, setVision] = useState(true)
   const [name, setName] = useState('')
   const [result, setResult] = useState<ConversionResult | null>(null)
   const [downloading, setDownloading] = useState<ExportFormat | null>(null)
@@ -215,7 +150,6 @@ export function CadConverter() {
 
   const handleFile = (incoming: File | null | undefined) => {
     setValidationError(null)
-    setSpecError(null)
     if (!incoming) return
     if (!SUPPORTED_EXTENSION.test(incoming.name)) {
       setFile(null)
@@ -230,11 +164,6 @@ export function CadConverter() {
       return
     }
     setFile(incoming)
-    setEditedOutline(null)
-    setOriginalOutline(null)
-    setSelection(null)
-    setEraseBoxes([])
-    if (RASTER_EXTENSION.test(incoming.name)) setTrace(true)
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
       return RASTER_EXTENSION.test(incoming.name) ? URL.createObjectURL(incoming) : null
@@ -247,42 +176,21 @@ export function CadConverter() {
 
   const removeFile = () => {
     setFile(null)
-    setEditedOutline(null)
-    setOriginalOutline(null)
-    setSelection(null)
-    setEraseBoxes([])
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
       return null
     })
     setValidationError(null)
-    setSpecError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
-  }
-
-  const simpleSpec = (): string => {
-    const width = Number.parseFloat(simpleWidth)
-    const height = Number.parseFloat(simpleHeight)
-    const thickness = Number.parseFloat(simpleThickness)
-    return JSON.stringify({
-      units: 'mm',
-      outer: { shape: 'rectangle', width, height },
-      holes: [],
-      depth_mm: thickness,
-      operation: 'extrude',
-    })
   }
 
   const updateZ = (value: string) => {
     const parsed = Number.parseFloat(value)
     setZDepth(Number.isFinite(parsed) ? parsed : null)
-    if (file && isRasterFile(file.name)) setSimpleThickness(value)
-    else setDepth(value)
+    setThickness(value)
   }
 
-  const zValue = zDepth !== null
-    ? String(zDepth)
-    : file && isRasterFile(file.name) ? simpleThickness : depth
+  const zValue = zDepth !== null ? String(zDepth) : thickness
 
   const validate = (): string | null => {
     if (!file) return 'Choose a DXF, SVG, or raster drawing to convert.'
@@ -290,97 +198,16 @@ export function CadConverter() {
       return 'Only .dxf, .svg, and the listed image formats are supported.'
     }
     if (file.size > MAX_FILE_BYTES) return 'The selected drawing exceeds the 20 MB upload limit.'
-    const cropValues = [cropX, cropY, cropW, cropH]
-    if (cropValues.some((value) => value.trim() !== '')) {
-      const [x, y, w, h] = cropValues.map(Number.parseFloat)
-      if ([x, y, w, h].some((value) => !Number.isFinite(value))) {
-        return 'Crop box needs four numbers in percent.'
-      }
-      if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 100 || y + h > 100) {
-        return 'Crop box must stay inside the image (0–100%).'
-      }
-    }
-    if (isRasterFile(file.name) && trace && !autoScale) {
-      const width = Number.parseFloat(traceWidth)
-      const height = Number.parseFloat(traceHeight)
-      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-        return 'Enter the drawing width and height in millimetres.'
-      }
-      return null
-    }
-    if (isRasterFile(file.name) && !spec.trim()) {
-      const values = [simpleWidth, simpleHeight, simpleThickness].map(Number.parseFloat)
-      if (values.some((value) => !Number.isFinite(value) || value <= 0)) {
-        return 'Enter a width, height and thickness greater than 0 mm.'
-      }
-      if (values.some((value) => value > 100_000)) return 'Measurements must be 100,000 mm or less.'
-      return null
-    }
-    const parsedDepth = Number.parseFloat(depth)
-    if (!Number.isFinite(parsedDepth) || parsedDepth <= 0) {
-      return 'Enter a depth greater than 0 mm.'
-    }
-    if (parsedDepth > 100_000) return 'Depth must be 100,000 mm or less.'
+    const parsed = Number.parseFloat(zValue)
+    if (!Number.isFinite(parsed) || parsed <= 0) return 'Enter a thickness greater than 0 mm.'
+    if (parsed > 100_000) return 'Thickness must be 100,000 mm or less.'
     return null
-  }
-
-  const runTrace = () => {
-    if (!file) return
-    const cropValues = [cropX, cropY, cropW, cropH]
-    const crop =
-      cropValues.every((value) => value.trim() !== '')
-        ? {
-            x: Number.parseFloat(cropX),
-            y: Number.parseFloat(cropY),
-            width: Number.parseFloat(cropW),
-            height: Number.parseFloat(cropH),
-          }
-        : undefined
-    traceMutation.mutate(
-      {
-        file,
-        operation: 'extrude',
-        depth_mm: Number.parseFloat(simpleThickness),
-        trace: true,
-        auto_scale: autoScale,
-        width_mm: autoScale ? undefined : Number.parseFloat(traceWidth),
-        height_mm: autoScale ? undefined : Number.parseFloat(traceHeight),
-        crop,
-        eraseBoxes,
-      },
-      {
-        onSuccess: (preview) => {
-          const outline = { outer: preview.outer, holes: preview.holes }
-          setOriginalOutline(outline)
-          setEditedOutline({ outer: [...preview.outer], holes: preview.holes.map((h) => [...h]) })
-        },
-      },
-    )
-  }
-
-  const removeVertex = (x: number, y: number) => {
-    setEditedOutline((current) => {
-      if (!current) return current
-      const keep = current.outer.filter((point) => Math.hypot(point[0] - x, point[1] - y) > 12)
-      return keep.length >= 3 ? { ...current, outer: keep } : current
-    })
-  }
-
-  const removeHoleAt = (x: number, y: number) => {
-    setEditedOutline((current) => {
-      if (!current) return current
-      const index = current.holes.findIndex((hole) => pointInPolygon(x, y, hole))
-      if (index < 0) return current
-      return { ...current, holes: current.holes.filter((_, i) => i !== index) }
-    })
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const error = validate()
-    const problem = file && spec.trim() ? specErrorFor(isRasterFile(file.name), spec) : null
-    setSpecError(problem)
-    if (error || problem) {
+    if (error) {
       setValidationError(error)
       return
     }
@@ -388,38 +215,14 @@ export function CadConverter() {
 
     setValidationError(null)
     const raster = isRasterFile(file.name)
-    const cropValues = [cropX, cropY, cropW, cropH]
-    const editedSpec = editedOutline
-      ? JSON.stringify({
-          units: 'mm',
-          outer: { shape: 'polygon', points: editedOutline.outer },
-          holes: editedOutline.holes.map((points) => ({ shape: 'polygon', points })),
-          operation: 'extrude',
-          depth_mm: Number.parseFloat(simpleThickness),
-          name: name.trim() || undefined,
-        })
-      : undefined
     const request: ConvertDrawingRequest = {
       file,
-      operation: raster ? 'extrude' : operation,
-      depth_mm: raster ? Number.parseFloat(simpleThickness) : Number.parseFloat(depth),
-      unit_override: raster ? undefined : unitOverride || undefined,
+      operation: 'extrude',
+      depth_mm: Number.parseFloat(zValue),
       name: name.trim() || undefined,
-      spec: editedSpec ?? (raster && !trace ? spec.trim() || simpleSpec() : undefined),
-      trace: raster ? trace : undefined,
-      auto_scale: raster && trace ? autoScale : undefined,
-      vision: raster && trace ? vision : undefined,
-      width_mm: raster && trace && !autoScale ? Number.parseFloat(traceWidth) : undefined,
-      height_mm: raster && trace && !autoScale ? Number.parseFloat(traceHeight) : undefined,
-      crop: cropValues.every((value) => value.trim() !== '')
-        ? {
-            x: Number.parseFloat(cropX),
-            y: Number.parseFloat(cropY),
-            width: Number.parseFloat(cropW),
-            height: Number.parseFloat(cropH),
-          }
-        : undefined,
-      eraseBoxes: eraseBoxes.length ? eraseBoxes : undefined,
+      trace: raster ? true : undefined,
+      auto_scale: raster ? true : undefined,
+      vision: raster ? vision : undefined,
     }
     convert.mutate(request, {
       onSuccess: (conversion) => {
@@ -471,62 +274,6 @@ export function CadConverter() {
   const localConverter = capabilities.data?.local_vector_converter
   const localAvailable = localConverter?.status === 'available'
   const isRaster = file ? isRasterFile(file.name) : false
-  const outlinePoints = editedOutline?.outer ?? []
-  const minX = outlinePoints.length ? Math.min(...outlinePoints.map((p) => p[0])) : 0
-  const maxX = outlinePoints.length ? Math.max(...outlinePoints.map((p) => p[0])) : 1
-  const minY = outlinePoints.length ? Math.min(...outlinePoints.map((p) => p[1])) : 0
-  const maxY = outlinePoints.length ? Math.max(...outlinePoints.map((p) => p[1])) : 1
-  const outlineSpanX = Math.max(maxX - minX, 1)
-  const outlineSpanY = Math.max(maxY - minY, 1)
-  const toView = (point: number[]) => ({
-    x: ((point[0] - minX) / outlineSpanX) * 100,
-    y: ((point[1] - minY) / outlineSpanY) * 100,
-  })
-
-  const selectionPoint = (event: ReactPointerEvent<SVGSVGElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect()
-    return {
-      x: ((event.clientX - rect.left) / rect.width) * 100,
-      y: ((event.clientY - rect.top) / rect.height) * 100,
-    }
-  }
-
-  const startSelection = (event: ReactPointerEvent<SVGSVGElement>) => {
-    if (event.button !== 0) return
-    const point = selectionPoint(event)
-    setSelection({ x1: point.x, y1: point.y, x2: point.x, y2: point.y })
-    event.currentTarget.setPointerCapture(event.pointerId)
-  }
-
-  const moveSelection = (event: ReactPointerEvent<SVGSVGElement>) => {
-    if (!selection) return
-    const point = selectionPoint(event)
-    setSelection((current) => current && ({ ...current, x2: point.x, y2: point.y }))
-  }
-
-  const finishSelection = () => {
-    if (!selection) return
-    const x1 = Math.min(selection.x1, selection.x2)
-    const x2 = Math.max(selection.x1, selection.x2)
-    const y1 = Math.min(selection.y1, selection.y2)
-    const y2 = Math.max(selection.y1, selection.y2)
-    setSelection(null)
-    if (x2 - x1 < 1 || y2 - y1 < 1) return
-    if (!editedOutline) {
-      setEraseBoxes((boxes) => [...boxes, { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }])
-      return
-    }
-    setEditedOutline((current) => {
-      if (!current) return current
-      const inside = (point: number[]) => {
-        const view = toView(point)
-        return view.x >= x1 && view.x <= x2 && view.y >= y1 && view.y <= y2
-      }
-      const outer = current.outer.filter((point) => !inside(point))
-      if (outer.length < 3) return current
-      return { outer, holes: current.holes.filter((hole) => !hole.some(inside)) }
-    })
-  }
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -600,226 +347,42 @@ export function CadConverter() {
             </div>
 
             {isRaster ? (
-              <div className="space-y-3 rounded-lg border border-line bg-surface/50 p-3">
+              <div className="rounded-lg border border-line bg-surface/50 p-3">
                 <label className="flex items-center gap-2 text-sm text-ink">
                   <input
                     type="checkbox"
-                    checked={trace}
-                    onChange={(event) => setTrace(event.target.checked)}
+                    checked={vision}
+                    onChange={(event) => setVision(event.target.checked)}
                     className="h-4 w-4 accent-accent"
                   />
-                  Trace the drawing outline from the image (recommended)
+                  Enable AI mode
                 </label>
-                <p className="text-[11px] leading-relaxed text-subtle">
-                  Computer vision reads the real shape, so the model follows the drawing.
-                  Leaving this off builds a simple plate and will not match the drawing.
+                <p className="mt-2 text-[11px] leading-relaxed text-subtle">
+                  The outline is traced from the image automatically. Size is approximate
+                  and flagged in the result.
                 </p>
-                {trace ? (
-                  <>
-                    <label className="flex items-center gap-2 text-xs text-muted">
-                      <input
-                        type="checkbox"
-                        checked={autoScale}
-                        onChange={(event) => setAutoScale(event.target.checked)}
-                        className="h-4 w-4 accent-accent"
-                      />
-                      No dimensions needed — use image pixel scale (approximate)
-                    </label>
-                    <p className="text-[11px] leading-relaxed text-subtle">
-                      {autoScale
-                        ? 'The outline is accurate; the physical size is approximate and will be flagged in the result.'
-                        : 'Enter the dimensions printed in the drawing for measured millimetres.'}
-                    </p>
-                    <label className="flex items-center gap-2 text-xs text-muted">
-                      <input
-                        type="checkbox"
-                        checked={vision}
-                        onChange={(event) => setVision(event.target.checked)}
-                        className="h-4 w-4 accent-accent"
-                      />
-                      Experimental: use Gemini Vision if local tracing fails
-                    </label>
-                    <p className="text-[11px] leading-relaxed text-subtle">
-                      Local pixel tracing always runs first. Gemini Vision is only a
-                      fallback and can misread dimension leaders as part geometry.
-                    </p>
-                    <details className="rounded-lg border border-line bg-surface/40 p-3">
-                      <summary className="cursor-pointer text-xs text-muted">
-                        Advanced: crop to the part region (%)
-                      </summary>
-                      <p className="mt-2 text-[11px] leading-relaxed text-subtle">
-                        Restrict tracing to one area so title blocks and outside
-                        dimension text are ignored. Leave blank to use the whole image.
-                      </p>
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        <Field label="Left %">
-                          <Input type="number" min="0" max="100" step="1" value={cropX}
-                            placeholder="0" onChange={(e) => setCropX(e.target.value)} />
-                        </Field>
-                        <Field label="Top %">
-                          <Input type="number" min="0" max="100" step="1" value={cropY}
-                            placeholder="0" onChange={(e) => setCropY(e.target.value)} />
-                        </Field>
-                        <Field label="Width %">
-                          <Input type="number" min="1" max="100" step="1" value={cropW}
-                            placeholder="100" onChange={(e) => setCropW(e.target.value)} />
-                        </Field>
-                        <Field label="Height %">
-                          <Input type="number" min="1" max="100" step="1" value={cropH}
-                            placeholder="100" onChange={(e) => setCropH(e.target.value)} />
-                        </Field>
-                      </div>
-                    </details>
-                    <p className="text-[11px] leading-relaxed text-subtle">
-                      Drag a box on the source preview to whiten measurement text and
-                      lines before tracing. Then click Trace and edit outline.
-                    </p>
-                    {eraseBoxes.length ? (
-                      <button
-                        type="button"
-                        onClick={() => setEraseBoxes([])}
-                        className="rounded border border-line px-2 py-1 text-[11px] text-muted hover:text-ink"
-                      >
-                        Clear {eraseBoxes.length} erase box(es)
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      onClick={runTrace}
-                      disabled={!file || !isRaster || traceMutation.isPending}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface/60 px-2.5 py-1.5 text-[11px] text-muted transition-colors hover:text-ink disabled:opacity-50"
-                    >
-                      {traceMutation.isPending ? 'Tracing…' : 'Trace and edit outline'}
-                    </button>
-                    {editedOutline ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] text-subtle">
-                          {editedOutline.outer.length} points · {editedOutline.holes.length} hole(s)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => originalOutline && setEditedOutline({
-                            outer: [...originalOutline.outer],
-                            holes: originalOutline.holes.map((h) => [...h]),
-                          })}
-                          className="rounded border border-line px-2 py-1 text-[11px] text-muted hover:text-ink"
-                        >
-                          Reset edits
-                        </button>
-                        <span className="text-[11px] text-subtle">
-                          Drag a box on the preview to delete a whole tab or region.
-                        </span>
-                      </div>
-                    ) : null}
-                    {traceMutation.isError ? (
-                      <p className="text-[11px] text-danger">{describeError(traceMutation.error)}</p>
-                    ) : null}
-                    {!autoScale ? (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <Field label="Drawing width" required hint="Printed overall width in mm">
-                          <Input type="number" inputMode="decimal" min="0" step="0.1"
-                            placeholder="e.g. 50" value={traceWidth}
-                            onChange={(e) => setTraceWidth(e.target.value)} />
-                        </Field>
-                        <Field label="Drawing height" required hint="Printed overall height in mm">
-                          <Input type="number" inputMode="decimal" min="0" step="0.1"
-                            placeholder="e.g. 120" value={traceHeight}
-                            onChange={(e) => setTraceHeight(e.target.value)} />
-                        </Field>
-                      </div>
-                    ) : null}
-                  </>
-                ) : null}
               </div>
             ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              {isRaster ? (
-                <>
-                  {!trace ? (
-                    <>
-                      <Field label="Width" required hint="The width printed in the drawing, in mm">
-                        <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleWidth}
-                          onChange={(event) => setSimpleWidth(event.target.value)} />
-                      </Field>
-                      <Field label="Height" required hint="The height printed in the drawing, in mm">
-                        <Input type="number" inputMode="decimal" min="0" step="0.1" value={simpleHeight}
-                          onChange={(event) => setSimpleHeight(event.target.value)} />
-                      </Field>
-                    </>
-                  ) : null}
-                  <Field label="Thickness (Z axis)" required hint="The slider sets the board thickness in millimetres">
-                    <div className="space-y-3">
-                      <ThicknessSlider
-                        label="Drag to set depth"
-                        value={zValue}
-                        onChange={updateZ}
-                      />
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        min="0.5"
-                        step="0.5"
-                        value={zValue}
-                        onChange={(event) => updateZ(event.target.value)}
-                        aria-label="Exact thickness in millimetres"
-                      />
-                    </div>
-                  </Field>
-                </>
-              ) : (
-                <>
-                  <Field label="Operation" required>
-                    <Select
-                      value={operation}
-                      onChange={(event) => setOperation(event.target.value as ConversionOperation)}
-                    >
-                      <option value="extrude">Extrude — flat profile to solid</option>
-                      <option value="revolve">Revolve — profile around axis</option>
-                    </Select>
-                  </Field>
-                  <Field
-                    label="Depth / height"
-                    required={operation === 'extrude'}
-                    hint={operation === 'revolve' ? 'Not used by revolve; the Z axis comes from the profile.' : 'The slider sets extrusion depth on the Z axis.'}
-                  >
-                    <div className="space-y-3">
-                      {operation === 'extrude' ? (
-                        <ThicknessSlider
-                          label="Drag to set Z depth"
-                          value={zValue}
-                          onChange={updateZ}
-                        />
-                      ) : null}
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        min="0.5"
-                        step="0.5"
-                        value={zValue}
-                        onChange={(event) => updateZ(event.target.value)}
-                        placeholder="e.g. 12"
-                        disabled={operation === 'revolve'}
-                      />
-                    </div>
-                  </Field>
-                  <Field label="Unit override" hint="Auto uses the units declared in the drawing">
-                    <Select
-                      value={unitOverride}
-                      onChange={(event) =>
-                        setUnitOverride(event.target.value as '' | ConversionUnitOverride)
-                      }
-                    >
-                      <option value="">Auto (from drawing)</option>
-                      <option value="mm">Millimetres (mm)</option>
-                      <option value="cm">Centimetres (cm)</option>
-                      <option value="m">Metres (m)</option>
-                      <option value="in">Inches (in)</option>
-                      <option value="ft">Feet (ft)</option>
-                    </Select>
-                  </Field>
-                </>
-              )}
+              <Field label="Thickness (Z axis)" required hint="The slider sets the board thickness in millimetres">
+                <div className="space-y-3">
+                  <ThicknessSlider
+                    label="Drag to set depth"
+                    value={zValue}
+                    onChange={updateZ}
+                  />
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min="0.5"
+                    step="0.5"
+                    value={zValue}
+                    onChange={(event) => updateZ(event.target.value)}
+                    aria-label="Exact thickness in millimetres"
+                  />
+                </div>
+              </Field>
               <Field label="Result name" hint="Optional label for exports and history">
                 <Input
                   value={name}
@@ -829,30 +392,6 @@ export function CadConverter() {
                 />
               </Field>
             </div>
-
-            {isRaster && !trace ? (
-              <details className="rounded-lg border border-line bg-surface/40 p-3">
-                <summary className="cursor-pointer text-xs text-muted">
-                  Advanced: custom dimension spec (JSON)
-                </summary>
-                <p className="mt-2 text-[11px] leading-relaxed text-subtle">
-                  Simple mode above builds a rectangular plate. Use this for holes, circles or
-                  profiles. Leave it empty to use the width, height and thickness above.
-                </p>
-                <Textarea
-                  id="cad-converter-spec"
-                  value={spec}
-                  onChange={(event) => {
-                    setSpec(event.target.value)
-                    if (specError) setSpecError(null)
-                  }}
-                  placeholder={'{"units":"mm","outer":{"shape":"circle","diameter":100},"holes":[],"depth_mm":10}'}
-                  className="mt-2 min-h-[96px] font-mono text-xs"
-                  spellCheck={false}
-                />
-                {specError ? <p className="mt-2 text-xs text-danger" role="alert">{specError}</p> : null}
-              </details>
-            ) : null}
 
             {convert.isError ? (
               <ErrorState
@@ -895,89 +434,6 @@ export function CadConverter() {
                     alt={`Source drawing: ${file?.name ?? 'uploaded image'}`}
                     className="mx-auto max-h-[440px] w-full object-contain"
                   />
-                  {sourcePreviewUrl && isRaster ? (
-                    <svg
-                      viewBox="0 0 100 100"
-                      preserveAspectRatio="none"
-                      className="absolute inset-0 h-full w-full cursor-crosshair"
-                      onPointerDown={startSelection}
-                      onPointerMove={moveSelection}
-                      onPointerUp={finishSelection}
-                      onPointerCancel={() => setSelection(null)}
-                    >
-                      {eraseBoxes.map((box, index) => (
-                        <rect
-                          key={`erase-${index}`}
-                          x={box.x}
-                          y={box.y}
-                          width={box.width}
-                          height={box.height}
-                          fill="rgba(255,255,255,0.55)"
-                          stroke="rgb(250,250,250)"
-                          strokeWidth="0.4"
-                        />
-                      ))}
-                      {selection ? (
-                        <rect
-                          x={Math.min(selection.x1, selection.x2)}
-                          y={Math.min(selection.y1, selection.y2)}
-                          width={Math.abs(selection.x2 - selection.x1)}
-                          height={Math.abs(selection.y2 - selection.y1)}
-                          fill="rgba(249,115,22,0.15)"
-                          stroke="rgb(249,115,22)"
-                          strokeWidth="0.4"
-                          strokeDasharray="1 1"
-                        />
-                      ) : null}
-                      {editedOutline && outlinePoints.length >= 3 ? (
-                        <>
-                          <polygon
-                            points={outlinePoints.map((point) => {
-                              const v = toView(point)
-                              return `${v.x},${v.y}`
-                            }).join(' ')}
-                            fill="rgba(249,115,22,0.08)"
-                            stroke="rgb(249,115,22)"
-                            strokeWidth="0.4"
-                          />
-                          {editedOutline.holes.map((hole, index) => (
-                            <polygon
-                              key={`hole-${index}`}
-                              points={hole.map((point) => {
-                                const v = toView(point)
-                                return `${v.x},${v.y}`
-                              }).join(' ')}
-                              fill="rgba(239,68,68,0.25)"
-                              stroke="rgb(239,68,68)"
-                              strokeWidth="0.4"
-                              className="cursor-pointer"
-                              onClick={(event) => {
-                                const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect()
-                                if (!rect) return
-                                const x = ((event.clientX - rect.left) / rect.width) * outlineSpanX + minX
-                                const y = ((event.clientY - rect.top) / rect.height) * outlineSpanY + minY
-                                removeHoleAt(x, y)
-                              }}
-                            />
-                          ))}
-                          {outlinePoints.map((point, index) => {
-                            const v = toView(point)
-                            return (
-                              <circle
-                                key={`vertex-${index}`}
-                                cx={v.x}
-                                cy={v.y}
-                                r="0.8"
-                                fill="rgb(249,115,22)"
-                                className="cursor-pointer"
-                                onClick={() => removeVertex(point[0], point[1])}
-                              />
-                            )
-                          })}
-                        </>
-                      ) : null}
-                    </svg>
-                  ) : null}
                 </div>
                 <p className="mt-2 truncate text-center font-mono text-[11px] text-subtle">
                   {file?.name}
