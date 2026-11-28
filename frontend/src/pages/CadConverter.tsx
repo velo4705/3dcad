@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import {
   AlertTriangle,
   Box,
@@ -192,6 +199,9 @@ export function CadConverter() {
     outer: number[][]
     holes: number[][][]
   } | null>(null)
+  const [selection, setSelection] = useState<{
+    x1: number; y1: number; x2: number; y2: number
+  } | null>(null)
   const [traceWidth, setTraceWidth] = useState('')
   const [traceHeight, setTraceHeight] = useState('')
   const [unitOverride, setUnitOverride] = useState<'' | ConversionUnitOverride>('')
@@ -219,6 +229,7 @@ export function CadConverter() {
     setFile(incoming)
     setEditedOutline(null)
     setOriginalOutline(null)
+    setSelection(null)
     if (RASTER_EXTENSION.test(incoming.name)) setTrace(true)
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
@@ -234,6 +245,7 @@ export function CadConverter() {
     setFile(null)
     setEditedOutline(null)
     setOriginalOutline(null)
+    setSelection(null)
     setSourcePreviewUrl((previous) => {
       if (previous) URL.revokeObjectURL(previous)
       return null
@@ -464,6 +476,47 @@ export function CadConverter() {
     y: ((point[1] - minY) / outlineSpanY) * 100,
   })
 
+  const selectionPoint = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * 100,
+      y: ((event.clientY - rect.top) / rect.height) * 100,
+    }
+  }
+
+  const startSelection = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) return
+    const point = selectionPoint(event)
+    setSelection({ x1: point.x, y1: point.y, x2: point.x, y2: point.y })
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  const moveSelection = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (!selection) return
+    const point = selectionPoint(event)
+    setSelection((current) => current && ({ ...current, x2: point.x, y2: point.y }))
+  }
+
+  const finishSelection = () => {
+    if (!selection) return
+    const x1 = Math.min(selection.x1, selection.x2)
+    const x2 = Math.max(selection.x1, selection.x2)
+    const y1 = Math.min(selection.y1, selection.y2)
+    const y2 = Math.max(selection.y1, selection.y2)
+    setSelection(null)
+    if (x2 - x1 < 1 || y2 - y1 < 1) return
+    setEditedOutline((current) => {
+      if (!current) return current
+      const inside = (point: number[]) => {
+        const view = toView(point)
+        return view.x >= x1 && view.x <= x2 && view.y >= y1 && view.y <= y2
+      }
+      const outer = current.outer.filter((point) => !inside(point))
+      if (outer.length < 3) return current
+      return { outer, holes: current.holes.filter((hole) => !hole.some(inside)) }
+    })
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
@@ -629,6 +682,9 @@ export function CadConverter() {
                         >
                           Reset edits
                         </button>
+                        <span className="text-[11px] text-subtle">
+                          Drag a box on the preview to delete a whole tab or region.
+                        </span>
                       </div>
                     ) : null}
                     {traceMutation.isError ? (
@@ -819,8 +875,24 @@ export function CadConverter() {
                     <svg
                       viewBox="0 0 100 100"
                       preserveAspectRatio="none"
-                      className="absolute inset-0 h-full w-full"
+                      className="absolute inset-0 h-full w-full cursor-crosshair"
+                      onPointerDown={startSelection}
+                      onPointerMove={moveSelection}
+                      onPointerUp={finishSelection}
+                      onPointerCancel={() => setSelection(null)}
                     >
+                      {selection ? (
+                        <rect
+                          x={Math.min(selection.x1, selection.x2)}
+                          y={Math.min(selection.y1, selection.y2)}
+                          width={Math.abs(selection.x2 - selection.x1)}
+                          height={Math.abs(selection.y2 - selection.y1)}
+                          fill="rgba(249,115,22,0.15)"
+                          stroke="rgb(249,115,22)"
+                          strokeWidth="0.4"
+                          strokeDasharray="1 1"
+                        />
+                      ) : null}
                       <polygon
                         points={outlinePoints.map((point) => {
                           const v = toView(point)
