@@ -358,8 +358,9 @@ export function CadConverter() {
                   Enable AI mode
                 </label>
                 <p className="mt-2 text-[11px] leading-relaxed text-subtle">
-                  AI reads the part shape first and applies it to the 3D solid. Local
-                  tracing is only a fallback. Size is approximate and flagged in the result.
+                  Best for clean 2D line drawings. AI reads the part shape first;
+                  shaded or figure-like images become silhouette solids, not volumes.
+                  Size is approximate and flagged in the result.
                 </p>
               </div>
             ) : null}

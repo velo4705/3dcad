@@ -249,6 +249,13 @@ def _convert_raster(
             detail=f"raster conversion crashed: {type(exc).__name__}: {exc}",
         ) from exc
     result["source_format"] = suffix[1:]
+    from app.convert.image_character import looks_like_figure
+
+    if looks_like_figure(content):
+        result["warnings"].append(
+            "This looks like a shaded or figure-like image. The result is a "
+            "silhouette extrusion, not a volumetric reconstruction."
+        )
     return result
 
 
