@@ -3,15 +3,10 @@ import {
   Activity,
   BookOpen,
   Box,
-  Boxes,
   ChevronLeft,
-  Gauge,
-  Layers3,
   PanelLeftClose,
-  PlugZap,
   Settings2,
   Sparkles,
-  Wrench,
   type LucideIcon,
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
@@ -27,25 +22,13 @@ interface NavItem {
 export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Workspace',
-    items: [
-      { to: '/', label: 'Overview', icon: Gauge, end: true },
-      { to: '/assets', label: 'Asset Explorer', icon: Boxes },
-      { to: '/asset-studio', label: 'Asset Studio', icon: Layers3 },
-      { to: '/cad-converter', label: 'CAD Converter', icon: Box },
-    ],
+    items: [{ to: '/cad-converter', label: 'CAD Converter', icon: Box }],
   },
   {
     label: 'Intelligence',
     items: [
       { to: '/knowledge', label: 'Knowledge Hub', icon: BookOpen },
       { to: '/copilot', label: 'Copilot', icon: Sparkles },
-    ],
-  },
-  {
-    label: 'Operations',
-    items: [
-      { to: '/maintenance', label: 'Maintenance', icon: Wrench },
-      { to: '/integrations', label: 'Integrations', icon: PlugZap },
     ],
   },
   {
