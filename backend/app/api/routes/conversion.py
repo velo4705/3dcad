@@ -152,6 +152,7 @@ def _trace_raster_spec(
     erase_boxes: list[tuple[float, float, float, float]] | None = None,
     enhanced: bool = False,
     on_progress: Callable[[str, int, str], None] | None = None,
+    revolve: bool = False,
 ) -> tuple[dict, bool]:
     """Trace the drawing's real outline; scale comes from dimensions or pixels."""
     try:
@@ -208,7 +209,13 @@ def _trace_raster_spec(
             )
         else:
             traced = trace_raster(str(trace_path), width_mm, height_mm)
-        spec = to_spec(traced, depth_mm, name)
+        spec = to_spec(
+            traced,
+            depth_mm,
+            name,
+            operation="revolve" if revolve else "extrude",
+            smooth_curve=True,
+        )
         if trace_meta:
             spec["trace_metadata"] = trace_meta
         return validate_spec(spec), auto_scale
@@ -343,6 +350,7 @@ def _perform_conversion(
     erase_boxes: list[tuple[float, float, float, float]] | None = None,
     enhanced: bool = True,
     on_progress: Callable[[str, int, str], None] | None = None,
+    revolve: bool = False,
 ) -> dict:
     """Run the conversion core. Shared by the sync and async endpoints."""
     if operation not in {"extrude", "revolve"}:
@@ -402,6 +410,7 @@ def _perform_conversion(
                     auto_scale=auto_scale,
                     crop=crop,
                     erase_boxes=erase_boxes,
+                    revolve=revolve,
                 )
                 ldt_used = True
                 vision_note = f"Gemini Vision failed; used local tracing: {vision_error.detail}"
@@ -416,6 +425,7 @@ def _perform_conversion(
                 auto_scale=auto_scale,
                 crop=crop,
                 erase_boxes=erase_boxes,
+                revolve=revolve,
             )
             ldt_used = True
     else:
@@ -489,6 +499,7 @@ async def convert_upload(
     crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
     crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
     erase_boxes: str | None = Form(None, description="JSON list of [x,y,w,h] percent regions to whiten"),
+    revolve: bool = Form(False, description="Revolve the outline around its axis instead of extruding"),
 ) -> ConversionResult:
     """Synchronous conversion. Kept for API compatibility and local tests."""
     raw_form = await request.form()
@@ -570,6 +581,7 @@ async def convert_upload_async(
     crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
     crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
     erase_boxes: str | None = Form(None, description="JSON list of [x,y,w,h] percent regions to whiten"),
+    revolve: bool = Form(False, description="Revolve the outline around its axis instead of extruding"),
 ) -> ConversionJobAccepted:
     """Accept a conversion and return immediately; poll the returned URL."""
     raw_form = await request.form()
@@ -647,6 +659,7 @@ async def trace_preview(
     crop_w: float | None = Form(None, gt=0, le=100),
     crop_h: float | None = Form(None, gt=0, le=100),
     erase_boxes: str | None = Form(None, description="JSON list of [x,y,w,h] percent regions to whiten"),
+    revolve: bool = Form(False, description="Revolve the outline around its axis instead of extruding"),
 ) -> TracePreview:
     """Return the raw editable outline without building a mesh."""
     raw_form = await request.form()
@@ -692,6 +705,7 @@ async def convert_download(
     crop_w: float | None = Form(None, gt=0, le=100, description="Crop width in percent"),
     crop_h: float | None = Form(None, gt=0, le=100, description="Crop height in percent"),
     erase_boxes: str | None = Form(None, description="JSON list of [x,y,w,h] percent regions to whiten"),
+    revolve: bool = Form(False, description="Revolve the outline around its axis instead of extruding"),
 ) -> Response:
     """Stateless conversion: convert, then return a ZIP; persist nothing.
 
@@ -754,6 +768,7 @@ async def convert_download(
                     auto_scale=auto_scale,
                     crop=crop,
                     erase_boxes=erase_boxes,
+                    revolve=revolve,
                 )
                 ldt_used = True
                 vision_note = f"Gemini Vision failed; used local tracing: {vision_error.detail}"
@@ -768,6 +783,7 @@ async def convert_download(
                 auto_scale=auto_scale,
                 crop=crop,
                 erase_boxes=erase_boxes,
+                revolve=revolve,
             )
             ldt_used = True
     else:

@@ -393,13 +393,29 @@ def trace_raster(
     )
 
 
-def to_spec(traced: TracedDrawing, depth_mm: float, name: str) -> dict:
+def to_spec(
+    traced: TracedDrawing,
+    depth_mm: float,
+    name: str,
+    *,
+    operation: str = "extrude",
+    smooth_curve: bool = False,
+) -> dict:
+    outer = traced.outer_mm
+    if smooth_curve and len(outer) >= 4:
+        from app.convert.curve_fit import chaikin
+
+        outer = chaikin(outer, iterations=2)
+    if operation == "revolve":
+        from app.convert.curve_fit import revolution_profile
+
+        outer = revolution_profile(outer)
     return {
         "units": "mm",
-        "outer": {"shape": "polygon", "points": [list(p) for p in traced.outer_mm]},
+        "outer": {"shape": "polygon", "points": [list(p) for p in outer]},
         "holes": [{"shape": "polygon", "points": [list(p) for p in hole]}
                   for hole in traced.holes_mm],
-        "operation": "extrude",
+        "operation": operation,
         "depth_mm": depth_mm,
         "name": name,
     }
