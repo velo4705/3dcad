@@ -34,7 +34,16 @@ def create_job(payload: dict[str, Any], content: bytes) -> str:
     (directory / INPUT_FILENAME).write_bytes(content)
     _status_path(job_id).write_text(
         json.dumps(
-            {"id": job_id, "status": "pending", "error": None, "result_id": None, "payload": payload},
+            {
+                "id": job_id,
+                "status": "pending",
+                "error": None,
+                "result_id": None,
+                "progress": 0,
+                "stage": "queued",
+                "message": "Waiting to start",
+                "payload": payload,
+            },
             indent=2,
             ensure_ascii=False,
         ),
@@ -74,6 +83,19 @@ def set_status(
     job["error"] = error
     if result_id is not None:
         job["result_id"] = result_id
+    _status_path(job_id).write_text(
+        json.dumps(job, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def set_progress(job_id: str, stage: str, percent: int, message: str) -> None:
+    """Record the current tracing/conversion stage for polling clients."""
+    job = get_job(job_id)
+    if job is None:
+        return
+    job["progress"] = max(0, min(100, int(percent)))
+    job["stage"] = stage
+    job["message"] = message
     _status_path(job_id).write_text(
         json.dumps(job, indent=2, ensure_ascii=False), encoding="utf-8"
     )

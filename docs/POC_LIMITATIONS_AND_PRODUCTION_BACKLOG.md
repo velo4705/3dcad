@@ -10,6 +10,9 @@ before interpreting any screen or metric.
 | --- | --- | --- |
 | Dashboard metrics, assets, components, BOM references | **Real (local)** | Seeded synthetic records in SQLite. Clearly labelled Demo data. |
 | 3D pump viewer and component selection | **Real (local)** | Procedurally generated illustrative geometry in Three.js. Selection, highlight and context hand-off genuinely work. |
+| Handwritten / detail-rich tracing | **Real (local, experimental)** | Adaptive thresholding, small-detail preservation and deterministic self-verification (IoU). Still a silhouette extrusion, not volumetric. |
+| ML/DL-trained tracing | **Not implemented** | No training data, GPU or worker in this POC. The self-verification loop is deterministic inference-time feedback, not training. |
+| Multi-view 3D reconstruction | **Not implemented** | Multiple views in one image cannot be resolved into a volumetric model by this pipeline. |
 | Async conversion jobs | **Real (local), inline on serverless** | `POST /convert-async` returns a job id and the UI polls `/jobs/{id}` locally. On Vercel, where `/tmp` is not shared between invocations, it runs the bounded conversion inline and returns the result in the same response. A durable queue/store is still needed for production-grade async jobs. |
 | Demo pump geometry | **Simulated** | Procedural illustrative shapes only. Not CAD truth, not a dimensional inspection model, not engineering-validated. |
 | DXF/SVG → 3D converter | **Real (local, dimensional)** | Reads vector coordinates and units, builds solids by extrusion/revolution, verifies bbox against source dimensions, exports real OBJ/GLB/STL. See `docs/CAD_CONVERSION.md`. |

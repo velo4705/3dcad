@@ -27,6 +27,7 @@ import {
   useConvertDrawing,
 } from '../hooks/useConversion'
 import { api, describeError } from '../lib/api'
+import { useAppStore } from '../store/useAppStore'
 import { cn, fileSize, formatDateTime, formatNumber } from '../lib/utils'
 import type { ConversionResult, ConvertDrawingRequest } from '../types/api'
 
@@ -274,6 +275,7 @@ export function CadConverter() {
   const localConverter = capabilities.data?.local_vector_converter
   const localAvailable = localConverter?.status === 'available'
   const isRaster = file ? isRasterFile(file.name) : false
+  const progress = useAppStore((state) => state.conversionProgress)
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -394,6 +396,20 @@ export function CadConverter() {
               </Field>
             </div>
 
+            {convert.isPending && progress ? (
+              <div className="rounded-lg border border-line bg-surface/50 p-3">
+                <div className="flex items-center justify-between text-[11px] text-muted">
+                  <span>{progress.message || progress.stage}</span>
+                  <span>{progress.percent}%</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface">
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-300"
+                    style={{ width: `${progress.percent}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
             {convert.isError ? (
               <ErrorState
                 title="Conversion failed"

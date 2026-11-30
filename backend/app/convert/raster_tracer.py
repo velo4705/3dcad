@@ -260,6 +260,9 @@ def trace_mask(
     epsilon: float = 0.004,
     min_hole_area_ratio: float = 0.0004,
     holes_are_background: bool = False,
+    region_min_ratio: float = 0.02,
+    min_hole_pixels: int = 50,
+    min_hole_area: float = 300.0,
 ) -> TracedDrawing:
     """Convert a boolean part mask into a measured polygon drawing."""
     dark = mask
@@ -275,7 +278,7 @@ def trace_mask(
     region_areas = [_area(contour) for contour in region_contours]
     max_area = max(region_areas)
     for region, area in zip(regions, region_areas, strict=True):
-        if area >= max_area * 0.02:
+        if area >= max_area * region_min_ratio:
             interior |= region
 
     # Bridge the thin interior drafting lines so the whole part is one outline.
@@ -316,9 +319,9 @@ def trace_mask(
         Image.fromarray(outer_filled.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(5))
     ) > 127
     hole_mask = (~dark if holes_are_background else dark) & eroded
-    minimum_hole_area = 300.0
+    minimum_hole_area = min_hole_area
     for component in _components(hole_mask):
-        if int(component.sum()) < 50:
+        if int(component.sum()) < min_hole_pixels:
             continue
         contour = _trace_boundary(component)
         area = _area([(float(px), float(py)) for px, py in contour])

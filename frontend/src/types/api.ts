@@ -292,6 +292,9 @@ export interface ConversionJobStatus {
   status: 'pending' | 'running' | 'completed' | 'failed'
   error: string | null
   result: ConversionResult | null
+  progress: number
+  stage: string
+  message: string
 }
 
 export interface ConvertDrawingRequest {

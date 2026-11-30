@@ -227,6 +227,27 @@ When AI mode is enabled (`vision=true`), Gemini Vision is the primary path and
 produces the material mask before any pixel tracer. LDT is used only if Gemini
 fails. The warning says which path produced the result.
 
+### Enhanced local tracer (handwritten and detailed drawings)
+
+`app/convert/tracer_v2.py` adds three upgrades to LDT:
+
+1. **Adaptive thresholding** using integral images removes ruled-paper lines,
+   gradients and uneven photo lighting without discarding faint pencil strokes.
+2. **Detail-preserving thresholds** keep tiny enclosed regions and small holes
+   instead of merging or discarding them.
+3. **Self-verification**: the traced polygon is rasterised back into an image,
+   compared with the extracted material mask by IoU, and the best of three
+   preprocessing variants is kept. This is deterministic inference-time
+   feedback — it is **not** ML training.
+
+Async jobs expose `progress`, `stage` and `message` while tracing runs; the UI
+shows a progress bar.
+
+**Honest limits:** the enhanced tracer still produces a single extruded
+silhouette. It cannot reconstruct hidden 3D volume from one view. True
+multi-view 3D reconstruction and learned shape recognition need a GPU worker or
+training data, neither of which is available in this POC.
+
 Gemini Vision now returns a 48×48 **material mask** rather than raw polygon
 coordinates. The model marks solid material and enclosed holes; the local
 contour code converts that mask into the polygon spec. This keeps the AI

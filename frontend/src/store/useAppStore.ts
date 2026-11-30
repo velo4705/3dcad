@@ -5,6 +5,10 @@ interface AppState {
   selectedAssetId: string | null
   selectedComponentId: string | null
   sidebarOpen: boolean
+  conversionProgress: { stage: string; percent: number; message: string } | null
+  setConversionProgress: (
+    progress: { stage: string; percent: number; message: string } | null,
+  ) => void
   setSelectedAssetId: (id: string | null) => void
   setSelectedComponentId: (id: string | null) => void
   toggleSidebar: () => void
@@ -16,6 +20,9 @@ export const useAppStore = create<AppState>((set) => ({
   selectedAssetId: null,
   selectedComponentId: null,
   sidebarOpen: true,
+  conversionProgress: null,
+
+  setConversionProgress: (conversionProgress) => set({ conversionProgress }),
 
   setSelectedAssetId: (id) =>
     set((state) => ({

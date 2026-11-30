@@ -7,7 +7,7 @@ import json
 import shutil
 import tempfile
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -150,6 +150,8 @@ def _trace_raster_spec(
     auto_scale: bool = False,
     crop: tuple[float, float, float, float] | None = None,
     erase_boxes: list[tuple[float, float, float, float]] | None = None,
+    enhanced: bool = False,
+    on_progress: Callable[[str, int, str], None] | None = None,
 ) -> tuple[dict, bool]:
     """Trace the drawing's real outline; scale comes from dimensions or pixels."""
     try:
@@ -193,8 +195,22 @@ def _trace_raster_spec(
                 erased_path = trace_path.with_name(trace_path.stem + "_erased" + trace_path.suffix)
                 image.save(erased_path)
             trace_path = erased_path
-        traced = trace_raster(str(trace_path), width_mm, height_mm)
+        trace_meta: dict = {}
+        if enhanced:
+            from app.convert.tracer_v2 import trace_enhanced
+
+            callback = on_progress or (lambda _stage, _percent, _message: None)
+            traced, trace_meta = trace_enhanced(
+                str(trace_path),
+                width_mm,
+                height_mm,
+                on_progress=callback,
+            )
+        else:
+            traced = trace_raster(str(trace_path), width_mm, height_mm)
         spec = to_spec(traced, depth_mm, name)
+        if trace_meta:
+            spec["trace_metadata"] = trace_meta
         return validate_spec(spec), auto_scale
     except (TypeError, ValueError, KeyError) as exc:
         raise HTTPException(status_code=400, detail=f"could not trace drawing: {exc}") from exc
@@ -323,6 +339,8 @@ def _perform_conversion(
     vision: bool,
     crop: tuple[float, float, float, float] | None = None,
     erase_boxes: list[tuple[float, float, float, float]] | None = None,
+    enhanced: bool = True,
+    on_progress: Callable[[str, int, str], None] | None = None,
 ) -> dict:
     """Run the conversion core. Shared by the sync and async endpoints."""
     if operation not in {"extrude", "revolve"}:
@@ -521,9 +539,14 @@ def _run_async_job(job_id: str) -> None:
         vision=payload["vision"],
         crop=payload.get("crop"),
         erase_boxes=payload.get("erase_boxes"),
+        on_progress=lambda stage, percent, message: async_conversion_service.set_progress(
+            job_id, stage, percent, message
+        ),
     )
     conversion_service.save_result(result)
-    async_conversion_service.set_status(job_id, "completed", result_id=result["id"])
+    async_conversion_service.set_status(
+        job_id, "completed", result_id=result["id"]
+    )
 
 
 @router.post("/convert-async", response_model=ConversionJobAccepted, status_code=202)
@@ -829,6 +852,9 @@ def get_async_job(job_id: str) -> ConversionJobStatus:
         status=job["status"],
         error=job.get("error"),
         result=result,
+        progress=int(job.get("progress", 0)),
+        stage=str(job.get("stage", "queued")),
+        message=str(job.get("message", "")),
     )
 
 

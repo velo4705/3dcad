@@ -30,11 +30,15 @@ export function useConversionCapabilities() {
   })
 }
 
-async function pollConversionJob(jobId: string): Promise<ConversionResult> {
+async function pollConversionJob(
+  jobId: string,
+  onProgress?: (status: ConversionJobStatus) => void,
+): Promise<ConversionResult> {
   for (let attempt = 0; attempt < 90; attempt += 1) {
     const status = await api.get<ConversionJobStatus>(
       `/conversion/jobs/${encodeURIComponent(jobId)}`,
     )
+    onProgress?.(status)
     if (status.status === 'completed' && status.result) return status.result
     if (status.status === 'failed') {
       throw new Error(status.error || 'Conversion failed')
@@ -102,7 +106,20 @@ export function useConvertDrawing() {
         form,
       )
       if (accepted.result) return accepted.result
-      return pollConversionJob(accepted.id)
+      const { setConversionProgress } = await import('../store/useAppStore').then(
+        (module) => module.useAppStore.getState(),
+      )
+      try {
+        return await pollConversionJob(accepted.id, (status) => {
+          setConversionProgress({
+            stage: status.stage,
+            percent: status.progress,
+            message: status.message,
+          })
+        })
+      } finally {
+        setConversionProgress(null)
+      }
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: conversionKeys.jobs })

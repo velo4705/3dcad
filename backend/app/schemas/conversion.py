@@ -70,6 +70,9 @@ class ConversionJobStatus(BaseModel):
     status: str
     error: str | None = None
     result: ConversionResult | None = None
+    progress: int = 0
+    stage: str = "queued"
+    message: str = ""
 
 
 class LocalConverterCapability(BaseModel):
