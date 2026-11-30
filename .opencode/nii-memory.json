@@ -12,59 +12,68 @@
     "shell: Traceback (most recent call last):"
   ],
   "pivots": [
-    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes.",
-    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: shell: index: 403; shell: === <path> headers ===; unknown: Cannot read binary file: datasets<path>; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation..\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes.",
     "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: No changes to apply: oldString and newString are identical.; tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is un-sorted or un-formatted.\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes.",
+    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is un-sorted or un-formatted; unknown: StatusCode: non 2xx status code (401 GET https:<path>).\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes.",
+    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is un-sorted or un-formatted; unknown: StatusCode: non 2xx status code (401 GET https:<path>).\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes.",
+    "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is un-sorted or un-formatted; unknown: StatusCode: non 2xx status code (401 GET https:<path>).\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes.",
     "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is un-sorted or un-formatted; unknown: StatusCode: non 2xx status code (401 GET https:<path>).\n\nPick ONE strategy move you have not used yet: decompose the goal; change representation; search prior art; remove an assumed constraint; build a minimal experiment; switch tool or environment; borrow an analogy from another domain. Take the smallest step of that move and define the observable evidence that would prove it worked. Do not repeat a failed approach with cosmetic changes."
   ],
   "strategies": [
     {
       "signature": "tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.",
       "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is ",
-      "uses": 3,
-      "ineffective": false
+      "uses": 5,
+      "ineffective": false,
+      "bounds": "validated on: boundary"
     },
     {
       "signature": "shell: Traceback (most recent call last):",
       "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is ",
-      "uses": 3,
-      "ineffective": false
+      "uses": 5,
+      "ineffective": false,
+      "bounds": "validated on: boundary"
     },
     {
       "signature": "tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to",
       "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is ",
-      "uses": 2,
-      "ineffective": false
+      "uses": 4,
+      "ineffective": false,
+      "bounds": "validated on: boundary"
     },
     {
       "signature": "shell: app<path>:8:1: I001 [*] Import block is un-sorted or un-formatted",
       "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is ",
-      "uses": 2,
-      "ineffective": false
+      "uses": 4,
+      "ineffective": false,
+      "bounds": "validated on: boundary"
     },
     {
       "signature": "unknown: StatusCode: non 2xx status code (401 GET https:<path>)",
       "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is ",
-      "uses": 2,
-      "ineffective": false
+      "uses": 4,
+      "ineffective": false,
+      "bounds": "validated on: boundary"
     },
     {
       "signature": "shell: website<path>",
       "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is ",
-      "uses": 2,
-      "ineffective": false
+      "uses": 4,
+      "ineffective": false,
+      "bounds": "validated on: boundary"
     },
     {
       "signature": "shell: app<path>:15:1: I001 [*] Import block is un-sorted or un-formatted",
       "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is ",
-      "uses": 2,
-      "ineffective": false
+      "uses": 4,
+      "ineffective": false,
+      "bounds": "validated on: boundary"
     },
     {
       "signature": "shell: app<path>:758:30: F821 Undefined name `enhanced`",
       "strategy": "The strategy coach is unavailable, so use the playbook directly.\n\nAlready failed: tool.execution: Found 2 matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to; tool.execution: Could not find oldString in <path> It must match exactly, including whitespace and indentation.; shell: app<path>:8:1: I001 [*] Import block is ",
-      "uses": 2,
-      "ineffective": false
+      "uses": 4,
+      "ineffective": false,
+      "bounds": "validated on: boundary"
     },
     {
       "signature": "tool.execution: No changes to apply: oldString and newString are identical.",

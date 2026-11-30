@@ -686,6 +686,50 @@ async def trace_preview(
     )
 
 
+@router.post("/multi-view")
+async def multi_view_reconstruction(
+    front: UploadFile = File(..., description="Front silhouette image"),
+    side: UploadFile | None = File(None, description="Optional side view image"),
+    top: UploadFile | None = File(None, description="Optional top view image"),
+    resolution: int = Form(96, ge=16, le=192),
+) -> dict:
+    """Deterministic multi-view visual-hull reconstruction (no GPU/API)."""
+    import base64
+
+    from app.convert.multiview import reconstruct_multiview, silhouette_from_image
+
+    temp_paths: list[Path] = []
+    views: dict[str, object] = {}
+    try:
+        async def add_view(name: str, upload: UploadFile | None) -> None:
+            if upload is None:
+                return
+            suffix = Path(upload.filename or f"{name}.png").suffix.lower() or ".png"
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
+                handle.write(await upload.read())
+                temp_paths.append(Path(handle.name))
+            views[name] = silhouette_from_image(str(temp_paths[-1]))
+
+        await add_view("front", front)
+        await add_view("side", side)
+        await add_view("top", top)
+        mesh = reconstruct_multiview(views, resolution=resolution, extent=0.5)
+    finally:
+        for path in temp_paths:
+            path.unlink(missing_ok=True)
+
+    buffer = io.BytesIO()
+    mesh.export(buffer, file_type="glb")
+    return {
+        "watertight": mesh.is_watertight,
+        "vertices": int(len(mesh.vertices)),
+        "faces": int(len(mesh.faces)),
+        "extents_mm": [round(float(value), 4) for value in mesh.extents],
+        "volume_mm3": round(float(mesh.volume), 4),
+        "artifacts_base64": {"glb": base64.b64encode(buffer.getvalue()).decode("ascii")},
+    }
+
+
 @router.post("/convert/download", response_class=Response)
 async def convert_download(
     request: Request,
