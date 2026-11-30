@@ -259,6 +259,8 @@ def _convert_raster(
             )
     except ConversionError as exc:
         raise HTTPException(status_code=400, detail=f"invalid drawing geometry: {exc}") from exc
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(
             status_code=500,

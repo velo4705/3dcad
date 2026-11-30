@@ -199,9 +199,9 @@ def test_raster_authored_temp_dxf_removed_after_failure(client, tmp_path, monkey
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     monkeypatch.setattr(tempfile, "tempdir", str(scratch))
-    # A bow-tie polygon passes spec validation but cannot form a valid solid.
+    # Collinear points pass spec validation but cannot form a valid solid.
     spec = _spec_json(
-        outer={"shape": "polygon", "points": [[0, 0], [10, 10], [0, 10], [10, 0]]}
+        outer={"shape": "polygon", "points": [[0, 0], [5, 0], [10, 0], [5, 0]]}
     )
     response = client.post(
         CONVERT_URL,
