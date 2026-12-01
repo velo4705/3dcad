@@ -1,0 +1,6 @@
+# Dependencies for the separate local photogrammetry worker only.
+# These are intentionally NOT in the Vercel backend requirements because
+# OpenCV and scikit-image would exceed the 500 MB function bundle limit.
+-r requirements.txt
+opencv-python-headless>=4.10,<5
+scikit-image>=0.24,<1

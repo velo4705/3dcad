@@ -62,20 +62,22 @@ def render_view(
     rotation, translation = camera_pose(azimuth_deg)
     K = intrinsics(width, height)
     image = np.full((height, width, 3), 255, np.uint8)
-    rng = np.random.default_rng(seed + int(azimuth_deg))
     ordered = sorted(
-        FACE_INDICES,
-        key=lambda face: float(np.mean(((rotation @ CUBE[list(face)].T).T + translation)[:, 2])),
+        enumerate(FACE_INDICES),
+        key=lambda item: float(
+            np.mean(((rotation @ CUBE[list(item[1])].T).T + translation)[:, 2])
+        ),
         reverse=True,
     )
-    for face in ordered:
+    for face_id, face in ordered:
+        rng = np.random.default_rng(seed + face_id * 101)
         corners = CUBE[list(face)]
         camera_points = (rotation @ corners.T).T + translation
         projected = (K @ camera_points.T).T[:, :2] / camera_points[:, 2:3]
         polygon = np.rint(projected).astype(np.int32)
         colour = tuple(int(value) for value in rng.integers(110, 210, 3))
         cv2.fillConvexPoly(image, polygon, colour)
-        for _ in range(120):
+        for _ in range(800):
             u, v = rng.uniform(0.08, 0.92, 2)
             point = _face_point(corners, float(u), float(v))
             camera_point = rotation @ point + translation

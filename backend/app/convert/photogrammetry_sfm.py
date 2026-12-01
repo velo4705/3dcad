@@ -12,8 +12,6 @@ import cv2
 import numpy as np
 import trimesh
 
-from app.convert.multiview import voxel_mesh
-
 
 @dataclass
 class Camera:
@@ -42,7 +40,7 @@ def _intrinsics(width: int, height: int) -> np.ndarray:
 
 def _features(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    detector = cv2.SIFT_create(nfeatures=4000)
+    detector = cv2.SIFT_create(nfeatures=8000)
     keypoints, descriptors = detector.detectAndCompute(gray, None)
     if descriptors is None or len(descriptors) < 12:
         raise ValueError("photo has too few visual features")
@@ -120,8 +118,75 @@ def _project(points: np.ndarray, R: np.ndarray, t: np.ndarray, K: np.ndarray) ->
     return projected
 
 
-def reconstruct(images: list[np.ndarray], resolution: int = 64) -> Reconstruction:
-    """Reconstruct a mesh from 2+ overlapping photos."""
+def reconstruct_known_poses(
+    images: list[np.ndarray],
+    camera_poses: list[tuple[np.ndarray, np.ndarray]],
+    resolution: int = 64,
+    *,
+    focal_px: float | None = None,
+) -> Reconstruction:
+    """Visual-hull reconstruction when cameras are already calibrated."""
+    if len(images) != len(camera_poses) or len(images) < 2:
+        raise ValueError("one calibrated pose is required per photo")
+    from skimage import measure
+
+    cameras: list[Camera] = []
+    centres: list[np.ndarray] = []
+    for image, (rotation, translation) in zip(images, camera_poses, strict=True):
+        K = _intrinsics(image.shape[1], image.shape[0])
+        if focal_px is not None and focal_px > 0:
+            K[0, 0] = K[1, 1] = float(focal_px)
+        cameras.append(
+            Camera(R=np.asarray(rotation, float), t=np.asarray(translation, float),
+                   K=K, mask=subject_mask(image))
+        )
+        centres.append(-np.asarray(rotation, float).T @ np.asarray(translation, float))
+
+    radius = float(np.median([np.linalg.norm(centre) for centre in centres]))
+    extent = max(radius / 3.5, 0.2)
+    n = resolution
+    coords = (np.arange(n) + 0.5) / n * (2 * extent) - extent
+    grid = np.array(np.meshgrid(coords, coords, coords, indexing="ij")).reshape(3, -1).T
+    occupancy = np.ones((n, n, n), dtype=bool)
+    for camera in cameras:
+        projected = _project(grid, camera.R, camera.t, camera.K)
+        height, width = camera.mask.shape
+        px = np.rint(projected[:, 0]).astype(int)
+        py = np.rint(projected[:, 1]).astype(int)
+        inside = (px >= 0) & (px < width) & (py >= 0) & (py < height)
+        visible = np.zeros(len(grid), dtype=bool)
+        visible[inside] = camera.mask[py[inside], px[inside]]
+        occupancy &= visible.reshape((n, n, n))
+
+    pitch = (2 * extent) / n
+    vertices, faces, _, _ = measure.marching_cubes(
+        occupancy.astype(float), level=0.5, spacing=(pitch, pitch, pitch)
+    )
+    origin = np.array([-extent, -extent, -extent])
+    mesh = trimesh.Trimesh(vertices=vertices + origin, faces=faces, process=True)
+    mesh.fix_normals()
+    cloud = np.array([[-extent, -extent, -extent], [extent, extent, extent]])
+    return Reconstruction(mesh=mesh, points=cloud, cameras=cameras,
+                          reprojection_error=0.0, inlier_ratio=1.0)
+
+
+def reconstruct(
+    images: list[np.ndarray],
+    resolution: int = 64,
+    *,
+    focal_px: float | None = None,
+    camera_poses: list[tuple[np.ndarray, np.ndarray]] | None = None,
+) -> Reconstruction:
+    """Reconstruct a mesh from 2+ overlapping photos.
+
+    A calibrated focal length in pixels greatly improves pose accuracy; without
+    it, a rough field-of-view estimate is used. If calibrated camera poses are
+    supplied, the deterministic visual-hull path is used instead of SfM.
+    """
+    if camera_poses is not None:
+        return reconstruct_known_poses(
+            images, camera_poses, resolution, focal_px=focal_px
+        )
     if len(images) < 2:
         raise ValueError("at least two overlapping photos are required")
     for image in images:
@@ -135,11 +200,14 @@ def reconstruct(images: list[np.ndarray], resolution: int = 64) -> Reconstructio
         points, description = _features(image)
         keypoints.append(points)
         descriptors.append(description)
+        K = _intrinsics(image.shape[1], image.shape[0])
+        if focal_px is not None and focal_px > 0:
+            K[0, 0] = K[1, 1] = float(focal_px)
         cameras.append(
             Camera(
                 R=np.eye(3),
                 t=np.zeros(3),
-                K=_intrinsics(image.shape[1], image.shape[0]),
+                K=K,
                 mask=subject_mask(image),
             )
         )
@@ -188,8 +256,8 @@ def reconstruct(images: list[np.ndarray], resolution: int = 64) -> Reconstructio
     projected_first = _project(cloud, np.eye(3), np.zeros(3), cameras[first_index].K)
     projected_second = _project(cloud, rotation, translation, cameras[second_index].K)
     valid &= (
-        (np.linalg.norm(projected_first - matched_a, axis=1) < 20.0)
-        & (np.linalg.norm(projected_second - matched_b, axis=1) < 20.0)
+        (np.linalg.norm(projected_first - matched_a, axis=1) < 5.0)
+        & (np.linalg.norm(projected_second - matched_b, axis=1) < 5.0)
     )
     cloud = cloud[valid]
     if len(cloud) < 8:
@@ -287,6 +355,16 @@ def reconstruct(images: list[np.ndarray], resolution: int = 64) -> Reconstructio
             cameras[index].t,
         )
         accepted = _positive_depth(triangulated, solved_rotation, cameras[index].t)
+        projected_reference = _project(
+            triangulated, np.eye(3), np.zeros(3), cameras[best_reference].K
+        )
+        projected_current = _project(
+            triangulated, solved_rotation, cameras[index].t, cameras[best_reference].K
+        )
+        accepted &= (
+            (np.linalg.norm(projected_reference - projected_a, axis=1) < 5.0)
+            & (np.linalg.norm(projected_current - projected_b, axis=1) < 5.0)
+        )
         solved.add(index)
         for local_index, reference_id in enumerate(best_matches[:, 0]):
             if not accepted[local_index]:
@@ -300,6 +378,15 @@ def reconstruct(images: list[np.ndarray], resolution: int = 64) -> Reconstructio
             cloud = np.vstack((cloud, triangulated[local_index]))
 
     reprojection_error = float(np.mean(errors)) if errors else 0.0
+
+    # Remove long-range triangulation outliers before defining the volume.
+    lower_quantile = np.quantile(cloud, 0.02, axis=0)
+    upper_quantile = np.quantile(cloud, 0.98, axis=0)
+    inlier_cloud = np.all(
+        (cloud >= lower_quantile) & (cloud <= upper_quantile), axis=1
+    )
+    if int(inlier_cloud.sum()) >= 8:
+        cloud = cloud[inlier_cloud]
 
     minimum = cloud.min(axis=0)
     maximum = cloud.max(axis=0)
@@ -328,7 +415,19 @@ def reconstruct(images: list[np.ndarray], resolution: int = 64) -> Reconstructio
         visible[inside] = camera.mask[py[inside], px[inside]]
         occupancy &= visible.reshape((n, n, n))
 
-    mesh = voxel_mesh(occupancy, pitch, tuple(centre - half))
+    # Marching cubes gives a closed isosurface; voxel boundary faces leave
+    # T-junctions that can fail watertight checks on complex occupancy grids.
+    from skimage import measure
+
+    try:
+        vertices, faces, _, _ = measure.marching_cubes(
+            occupancy.astype(float), level=0.5, spacing=(pitch, pitch, pitch)
+        )
+    except ValueError as exc:
+        raise ValueError("photos did not define a closed 3D volume") from exc
+    vertices = vertices + (centre - half)
+    mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=True)
+    mesh.fix_normals()
     return Reconstruction(
         mesh=mesh,
         points=cloud,
