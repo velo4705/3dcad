@@ -75,6 +75,8 @@ def visual_hull(
 def voxel_mesh(occupancy: np.ndarray, pitch: float, origin: tuple[float, float, float]) -> trimesh.Trimesh:
     """Emit a closed boundary-face mesh for a boolean occupancy grid."""
     occupied = {tuple(index) for index in np.argwhere(occupancy)}
+    if not occupied:
+        return trimesh.Trimesh()
     vertices: list[tuple[float, float, float]] = []
     faces: list[tuple[int, int, int]] = []
 
