@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     azure_search_endpoint: str | None = Field(default=None, alias="AZURE_SEARCH_ENDPOINT")
     azure_search_key: str | None = Field(default=None, alias="AZURE_SEARCH_KEY")
     azure_search_index: str | None = Field(default=None, alias="AZURE_SEARCH_INDEX")
+    photogrammetry_worker_url: str = Field(
+        default="http://127.0.0.1:8010", alias="PHOTOGRAMMETRY_WORKER_URL"
+    )
 
     # Optional Gemini Vision for reading a raster drawing into a polygon spec.
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")

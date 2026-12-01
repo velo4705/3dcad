@@ -18,6 +18,7 @@ from app.api.routes import (
     health,
     integrations,
     knowledge,
+    photogrammetry,
     work_orders,
 )
 from app.core.config import settings
@@ -65,6 +66,7 @@ for module in (
     asset_jobs,
     conversion,
     knowledge,
+    photogrammetry,
     copilot,
     work_orders,
     integrations,

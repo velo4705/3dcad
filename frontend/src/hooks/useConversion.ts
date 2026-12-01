@@ -6,6 +6,7 @@ import type {
   ConversionJobStatus,
   ConversionResult,
   ConvertDrawingRequest,
+  PhotogrammetryResult,
   TracePreview,
 } from '../types/api'
 import { queryKeys } from './useAssets'
@@ -68,6 +69,28 @@ export function useTraceDrawing() {
         form.append('erase_boxes', JSON.stringify(request.eraseBoxes))
       }
       return api.postForm<TracePreview>('/conversion/trace', form)
+    },
+  })
+}
+
+export function usePhotogrammetry() {
+  return useMutation({
+    mutationFn: (input: {
+      files: File[]
+      azimuths: number[]
+      focalPx: number
+      elevationDeg: number
+      radius: number
+      resolution: number
+    }) => {
+      const form = new FormData()
+      input.files.forEach((file) => form.append('files', file))
+      form.append('azimuths', JSON.stringify(input.azimuths))
+      form.append('focal_px', String(input.focalPx))
+      form.append('elevation_deg', String(input.elevationDeg))
+      form.append('radius', String(input.radius))
+      form.append('resolution', String(input.resolution))
+      return api.postForm<PhotogrammetryResult>('/photogrammetry/reconstruct', form)
     },
   })
 }

@@ -1,0 +1,228 @@
+import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Camera, ImagePlus, Loader2, X } from 'lucide-react'
+import { PageHeader } from '../components/common/PageHeader'
+import { DemoBanner } from '../components/common/DemoBanner'
+import { SectionCard } from '../components/common/SectionCard'
+import { GeneratedModel } from '../components/three/GeneratedModel'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
+import { ErrorState } from '../components/ui/error-state'
+import { Field, Input } from '../components/ui/input'
+import { api, describeError } from '../lib/api'
+import { usePhotogrammetry } from '../hooks/useConversion'
+import type { PhotogrammetryResult } from '../types/api'
+
+interface PhotoFile {
+  file: File
+  url: string
+  azimuth: number
+}
+
+function autoAzimuths(count: number): number[] {
+  if (count <= 0) return []
+  if (count === 1) return [0]
+  return Array.from({ length: count }, (_, index) => (index * 360) / count)
+}
+
+export function PhotoTo3D() {
+  const [photos, setPhotos] = useState<PhotoFile[]>([])
+  const [focalPx, setFocalPx] = useState('500')
+  const [elevationDeg, setElevationDeg] = useState('15')
+  const [radius, setRadius] = useState('3.5')
+  const [resolution, setResolution] = useState('32')
+  const [result, setResult] = useState<PhotogrammetryResult | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const reconstruct = usePhotogrammetry()
+  const status = useQuery({
+    queryKey: ['photogrammetry', 'status'],
+    queryFn: () => api.get<{ status: string; worker: string }>('/photogrammetry/status'),
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const addPhotos = (incoming: FileList | null) => {
+    if (!incoming) return
+    const additions = Array.from(incoming)
+      .filter((file) => file.type.startsWith('image/'))
+      .map((file) => ({ file, url: URL.createObjectURL(file), azimuth: 0 }))
+    if (!additions.length) return
+    const next = [...photos, ...additions]
+    const angles = autoAzimuths(next.length)
+    setPhotos(next.map((photo, index) => ({ ...photo, azimuth: angles[index] })))
+    setResult(null)
+  }
+
+  const removePhoto = (index: number) => {
+    URL.revokeObjectURL(photos[index].url)
+    const next = photos.filter((_, current) => current !== index)
+    const angles = autoAzimuths(next.length)
+    setPhotos(next.map((photo, position) => ({ ...photo, azimuth: angles[position] })))
+    setResult(null)
+  }
+
+  const updateAzimuth = (index: number, value: string) => {
+    const parsed = Number.parseFloat(value)
+    if (!Number.isFinite(parsed)) return
+    setPhotos((current) => current.map((photo, position) => (
+      position === index ? { ...photo, azimuth: parsed } : photo
+    )))
+  }
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (photos.length < 2) return
+    reconstruct.mutate(
+      {
+        files: photos.map((photo) => photo.file),
+        azimuths: photos.map((photo) => photo.azimuth),
+        focalPx: Number.parseFloat(focalPx),
+        elevationDeg: Number.parseFloat(elevationDeg),
+        radius: Number.parseFloat(radius),
+        resolution: Number.parseInt(resolution, 10),
+      },
+      {
+        onSuccess: (body) => setResult(body),
+      },
+    )
+  }
+
+  const modelUrl = useMemo(() => (
+    result ? `data:model/gltf-binary;base64,${result.artifacts_base64.glb}` : ''
+  ), [result])
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <PageHeader
+        eyebrow="Workspace · Photogrammetry"
+        title="Photo to 3D"
+        description="Reconstruct a watertight mesh from overlapping photos with known camera angles. Pure geometry — no generative AI."
+      />
+      <DemoBanner
+        message="Works with calibrated orbit photos. Not metrology-grade: extents are approximate and hidden concavities may be missed."
+      />
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <SectionCard
+          title="Photo set"
+          description="Upload two or more overlapping views of the same stationary object"
+          action={
+            status.data?.status === 'ok' ? (
+              <Badge tone="ok" dot>Worker online</Badge>
+            ) : (
+              <Badge tone="warn" dot>Worker offline</Badge>
+            )
+          }
+        >
+          <form onSubmit={submit} className="space-y-4">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              onChange={(event) => addPhotos(event.target.files)}
+            />
+            <button
+              type="button"
+              onClick={() => fileInput.current?.click()}
+              className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60"
+            >
+              <ImagePlus className="h-6 w-6 text-accent" />
+              <span className="text-sm text-ink">Choose overlapping photos</span>
+              <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 2+ images</span>
+            </button>
+
+            {photos.length ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {photos.map((photo, index) => (
+                  <div key={photo.url} className="rounded-lg border border-line bg-surface/50 p-2">
+                    <div className="relative">
+                      <img src={photo.url} alt={`View ${index + 1}`} className="h-20 w-full rounded object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removePhoto(index)}
+                        aria-label={`Remove view ${index + 1}`}
+                        className="absolute right-1 top-1 rounded bg-canvas/80 p-1 text-subtle hover:text-danger"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <label className="mt-2 block text-[10px] text-subtle">
+                      Azimuth °
+                      <Input
+                        type="number"
+                        value={photo.azimuth}
+                        onChange={(event) => updateAzimuth(index, event.target.value)}
+                        className="mt-1 h-7 text-[11px]"
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Focal length (px)" hint="500 works for the synthetic calibration">
+                <Input type="number" min="1" step="1" value={focalPx} onChange={(event) => setFocalPx(event.target.value)} />
+              </Field>
+              <Field label="Elevation (°)">
+                <Input type="number" step="1" value={elevationDeg} onChange={(event) => setElevationDeg(event.target.value)} />
+              </Field>
+              <Field label="Camera radius" hint="Distance from the object centre">
+                <Input type="number" min="0.1" step="0.1" value={radius} onChange={(event) => setRadius(event.target.value)} />
+              </Field>
+              <Field label="Resolution" hint="Voxel grid size">
+                <Input type="number" min="8" max="128" step="8" value={resolution} onChange={(event) => setResolution(event.target.value)} />
+              </Field>
+            </div>
+
+            {reconstruct.isError ? (
+              <ErrorState
+                title="Reconstruction failed"
+                message={describeError(reconstruct.error)}
+                onRetry={() => reconstruct.reset()}
+              />
+            ) : null}
+
+            <Button type="submit" disabled={photos.length < 2 || reconstruct.isPending || status.isError}>
+              {reconstruct.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
+              {reconstruct.isPending ? 'Reconstructing…' : 'Reconstruct 3D'}
+            </Button>
+            {status.isError ? (
+              <p className="text-[11px] text-danger">
+                Start the local worker before using this section:
+                <code className="ml-1 font-mono">uvicorn worker.app:app --host 127.0.0.1 --port 8010</code>
+              </p>
+            ) : null}
+          </form>
+        </SectionCard>
+
+        <SectionCard
+          title="3D reconstruction"
+          description="Watertight visual hull from calibrated camera poses"
+          action={result ? <Badge tone="ok" dot>Preview ready</Badge> : undefined}
+        >
+          {result ? (
+            <>
+              <GeneratedModel url={modelUrl} />
+              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
+                <span>Watertight: {String(result.watertight)}</span>
+                <span>Faces: {result.faces}</span>
+                <span>Vertices: {result.vertices}</span>
+                <span>Volume: {result.volume_mm3}</span>
+              </div>
+              <p className="mt-2 font-mono text-[11px] text-subtle">
+                extents {result.extents_mm.join(' × ')} mm (approximate)
+              </p>
+            </>
+          ) : (
+            <div className="flex h-[320px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
+              Upload calibrated views and reconstruct to see the mesh.
+            </div>
+          )}
+        </SectionCard>
+      </div>
+    </div>
+  )
+}

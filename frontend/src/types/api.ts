@@ -274,6 +274,16 @@ export interface ConversionCapabilities {
   providers: ConversionProvider[]
 }
 
+export interface PhotogrammetryResult {
+  status: string
+  watertight: boolean
+  faces: number
+  vertices: number
+  extents_mm: number[]
+  volume_mm3: number
+  artifacts_base64: { glb: string }
+}
+
 export interface TracePreview {
   outer: number[][]
   holes: number[][][]

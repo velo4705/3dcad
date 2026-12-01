@@ -3,6 +3,7 @@ import {
   Activity,
   BookOpen,
   Box,
+  Camera,
   ChevronLeft,
   PanelLeftClose,
   Settings2,
@@ -22,7 +23,10 @@ interface NavItem {
 export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: 'Workspace',
-    items: [{ to: '/cad-converter', label: 'CAD Converter', icon: Box }],
+    items: [
+      { to: '/cad-converter', label: 'CAD Converter', icon: Box },
+      { to: '/photo-to-3d', label: 'Photo to 3D', icon: Camera },
+    ],
   },
   {
     label: 'Intelligence',
