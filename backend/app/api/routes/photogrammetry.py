@@ -56,11 +56,19 @@ async def reconstruct(
                     "resolution": str(resolution),
                 },
             )
-            response.raise_for_status()
     except httpx.HTTPError as exc:
-        raise HTTPException(status_code=503, detail=f"photogrammetry worker failed: {exc}") from exc
+        raise HTTPException(
+            status_code=503,
+            detail=f"photogrammetry worker failed: {type(exc).__name__}: {exc}",
+        ) from exc
 
-    body = response.json()
+    if response.status_code >= 400:
+        detail = response.text[:400].strip() or f"HTTP {response.status_code}"
+        raise HTTPException(status_code=502, detail=f"photogrammetry worker returned {detail}")
+    try:
+        body = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="photogrammetry worker returned invalid JSON") from exc
     if "error" in body:
         raise HTTPException(status_code=400, detail=body["error"])
     return body
