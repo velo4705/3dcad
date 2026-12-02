@@ -55,6 +55,24 @@ async def reconstruct(
             return {"error": f"could not decode {upload.filename}"}
         images.append(image)
 
+    # GrabCut on full-resolution phone photos is the dominant cost. Downscale
+    # consistently and scale the calibration focal length by the same factor.
+    max_dimension = max(max(image.shape[:2]) for image in images)
+    scale = min(1.0, 1024.0 / max_dimension)
+    if scale < 1.0:
+        resized: list[np.ndarray] = []
+        for image in images:
+            height, width = image.shape[:2]
+            resized.append(
+                cv2.resize(
+                    image,
+                    (max(1, round(width * scale)), max(1, round(height * scale))),
+                    interpolation=cv2.INTER_AREA,
+                )
+            )
+        images = resized
+        focal_px *= scale
+
     poses = [orbit_pose(angle, elevation_deg, radius) for angle in angle_values]
     try:
         result = reconstruct_known_poses(
