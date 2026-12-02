@@ -32,6 +32,8 @@ export function PhotoTo3D() {
   const [elevationDeg, setElevationDeg] = useState('15')
   const [radius, setRadius] = useState('3.5')
   const [resolution, setResolution] = useState('32')
+  const [cleanup, setCleanup] = useState(true)
+  const [targetFaces, setTargetFaces] = useState('')
   const [result, setResult] = useState<PhotogrammetryResult | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const reconstruct = usePhotogrammetry()
@@ -96,6 +98,9 @@ export function PhotoTo3D() {
         radius: Number.parseFloat(radius),
         resolution: Number.parseInt(resolution, 10),
         crops: photos.map((photo) => photo.crop.map(Number.parseFloat) as [number, number, number, number]),
+        cleanup,
+        targetFaces: targetFaces.trim() ? Number.parseInt(targetFaces, 10) : undefined,
+        cleanupEngine: 'auto',
       },
       {
         onSuccess: (body) => setResult(body),
@@ -209,6 +214,25 @@ export function PhotoTo3D() {
               </Field>
             </div>
 
+            <label className="flex items-center gap-2 text-xs text-ink">
+              <input
+                type="checkbox"
+                checked={cleanup}
+                onChange={(event) => setCleanup(event.target.checked)}
+                className="h-4 w-4 accent-accent"
+              />
+              Clean mesh (Blender if installed, otherwise Trimesh)
+            </label>
+            <Field label="Target faces" hint="Optional decimation target">
+              <Input
+                type="number"
+                min="8"
+                value={targetFaces}
+                onChange={(event) => setTargetFaces(event.target.value)}
+                placeholder="Leave blank to keep detail"
+              />
+            </Field>
+
             {reconstruct.isError ? (
               <ErrorState
                 title="Reconstruction failed"
@@ -243,6 +267,7 @@ export function PhotoTo3D() {
                 <span>Faces: {result.faces}</span>
                 <span>Vertices: {result.vertices}</span>
                 <span>Volume: {result.volume_mm3}</span>
+                {result.cleanup ? <span>Cleanup: {result.cleanup.engine}</span> : null}
               </div>
               <p className="mt-2 font-mono text-[11px] text-subtle">
                 extents {result.extents_mm.join(' × ')} mm (approximate)

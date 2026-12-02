@@ -11,12 +11,15 @@ from __future__ import annotations
 import base64
 import io
 import json
+import subprocess
 
 import cv2
 import numpy as np
+import trimesh
 from fastapi import FastAPI, File, Form, UploadFile
 
 from app.convert.camera_pose import orbit_pose
+from app.convert.mesh_cleanup import cleanup_glb
 from app.convert.photogrammetry_sfm import reconstruct_known_poses
 
 
@@ -68,6 +71,25 @@ def health() -> dict:
     return {"status": "ok", "worker": "photogrammetry", "mode": "local-only"}
 
 
+@app.post("/cleanup")
+async def cleanup_mesh(
+    file: UploadFile = File(..., description="GLB mesh to clean"),
+    target_faces: int | None = Form(None, gt=0),
+    engine: str = Form("auto", description="auto, blender or trimesh"),
+) -> dict:
+    try:
+        cleaned, meta = cleanup_glb(
+            await file.read(), target_faces=target_faces, engine=engine
+        )
+    except (ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        return {"error": str(exc)}
+    return {
+        "status": "completed",
+        "cleanup": meta,
+        "artifacts_base64": {"glb": base64.b64encode(cleaned).decode("ascii")},
+    }
+
+
 @app.post("/reconstruct")
 async def reconstruct(
     files: list[UploadFile] = File(..., description="Overlapping photos of one object"),
@@ -77,6 +99,9 @@ async def reconstruct(
     radius: float = Form(3.5, gt=0),
     resolution: int = Form(32, ge=8, le=128),
     crops: str | None = Form(None, description="JSON array of [x,y,w,h] percent boxes"),
+    cleanup: bool = Form(True, description="Run mesh cleanup before export"),
+    target_faces: int | None = Form(None, gt=0),
+    cleanup_engine: str = Form("auto", description="auto, blender or trimesh"),
 ) -> dict:
     try:
         angles = json.loads(azimuths)
@@ -131,15 +156,24 @@ async def reconstruct(
 
     buffer = io.BytesIO()
     result.mesh.export(buffer, file_type="glb")
-    extents = [round(float(value), 4) for value in result.mesh.extents]
+    glb = buffer.getvalue()
+    cleanup_meta: dict | None = None
+    if cleanup:
+        try:
+            glb, cleanup_meta = cleanup_glb(
+                glb, target_faces=target_faces, engine=cleanup_engine
+            )
+        except (ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            cleanup_meta = {"engine": cleanup_engine, "error": str(exc)}
+    final_mesh = trimesh.load(io.BytesIO(glb), file_type="glb", force="mesh")
+    extents = [round(float(value), 4) for value in final_mesh.extents]
     return {
         "status": "completed",
-        "watertight": bool(result.mesh.is_watertight),
-        "faces": int(len(result.mesh.faces)),
-        "vertices": int(len(result.mesh.vertices)),
+        "watertight": bool(final_mesh.is_watertight),
+        "faces": int(len(final_mesh.faces)),
+        "vertices": int(len(final_mesh.vertices)),
         "extents_mm": extents,
-        "volume_mm3": round(float(result.mesh.volume), 4),
-        "artifacts_base64": {
-            "glb": base64.b64encode(buffer.getvalue()).decode("ascii")
-        },
+        "volume_mm3": round(float(final_mesh.volume), 4),
+        "cleanup": cleanup_meta,
+        "artifacts_base64": {"glb": base64.b64encode(glb).decode("ascii")},
     }

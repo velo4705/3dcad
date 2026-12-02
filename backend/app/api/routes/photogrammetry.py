@@ -31,6 +31,9 @@ async def reconstruct(
     radius: float = Form(3.5, gt=0),
     resolution: int = Form(32, ge=8, le=128),
     crops: str | None = Form(None, description="JSON array of [x,y,w,h] percent boxes"),
+    cleanup: bool = Form(True),
+    target_faces: int | None = Form(None, gt=0),
+    cleanup_engine: str = Form("auto", description="auto, blender or trimesh"),
 ) -> dict:
     try:
         parsed = json.loads(azimuths)
@@ -56,6 +59,9 @@ async def reconstruct(
                     "radius": str(radius),
                     "resolution": str(resolution),
                     "crops": crops or "",
+                    "cleanup": str(cleanup).lower(),
+                    "target_faces": "" if target_faces is None else str(target_faces),
+                    "cleanup_engine": cleanup_engine,
                 },
             )
     except httpx.HTTPError as exc:

@@ -83,6 +83,9 @@ export function usePhotogrammetry() {
       radius: number
       resolution: number
       crops: Array<[number, number, number, number]>
+      cleanup: boolean
+      targetFaces?: number
+      cleanupEngine?: string
     }) => {
       const form = new FormData()
       input.files.forEach((file) => form.append('files', file))
@@ -92,6 +95,9 @@ export function usePhotogrammetry() {
       form.append('radius', String(input.radius))
       form.append('resolution', String(input.resolution))
       form.append('crops', JSON.stringify(input.crops))
+      form.append('cleanup', String(input.cleanup))
+      if (input.targetFaces) form.append('target_faces', String(input.targetFaces))
+      form.append('cleanup_engine', input.cleanupEngine ?? 'auto')
       return api.postForm<PhotogrammetryResult>('/photogrammetry/reconstruct', form)
     },
   })

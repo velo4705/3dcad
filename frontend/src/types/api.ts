@@ -282,6 +282,13 @@ export interface PhotogrammetryResult {
   extents_mm: number[]
   volume_mm3: number
   artifacts_base64: { glb: string }
+  cleanup?: {
+    engine: string
+    watertight?: boolean
+    faces?: number
+    vertices?: number
+    error?: string
+  } | null
 }
 
 export interface TracePreview {
