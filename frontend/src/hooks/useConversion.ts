@@ -86,6 +86,8 @@ export function usePhotogrammetry() {
       cleanup: boolean
       targetFaces?: number
       cleanupEngine?: string
+      quality?: string
+      imageMaxDim?: number
     }) => {
       const form = new FormData()
       input.files.forEach((file) => form.append('files', file))
@@ -98,6 +100,8 @@ export function usePhotogrammetry() {
       form.append('cleanup', String(input.cleanup))
       if (input.targetFaces) form.append('target_faces', String(input.targetFaces))
       form.append('cleanup_engine', input.cleanupEngine ?? 'auto')
+      form.append('quality', input.quality ?? 'medium')
+      if (input.imageMaxDim) form.append('image_max_dim', String(input.imageMaxDim))
       return api.postForm<PhotogrammetryResult>('/photogrammetry/reconstruct', form)
     },
   })

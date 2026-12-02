@@ -282,6 +282,16 @@ export interface PhotogrammetryResult {
   extents_mm: number[]
   volume_mm3: number
   artifacts_base64: { glb: string }
+  detail?: {
+    quality: string
+    resolution: number
+    target_faces: number | null
+    image_max_dim: number
+    cpu_count: number
+    memory_gb: number
+    elapsed_seconds: number
+    source_images: number
+  }
   cleanup?: {
     engine: string
     watertight?: boolean

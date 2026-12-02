@@ -34,6 +34,8 @@ async def reconstruct(
     cleanup: bool = Form(True),
     target_faces: int | None = Form(None, gt=0),
     cleanup_engine: str = Form("auto", description="auto, blender or trimesh"),
+    quality: str = Form("medium", description="low, medium, high, ultra or custom"),
+    image_max_dim: int | None = Form(None, ge=256, le=4096),
 ) -> dict:
     try:
         parsed = json.loads(azimuths)
@@ -62,6 +64,8 @@ async def reconstruct(
                     "cleanup": str(cleanup).lower(),
                     "target_faces": "" if target_faces is None else str(target_faces),
                     "cleanup_engine": cleanup_engine,
+                    "quality": quality,
+                    "image_max_dim": "" if image_max_dim is None else str(image_max_dim),
                 },
             )
     except httpx.HTTPError as exc:

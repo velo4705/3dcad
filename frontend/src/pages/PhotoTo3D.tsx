@@ -9,6 +9,7 @@ import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { ErrorState } from '../components/ui/error-state'
 import { Field, Input } from '../components/ui/input'
+import { Select } from '../components/ui/select'
 import { api, describeError } from '../lib/api'
 import { usePhotogrammetry } from '../hooks/useConversion'
 import type { PhotogrammetryResult } from '../types/api'
@@ -34,6 +35,7 @@ export function PhotoTo3D() {
   const [resolution, setResolution] = useState('32')
   const [cleanup, setCleanup] = useState(true)
   const [targetFaces, setTargetFaces] = useState('')
+  const [quality, setQuality] = useState('medium')
   const [result, setResult] = useState<PhotogrammetryResult | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const reconstruct = usePhotogrammetry()
@@ -101,6 +103,8 @@ export function PhotoTo3D() {
         cleanup,
         targetFaces: targetFaces.trim() ? Number.parseInt(targetFaces, 10) : undefined,
         cleanupEngine: 'auto',
+        quality,
+        imageMaxDim: undefined,
       },
       {
         onSuccess: (body) => setResult(body),
@@ -199,6 +203,16 @@ export function PhotoTo3D() {
               </div>
             ) : null}
 
+            <Field label="Detail quality" hint="Higher quality uses more CPU and memory">
+              <Select value={quality} onChange={(event) => setQuality(event.target.value)}>
+                <option value="low">Low — fast preview (24³ grid)</option>
+                <option value="medium">Medium — balanced (48³ grid)</option>
+                <option value="high">High — detailed (96³ grid)</option>
+                <option value="ultra">Ultra — maximum local detail (128³ grid)</option>
+                <option value="custom">Custom — use the fields below</option>
+              </Select>
+            </Field>
+
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Focal length (px)" hint="500 works for the synthetic calibration">
                 <Input type="number" min="1" step="1" value={focalPx} onChange={(event) => setFocalPx(event.target.value)} />
@@ -268,6 +282,12 @@ export function PhotoTo3D() {
                 <span>Vertices: {result.vertices}</span>
                 <span>Volume: {result.volume_mm3}</span>
                 {result.cleanup ? <span>Cleanup: {result.cleanup.engine}</span> : null}
+                {result.detail ? (
+                  <span>
+                    {result.detail.quality} · {result.detail.resolution}³ ·{' '}
+                    {result.detail.elapsed_seconds}s
+                  </span>
+                ) : null}
               </div>
               <p className="mt-2 font-mono text-[11px] text-subtle">
                 extents {result.extents_mm.join(' × ')} mm (approximate)
