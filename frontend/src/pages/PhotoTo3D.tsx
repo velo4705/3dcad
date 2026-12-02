@@ -103,7 +103,7 @@ export function PhotoTo3D() {
       && photo.crop[2] === '100' && photo.crop[3] === '100'
     )
     if (!plainBackground && photos.every(fullBox)) {
-      setValidationError('Open Object box on each photo and mark only the object. Exclude hands and background.')
+      setValidationError('Open Object box on each photo and mark only the subject (hand or object). Exclude background and other items.')
       return
     }
     if (quality === 'ultra' && photos.length < 12) {
@@ -209,8 +209,8 @@ export function PhotoTo3D() {
                       />
                     </label>
                     <details open className="mt-1 text-[10px] text-subtle">
-                      <summary className="cursor-pointer">Object box % — mark only the object</summary>
-                      <p className="mt-1 text-[10px] text-danger">Order: x, y, width, height. Exclude hands.</p>
+                      <summary className="cursor-pointer">Subject box % — hand or object</summary>
+                      <p className="mt-1 text-[10px] text-danger">Order: x, y, width, height. Include only the subject.</p>
                       <div className="mt-1 grid grid-cols-4 gap-1">
                         {photo.crop.map((value, part) => (
                           <Input
