@@ -36,6 +36,8 @@ export function PhotoTo3D() {
   const [cleanup, setCleanup] = useState(true)
   const [targetFaces, setTargetFaces] = useState('')
   const [quality, setQuality] = useState('medium')
+  const [plainBackground, setPlainBackground] = useState(false)
+  const [validationError, setValidationError] = useState<string | null>(null)
   const [jobProgress, setJobProgress] = useState<{ percent: number; message: string } | null>(null)
   const [result, setResult] = useState<PhotogrammetryResult | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -91,7 +93,23 @@ export function PhotoTo3D() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (photos.length < 2) return
+    setValidationError(null)
+    if (photos.length < 8) {
+      setValidationError('Use at least 8 overlapping photos. 18 views at 20° apart works best.')
+      return
+    }
+    const fullBox = (photo: PhotoFile) => (
+      photo.crop[0] === '0' && photo.crop[1] === '0'
+      && photo.crop[2] === '100' && photo.crop[3] === '100'
+    )
+    if (!plainBackground && photos.every(fullBox)) {
+      setValidationError('Open Object box on each photo and mark only the object. Exclude hands and background.')
+      return
+    }
+    if (quality === 'ultra' && photos.length < 12) {
+      setValidationError('Ultra needs at least 12 clean overlapping photos. Use Medium with this set.')
+      return
+    }
     reconstruct.mutate(
       {
         files: photos.map((photo) => photo.file),
@@ -190,8 +208,9 @@ export function PhotoTo3D() {
                         className="mt-1 h-7 text-[11px]"
                       />
                     </label>
-                    <details className="mt-1 text-[10px] text-subtle">
-                      <summary className="cursor-pointer">Object box %</summary>
+                    <details open className="mt-1 text-[10px] text-subtle">
+                      <summary className="cursor-pointer">Object box % — mark only the object</summary>
+                      <p className="mt-1 text-[10px] text-danger">Order: x, y, width, height. Exclude hands.</p>
                       <div className="mt-1 grid grid-cols-4 gap-1">
                         {photo.crop.map((value, part) => (
                           <Input
@@ -210,6 +229,16 @@ export function PhotoTo3D() {
                 ))}
               </div>
             ) : null}
+
+            <label className="flex items-center gap-2 text-xs text-ink">
+              <input
+                type="checkbox"
+                checked={plainBackground}
+                onChange={(event) => setPlainBackground(event.target.checked)}
+                className="h-4 w-4 accent-accent"
+              />
+              Plain background — skip object boxes
+            </label>
 
             <Field label="Detail quality" hint="Higher quality uses more CPU and memory">
               <Select value={quality} onChange={(event) => setQuality(event.target.value)}>
@@ -254,6 +283,10 @@ export function PhotoTo3D() {
                 placeholder="Leave blank to keep detail"
               />
             </Field>
+
+            {validationError ? (
+              <p className="text-[11px] text-danger">{validationError}</p>
+            ) : null}
 
             {reconstruct.isPending && jobProgress ? (
               <div className="rounded-lg border border-line bg-surface/50 p-3">
