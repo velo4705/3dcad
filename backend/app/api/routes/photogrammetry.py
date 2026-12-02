@@ -30,6 +30,7 @@ async def reconstruct(
     elevation_deg: float = Form(15.0),
     radius: float = Form(3.5, gt=0),
     resolution: int = Form(32, ge=8, le=128),
+    crops: str | None = Form(None, description="JSON array of [x,y,w,h] percent boxes"),
 ) -> dict:
     try:
         parsed = json.loads(azimuths)
@@ -54,6 +55,7 @@ async def reconstruct(
                     "elevation_deg": str(elevation_deg),
                     "radius": str(radius),
                     "resolution": str(resolution),
+                    "crops": crops or "",
                 },
             )
     except httpx.HTTPError as exc:

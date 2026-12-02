@@ -82,6 +82,7 @@ export function usePhotogrammetry() {
       elevationDeg: number
       radius: number
       resolution: number
+      crops: Array<[number, number, number, number]>
     }) => {
       const form = new FormData()
       input.files.forEach((file) => form.append('files', file))
@@ -90,6 +91,7 @@ export function usePhotogrammetry() {
       form.append('elevation_deg', String(input.elevationDeg))
       form.append('radius', String(input.radius))
       form.append('resolution', String(input.resolution))
+      form.append('crops', JSON.stringify(input.crops))
       return api.postForm<PhotogrammetryResult>('/photogrammetry/reconstruct', form)
     },
   })

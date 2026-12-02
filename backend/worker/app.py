@@ -19,6 +19,47 @@ from fastapi import FastAPI, File, Form, UploadFile
 from app.convert.camera_pose import orbit_pose
 from app.convert.photogrammetry_sfm import reconstruct_known_poses
 
+
+def _parse_crops(value: str, count: int) -> list[tuple[float, float, float, float] | None]:
+    if not value or not value.strip():
+        return [None] * count
+    try:
+        raw = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"crops must be a JSON array: {exc}") from exc
+    if not isinstance(raw, list) or len(raw) != count:
+        raise ValueError("supply one crop per photo")
+    result: list[tuple[float, float, float, float] | None] = []
+    for item in raw:
+        if item is None:
+            result.append(None)
+            continue
+        if not isinstance(item, list) or len(item) != 4:
+            raise ValueError("each crop needs [x, y, width, height] in percent")
+        x, y, width, height = (float(number) for number in item)
+        if min(x, y) < 0 or width <= 0 or height <= 0 or x + width > 100 or y + height > 100:
+            raise ValueError("crop box must stay inside the image")
+        result.append((x, y, width, height))
+    return result
+
+
+def _apply_crop(image: np.ndarray, crop: tuple[float, float, float, float] | None) -> np.ndarray:
+    if crop is None:
+        return image
+    height, width = image.shape[:2]
+    x, y, box_w, box_h = crop
+    left = max(0, round(x / 100 * width))
+    top = max(0, round(y / 100 * height))
+    right = min(width, round((x + box_w) / 100 * width))
+    bottom = min(height, round((y + box_h) / 100 * height))
+    masked = image.copy()
+    masked[:top, :] = 255
+    masked[bottom:, :] = 255
+    masked[:, :left] = 255
+    masked[:, right:] = 255
+    return masked
+
+
 app = FastAPI(title="3dcad photogrammetry worker")
 
 
@@ -35,6 +76,7 @@ async def reconstruct(
     elevation_deg: float = Form(15.0),
     radius: float = Form(3.5, gt=0),
     resolution: int = Form(32, ge=8, le=128),
+    crops: str | None = Form(None, description="JSON array of [x,y,w,h] percent boxes"),
 ) -> dict:
     try:
         angles = json.loads(azimuths)
@@ -54,6 +96,12 @@ async def reconstruct(
         if image is None:
             return {"error": f"could not decode {upload.filename}"}
         images.append(image)
+
+    try:
+        crop_boxes = _parse_crops(crops or "", len(images))
+    except ValueError as exc:
+        return {"error": str(exc)}
+    images = [_apply_crop(image, crop) for image, crop in zip(images, crop_boxes, strict=True)]
 
     # GrabCut on full-resolution phone photos is the dominant cost. Downscale
     # consistently and scale the calibration focal length by the same factor.

@@ -17,6 +17,7 @@ interface PhotoFile {
   file: File
   url: string
   azimuth: number
+  crop: [string, string, string, string]
 }
 
 function autoAzimuths(count: number): number[] {
@@ -45,7 +46,12 @@ export function PhotoTo3D() {
     if (!incoming) return
     const additions = Array.from(incoming)
       .filter((file) => file.type.startsWith('image/'))
-      .map((file) => ({ file, url: URL.createObjectURL(file), azimuth: 0 }))
+      .map((file) => ({
+        file,
+        url: URL.createObjectURL(file),
+        azimuth: 0,
+        crop: ['0', '0', '100', '100'] as [string, string, string, string],
+      }))
     if (!additions.length) return
     const next = [...photos, ...additions]
     const angles = autoAzimuths(next.length)
@@ -69,6 +75,15 @@ export function PhotoTo3D() {
     )))
   }
 
+  const updateCrop = (index: number, part: number, value: string) => {
+    setPhotos((current) => current.map((photo, position) => {
+      if (position !== index) return photo
+      const crop = [...photo.crop] as [string, string, string, string]
+      crop[part] = value
+      return { ...photo, crop }
+    }))
+  }
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (photos.length < 2) return
@@ -80,6 +95,7 @@ export function PhotoTo3D() {
         elevationDeg: Number.parseFloat(elevationDeg),
         radius: Number.parseFloat(radius),
         resolution: Number.parseInt(resolution, 10),
+        crops: photos.map((photo) => photo.crop.map(Number.parseFloat) as [number, number, number, number]),
       },
       {
         onSuccess: (body) => setResult(body),
@@ -157,6 +173,22 @@ export function PhotoTo3D() {
                         className="mt-1 h-7 text-[11px]"
                       />
                     </label>
+                    <details className="mt-1 text-[10px] text-subtle">
+                      <summary className="cursor-pointer">Object box %</summary>
+                      <div className="mt-1 grid grid-cols-4 gap-1">
+                        {photo.crop.map((value, part) => (
+                          <Input
+                            key={part}
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={value}
+                            onChange={(event) => updateCrop(index, part, event.target.value)}
+                            className="h-6 px-1 text-[10px]"
+                          />
+                        ))}
+                      </div>
+                    </details>
                   </div>
                 ))}
               </div>
