@@ -126,6 +126,7 @@ def _run_job(job_id: str, payload: dict[str, Any]) -> None:
     try:
         started = time.monotonic()
         images: list[np.ndarray] = payload["images"]
+        alpha_masks: list[np.ndarray | None] = payload["alpha_masks"]
         detail = payload["detail"]
         angle_values = payload["angles"]
 
@@ -133,12 +134,17 @@ def _run_job(job_id: str, payload: dict[str, Any]) -> None:
             _apply_crop(image, crop)
             for image, crop in zip(images, payload["crops"], strict=True)
         ]
+        masks = [
+            _apply_crop_to_mask(mask, crop) if mask is not None else None
+            for mask, crop in zip(alpha_masks, payload["crops"], strict=True)
+        ]
         focal_px = payload["focal_px"]
         max_dimension = max(max(image.shape[:2]) for image in images)
         scale = min(1.0, float(detail["image_max_dim"]) / max_dimension)
         if scale < 1.0:
             resized: list[np.ndarray] = []
-            for image in images:
+            resized_masks: list[np.ndarray | None] = []
+            for index, image in enumerate(images):
                 height, width = image.shape[:2]
                 resized.append(
                     cv2.resize(
@@ -147,13 +153,28 @@ def _run_job(job_id: str, payload: dict[str, Any]) -> None:
                         interpolation=cv2.INTER_AREA,
                     )
                 )
+                mask = masks[index]
+                resized_masks.append(
+                    cv2.resize(
+                        mask.astype(np.uint8),
+                        (max(1, round(width * scale)), max(1, round(height * scale))),
+                        interpolation=cv2.INTER_NEAREST,
+                    ).astype(bool)
+                    if mask is not None
+                    else None
+                )
             images = resized
+            masks = resized_masks
             focal_px *= scale
 
         _progress(job_id, 15, "Estimating camera poses")
         poses = [orbit_pose(angle, payload["elevation_deg"], payload["radius"]) for angle in angle_values]
         result = reconstruct_known_poses(
-            images, poses, detail["resolution"], focal_px=focal_px
+            images,
+            poses,
+            detail["resolution"],
+            focal_px=focal_px,
+            masks=masks if any(mask is not None for mask in masks) else None,
         )
 
         _progress(job_id, 65, "Exporting mesh")
@@ -196,6 +217,20 @@ def _run_job(job_id: str, payload: dict[str, Any]) -> None:
             error=f"{type(exc).__name__}: {exc}",
             message="Failed",
         )
+
+
+def _apply_crop_to_mask(mask: np.ndarray, crop: tuple[float, float, float, float] | None) -> np.ndarray:
+    if crop is None:
+        return mask.copy()
+    height, width = mask.shape
+    x, y, box_w, box_h = crop
+    left = max(0, round(x / 100 * width))
+    top = max(0, round(y / 100 * height))
+    right = min(width, round((x + box_w) / 100 * width))
+    bottom = min(height, round((y + box_h) / 100 * height))
+    masked = np.zeros_like(mask, dtype=bool)
+    masked[top:bottom, left:right] = mask[top:bottom, left:right]
+    return masked
 
 
 app = FastAPI(title="3dcad photogrammetry worker")
@@ -269,12 +304,25 @@ async def reconstruct(
         return {"error": "azimuth values must be numbers"}
 
     images: list[np.ndarray] = []
+    alpha_masks: list[np.ndarray | None] = []
     for upload in files:
         raw = await upload.read()
-        image = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
-        if image is None:
+        decoded = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED)
+        if decoded is None:
             return {"error": f"could not decode {upload.filename}"}
+        alpha: np.ndarray | None = None
+        if decoded.ndim == 3 and decoded.shape[2] == 4:
+            alpha = decoded[:, :, 3] > 8
+            colour = decoded[:, :, :3]
+            # Composite removed background onto white so GrabCut fallback is sane.
+            image = colour.copy()
+            image[~alpha] = 255
+        elif decoded.ndim == 2:
+            image = cv2.cvtColor(decoded, cv2.COLOR_GRAY2BGR)
+        else:
+            image = decoded[:, :, :3].copy()
         images.append(image)
+        alpha_masks.append(alpha)
 
     try:
         crop_boxes = _parse_crops(crops or "", len(images))
@@ -290,6 +338,7 @@ async def reconstruct(
         "radius": radius,
         "detail": detail,
         "crops": crop_boxes,
+        "alpha_masks": alpha_masks,
         "cleanup": cleanup,
         "cleanup_engine": cleanup_engine,
     }

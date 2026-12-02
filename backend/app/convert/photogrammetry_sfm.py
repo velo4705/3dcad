@@ -124,21 +124,30 @@ def reconstruct_known_poses(
     resolution: int = 64,
     *,
     focal_px: float | None = None,
+    masks: list[np.ndarray] | None = None,
 ) -> Reconstruction:
     """Visual-hull reconstruction when cameras are already calibrated."""
     if len(images) != len(camera_poses) or len(images) < 2:
         raise ValueError("one calibrated pose is required per photo")
     from skimage import measure
 
+    if masks is not None and len(masks) != len(images):
+        raise ValueError("one mask is required per photo")
     cameras: list[Camera] = []
     centres: list[np.ndarray] = []
-    for image, (rotation, translation) in zip(images, camera_poses, strict=True):
+    for index, (image, (rotation, translation)) in enumerate(
+        zip(images, camera_poses, strict=True)
+    ):
         K = _intrinsics(image.shape[1], image.shape[0])
         if focal_px is not None and focal_px > 0:
             K[0, 0] = K[1, 1] = float(focal_px)
         cameras.append(
-            Camera(R=np.asarray(rotation, float), t=np.asarray(translation, float),
-                   K=K, mask=subject_mask(image))
+            Camera(
+                R=np.asarray(rotation, float),
+                t=np.asarray(translation, float),
+                K=K,
+                mask=masks[index] if masks is not None else subject_mask(image),
+            )
         )
         centres.append(-np.asarray(rotation, float).T @ np.asarray(translation, float))
 

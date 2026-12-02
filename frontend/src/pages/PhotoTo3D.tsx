@@ -94,8 +94,8 @@ export function PhotoTo3D() {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setValidationError(null)
-    if (photos.length < 8) {
-      setValidationError('Use at least 8 overlapping photos. 18 views at 20° apart works best.')
+    if (photos.length < 3) {
+      setValidationError('Use at least 3 overlapping photos. 18 views at 20° apart works best.')
       return
     }
     const fullBox = (photo: PhotoFile) => (
@@ -103,7 +103,7 @@ export function PhotoTo3D() {
       && photo.crop[2] === '100' && photo.crop[3] === '100'
     )
     if (!plainBackground && photos.every(fullBox)) {
-      setValidationError('Open Object box on each photo and mark only the subject (hand or object). Exclude background and other items.')
+      setValidationError('Open Subject box on each photo and mark only the subject. If you already removed the background, check “Plain background — skip object boxes”.')
       return
     }
     if (quality === 'ultra' && photos.length < 12) {
@@ -239,6 +239,10 @@ export function PhotoTo3D() {
               />
               Plain background — skip object boxes
             </label>
+            <p className="text-[11px] leading-relaxed text-subtle">
+              Background-removed PNGs with transparency are supported. The worker uses
+              the PNG alpha channel as the subject mask.
+            </p>
 
             <Field label="Detail quality" hint="Higher quality uses more CPU and memory">
               <Select value={quality} onChange={(event) => setQuality(event.target.value)}>
