@@ -36,6 +36,7 @@ export function PhotoTo3D() {
   const [cleanup, setCleanup] = useState(true)
   const [targetFaces, setTargetFaces] = useState('')
   const [quality, setQuality] = useState('medium')
+  const [jobProgress, setJobProgress] = useState<{ percent: number; message: string } | null>(null)
   const [result, setResult] = useState<PhotogrammetryResult | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const reconstruct = usePhotogrammetry()
@@ -105,9 +106,16 @@ export function PhotoTo3D() {
         cleanupEngine: 'auto',
         quality,
         imageMaxDim: undefined,
+        onProgress: (status) => {
+          setJobProgress({ percent: status.progress, message: status.message })
+        },
       },
       {
-        onSuccess: (body) => setResult(body),
+        onSuccess: (body) => {
+          setResult(body)
+          setJobProgress(null)
+        },
+        onError: () => setJobProgress(null),
       },
     )
   }
@@ -246,6 +254,21 @@ export function PhotoTo3D() {
                 placeholder="Leave blank to keep detail"
               />
             </Field>
+
+            {reconstruct.isPending && jobProgress ? (
+              <div className="rounded-lg border border-line bg-surface/50 p-3">
+                <div className="flex justify-between text-[11px] text-muted">
+                  <span>{jobProgress.message}</span>
+                  <span>{jobProgress.percent}%</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface">
+                  <div
+                    className="h-full rounded-full bg-accent transition-[width] duration-300"
+                    style={{ width: `${jobProgress.percent}%` }}
+                  />
+                </div>
+              </div>
+            ) : null}
 
             {reconstruct.isError ? (
               <ErrorState

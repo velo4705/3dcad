@@ -6,6 +6,8 @@ import type {
   ConversionJobStatus,
   ConversionResult,
   ConvertDrawingRequest,
+  PhotogrammetryJobAccepted,
+  PhotogrammetryJobStatus,
   PhotogrammetryResult,
   TracePreview,
 } from '../types/api'
@@ -73,9 +75,25 @@ export function useTraceDrawing() {
   })
 }
 
+async function pollPhotogrammetry(
+  jobId: string,
+  onProgress?: (status: PhotogrammetryJobStatus) => void,
+): Promise<PhotogrammetryResult> {
+  for (let attempt = 0; attempt < 300; attempt += 1) {
+    const status = await api.get<PhotogrammetryJobStatus>(
+      `/photogrammetry/jobs/${encodeURIComponent(jobId)}`,
+    )
+    onProgress?.(status)
+    if (status.status === 'completed' && status.result) return status.result
+    if (status.status === 'failed') throw new Error(status.error || 'Reconstruction failed')
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+  throw new Error('Reconstruction timed out; please retry')
+}
+
 export function usePhotogrammetry() {
   return useMutation({
-    mutationFn: (input: {
+    mutationFn: async (input: {
       files: File[]
       azimuths: number[]
       focalPx: number
@@ -88,6 +106,7 @@ export function usePhotogrammetry() {
       cleanupEngine?: string
       quality?: string
       imageMaxDim?: number
+      onProgress?: (status: PhotogrammetryJobStatus) => void
     }) => {
       const form = new FormData()
       input.files.forEach((file) => form.append('files', file))
@@ -102,7 +121,11 @@ export function usePhotogrammetry() {
       form.append('cleanup_engine', input.cleanupEngine ?? 'auto')
       form.append('quality', input.quality ?? 'medium')
       if (input.imageMaxDim) form.append('image_max_dim', String(input.imageMaxDim))
-      return api.postForm<PhotogrammetryResult>('/photogrammetry/reconstruct', form)
+      const accepted = await api.postForm<PhotogrammetryJobAccepted>(
+        '/photogrammetry/reconstruct',
+        form,
+      )
+      return pollPhotogrammetry(accepted.id, input.onProgress)
     },
   })
 }

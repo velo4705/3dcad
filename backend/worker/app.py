@@ -1,5 +1,8 @@
 """Separate local worker for non-AI photogrammetry.
 
+Reconstruction runs as a background job so the browser never waits on a long
+CPU-bound call. Poll ``/jobs/{job_id}`` for progress and the finished GLB.
+
 Run with OpenCV/scikit-image from requirements-worker.txt, not the Vercel
 backend bundle:
 
@@ -13,12 +16,15 @@ import io
 import json
 import os
 import subprocess
+import threading
 import time
+import uuid
+from typing import Any
 
 import cv2
 import numpy as np
 import trimesh
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from app.convert.camera_pose import orbit_pose
 from app.convert.mesh_cleanup import cleanup_glb
@@ -30,6 +36,9 @@ DETAIL_PRESETS = {
     "high": {"resolution": 96, "target_faces": 60000, "image_max_dim": 1536},
     "ultra": {"resolution": 128, "target_faces": None, "image_max_dim": 2048},
 }
+
+_jobs: dict[str, dict[str, Any]] = {}
+_jobs_lock = threading.Lock()
 
 
 def _memory_gb() -> float:
@@ -102,6 +111,93 @@ def _apply_crop(image: np.ndarray, crop: tuple[float, float, float, float] | Non
     return masked
 
 
+def _set_job(job_id: str, **changes: Any) -> None:
+    with _jobs_lock:
+        if job_id in _jobs:
+            _jobs[job_id].update(changes)
+
+
+def _progress(job_id: str, percent: int, message: str) -> None:
+    _set_job(job_id, progress=percent, message=message)
+
+
+def _run_job(job_id: str, payload: dict[str, Any]) -> None:
+    _set_job(job_id, status="running", progress=5, message="Preparing photos")
+    try:
+        started = time.monotonic()
+        images: list[np.ndarray] = payload["images"]
+        detail = payload["detail"]
+        angle_values = payload["angles"]
+
+        images = [
+            _apply_crop(image, crop)
+            for image, crop in zip(images, payload["crops"], strict=True)
+        ]
+        focal_px = payload["focal_px"]
+        max_dimension = max(max(image.shape[:2]) for image in images)
+        scale = min(1.0, float(detail["image_max_dim"]) / max_dimension)
+        if scale < 1.0:
+            resized: list[np.ndarray] = []
+            for image in images:
+                height, width = image.shape[:2]
+                resized.append(
+                    cv2.resize(
+                        image,
+                        (max(1, round(width * scale)), max(1, round(height * scale))),
+                        interpolation=cv2.INTER_AREA,
+                    )
+                )
+            images = resized
+            focal_px *= scale
+
+        _progress(job_id, 15, "Estimating camera poses")
+        poses = [orbit_pose(angle, payload["elevation_deg"], payload["radius"]) for angle in angle_values]
+        result = reconstruct_known_poses(
+            images, poses, detail["resolution"], focal_px=focal_px
+        )
+
+        _progress(job_id, 65, "Exporting mesh")
+        buffer = io.BytesIO()
+        result.mesh.export(buffer, file_type="glb")
+        glb = buffer.getvalue()
+        cleanup_meta: dict | None = None
+        if payload["cleanup"]:
+            _progress(job_id, 75, "Cleaning mesh")
+            try:
+                glb, cleanup_meta = cleanup_glb(
+                    glb,
+                    target_faces=detail["target_faces"],
+                    engine=payload["cleanup_engine"],
+                )
+            except (ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+                cleanup_meta = {"engine": payload["cleanup_engine"], "error": str(exc)}
+
+        final_mesh = trimesh.load(io.BytesIO(glb), file_type="glb", force="mesh")
+        output = {
+            "status": "completed",
+            "watertight": bool(final_mesh.is_watertight),
+            "faces": int(len(final_mesh.faces)),
+            "vertices": int(len(final_mesh.vertices)),
+            "extents_mm": [round(float(value), 4) for value in final_mesh.extents],
+            "volume_mm3": round(float(final_mesh.volume), 4),
+            "cleanup": cleanup_meta,
+            "detail": {
+                **detail,
+                "elapsed_seconds": round(time.monotonic() - started, 2),
+                "source_images": len(images),
+            },
+            "artifacts_base64": {"glb": base64.b64encode(glb).decode("ascii")},
+        }
+        _set_job(job_id, status="completed", progress=100, message="Done", result=output)
+    except Exception as exc:  # noqa: BLE001 - jobs must never hang
+        _set_job(
+            job_id,
+            status="failed",
+            error=f"{type(exc).__name__}: {exc}",
+            message="Failed",
+        )
+
+
 app = FastAPI(title="3dcad photogrammetry worker")
 
 
@@ -115,6 +211,15 @@ def health() -> dict:
         "memory_gb": _memory_gb(),
         "presets": sorted(DETAIL_PRESETS),
     }
+
+
+@app.get("/jobs/{job_id}")
+def job_status(job_id: str) -> dict:
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
 
 
 @app.post("/cleanup")
@@ -151,14 +256,11 @@ async def reconstruct(
     quality: str = Form("medium", description="low, medium, high, ultra or custom"),
     image_max_dim: int | None = Form(None, ge=256, le=4096),
 ) -> dict:
-    started = time.monotonic()
     detail = _detail_settings(quality, resolution, target_faces, image_max_dim)
-    resolution = detail["resolution"]
-    target_faces = detail["target_faces"]
     try:
         angles = json.loads(azimuths)
-    except json.JSONDecodeError as exc:
-        return {"error": f"azimuths must be a JSON array: {exc}"}
+    except json.JSONDecodeError:
+        return {"error": "azimuths must be a JSON array"}
     if not isinstance(angles, list) or len(angles) != len(files) or len(files) < 2:
         return {"error": "supply one azimuth per photo, at least two photos"}
     try:
@@ -178,59 +280,29 @@ async def reconstruct(
         crop_boxes = _parse_crops(crops or "", len(images))
     except ValueError as exc:
         return {"error": str(exc)}
-    images = [_apply_crop(image, crop) for image, crop in zip(images, crop_boxes, strict=True)]
 
-    # GrabCut on full-resolution phone photos is the dominant cost. Downscale
-    # consistently and scale the calibration focal length by the same factor.
-    max_dimension = max(max(image.shape[:2]) for image in images)
-    scale = min(1.0, float(detail["image_max_dim"]) / max_dimension)
-    if scale < 1.0:
-        resized: list[np.ndarray] = []
-        for image in images:
-            height, width = image.shape[:2]
-            resized.append(
-                cv2.resize(
-                    image,
-                    (max(1, round(width * scale)), max(1, round(height * scale))),
-                    interpolation=cv2.INTER_AREA,
-                )
-            )
-        images = resized
-        focal_px *= scale
-
-    poses = [orbit_pose(angle, elevation_deg, radius) for angle in angle_values]
-    try:
-        result = reconstruct_known_poses(
-            images, poses, resolution, focal_px=focal_px
-        )
-    except ValueError as exc:
-        return {"error": str(exc)}
-
-    buffer = io.BytesIO()
-    result.mesh.export(buffer, file_type="glb")
-    glb = buffer.getvalue()
-    cleanup_meta: dict | None = None
-    if cleanup:
-        try:
-            glb, cleanup_meta = cleanup_glb(
-                glb, target_faces=target_faces, engine=cleanup_engine
-            )
-        except (ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
-            cleanup_meta = {"engine": cleanup_engine, "error": str(exc)}
-    final_mesh = trimesh.load(io.BytesIO(glb), file_type="glb", force="mesh")
-    extents = [round(float(value), 4) for value in final_mesh.extents]
-    return {
-        "status": "completed",
-        "watertight": bool(final_mesh.is_watertight),
-        "faces": int(len(final_mesh.faces)),
-        "vertices": int(len(final_mesh.vertices)),
-        "extents_mm": extents,
-        "volume_mm3": round(float(final_mesh.volume), 4),
-        "cleanup": cleanup_meta,
-        "detail": {
-            **detail,
-            "elapsed_seconds": round(time.monotonic() - started, 2),
-            "source_images": len(images),
-        },
-        "artifacts_base64": {"glb": base64.b64encode(glb).decode("ascii")},
+    job_id = uuid.uuid4().hex[:10]
+    payload = {
+        "images": images,
+        "angles": angle_values,
+        "focal_px": focal_px,
+        "elevation_deg": elevation_deg,
+        "radius": radius,
+        "detail": detail,
+        "crops": crop_boxes,
+        "cleanup": cleanup,
+        "cleanup_engine": cleanup_engine,
     }
+    with _jobs_lock:
+        _jobs[job_id] = {
+            "id": job_id,
+            "status": "pending",
+            "progress": 0,
+            "message": "Queued",
+            "result": None,
+            "error": None,
+        }
+    threading.Thread(
+        target=_run_job, args=(job_id, payload), name=f"photo3d-{job_id}", daemon=True
+    ).start()
+    return {"id": job_id, "status": "pending", "poll_url": f"/jobs/{job_id}"}

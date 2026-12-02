@@ -274,6 +274,21 @@ export interface ConversionCapabilities {
   providers: ConversionProvider[]
 }
 
+export interface PhotogrammetryJobAccepted {
+  id: string
+  status: string
+  poll_url: string
+}
+
+export interface PhotogrammetryJobStatus {
+  id: string
+  status: string
+  progress: number
+  message: string
+  error: string | null
+  result: PhotogrammetryResult | null
+}
+
 export interface PhotogrammetryResult {
   status: string
   watertight: boolean
