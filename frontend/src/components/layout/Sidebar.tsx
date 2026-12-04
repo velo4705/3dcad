@@ -5,6 +5,7 @@ import {
   Box,
   Camera,
   ChevronLeft,
+  Hand,
   PanelLeftClose,
   Settings2,
   Sparkles,
@@ -26,6 +27,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     items: [
       { to: '/cad-converter', label: 'CAD Converter', icon: Box },
       { to: '/photo-to-3d', label: 'Photo to 3D', icon: Camera },
+      { to: '/hand-3d', label: 'Hand 3D', icon: Hand },
     ],
   },
   {

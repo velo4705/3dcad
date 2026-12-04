@@ -165,6 +165,10 @@ npx vercel@latest deploy --prod
 
 # app frontend
 cd ../frontend
+# Hand 3D worker (local only) needs MediaPipe native libraries:
+export LD_LIBRARY_PATH=/nix/store/j7qx4s4mr17j1wqgvqdzj33lmrnzb387-gcc-16.2.0-lib/lib:/nix/store/ji36842higmp6b06hbbpmzbd59g1c07c-zlib-1.3.2/lib:/nix/store/x7d1v0lbqayqnikicyfcx049p8b8c3sk-libglvnd-1.7.0/lib
+uvicorn worker.app:app --host 127.0.0.1 --port 8010
+
 # leave VITE_API_URL unset for Vercel Services mode
 npx vercel@latest deploy --prod
 ```

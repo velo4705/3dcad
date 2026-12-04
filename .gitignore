@@ -41,5 +41,9 @@ pnpm-debug.log*
 .vercel/
 **/.vercel/
 
+# Downloaded ML model assets (fetched on first use by the local worker)
+backend/models/*.task
+backend/models/*.download
+
 # Logs
 *.log

@@ -1,0 +1,168 @@
+import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Hand, ImagePlus, Loader2, X } from 'lucide-react'
+import { PageHeader } from '../components/common/PageHeader'
+import { DemoBanner } from '../components/common/DemoBanner'
+import { SectionCard } from '../components/common/SectionCard'
+import { GeneratedModel } from '../components/three/GeneratedModel'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
+import { ErrorState } from '../components/ui/error-state'
+import { Field, Input } from '../components/ui/input'
+import { Select } from '../components/ui/select'
+import { api, describeError } from '../lib/api'
+import { useHandReconstruction } from '../hooks/useConversion'
+import type { HandReconstructionResult } from '../types/api'
+
+export function Hand3D() {
+  const [photos, setPhotos] = useState<Array<{ file: File; url: string }>>([])
+  const [detail, setDetail] = useState('balanced')
+  const [targetLength, setTargetLength] = useState('180')
+  const [result, setResult] = useState<HandReconstructionResult | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const reconstruct = useHandReconstruction()
+  const status = useQuery({
+    queryKey: ['hand', 'status'],
+    queryFn: () => api.get<{ status: string; landmarks_per_hand: number }>('/photogrammetry/hand/status'),
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const addPhotos = (incoming: FileList | null) => {
+    if (!incoming) return
+    const additions = Array.from(incoming)
+      .filter((file) => file.type.startsWith('image/'))
+      .map((file) => ({ file, url: URL.createObjectURL(file) }))
+    if (!additions.length) return
+    setPhotos((current) => [...current, ...additions])
+    setResult(null)
+  }
+
+  const removePhoto = (index: number) => {
+    URL.revokeObjectURL(photos[index].url)
+    setPhotos((current) => current.filter((_, position) => position !== index))
+    setResult(null)
+  }
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!photos.length) return
+    reconstruct.mutate(
+      {
+        files: photos.map((photo) => photo.file),
+        detail,
+        targetLengthMm: Number.parseFloat(targetLength),
+      },
+      { onSuccess: setResult },
+    )
+  }
+
+  const modelUrl = useMemo(() => (
+    result ? `data:model/gltf-binary;base64,${result.artifacts_base64.glb}` : ''
+  ), [result])
+
+  return (
+    <div className="space-y-6 animate-fade-in">
+      <PageHeader
+        eyebrow="Workspace · Hand reconstruction"
+        title="Hand 3D"
+        description="Fit a 21-joint anatomical hand mesh to front, back or sweep photos. Local landmark detection — no paid API."
+      />
+      <DemoBanner
+        message="Illustrative anatomical mesh, not a dimensional or medical model. The mesh follows detected joints; hidden tissue is estimated by the anatomical prior."
+      />
+
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <SectionCard
+          title="Hand photos"
+          description="Upload 2–5 clear photos or extracted sweep frames"
+          action={status.data?.status === 'ok' ? <Badge tone="ok" dot>Landmarker ready</Badge> : <Badge tone="warn" dot>Landmarker offline</Badge>}
+        >
+          <form onSubmit={submit} className="space-y-4">
+            <input
+              ref={inputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              onChange={(event) => addPhotos(event.target.files)}
+            />
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60"
+            >
+              <ImagePlus className="h-6 w-6 text-accent" />
+              <span className="text-sm text-ink">Choose hand photos</span>
+              <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 2–5 images</span>
+            </button>
+
+            {photos.length ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {photos.map((photo, index) => (
+                  <div key={photo.url} className="relative rounded-lg border border-line bg-surface/50 p-2">
+                    <img src={photo.url} alt={`Hand view ${index + 1}`} className="h-20 w-full rounded object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => removePhoto(index)}
+                      aria-label={`Remove hand view ${index + 1}`}
+                      className="absolute right-1 top-1 rounded bg-canvas/80 p-1 text-subtle hover:text-danger"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            <Field label="Mesh detail" hint="Higher detail increases subdivisions">
+              <Select value={detail} onChange={(event) => setDetail(event.target.value)}>
+                <option value="draft">Draft — ~140 sub</option>
+                <option value="balanced">Balanced — ~200 sub</option>
+                <option value="ultra">Ultra — ~250 sub</option>
+              </Select>
+            </Field>
+            <Field label="Target hand length" hint="Millimetres from wrist to middle fingertip">
+              <Input type="number" min="20" max="500" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
+            </Field>
+
+            {reconstruct.isError ? (
+              <ErrorState title="Hand reconstruction failed" message={describeError(reconstruct.error)} onRetry={() => reconstruct.reset()} />
+            ) : null}
+
+            <Button type="submit" disabled={!photos.length || reconstruct.isPending || status.isError}>
+              {reconstruct.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />}
+              {reconstruct.isPending ? 'Building hand…' : 'Generate 3D hand'}
+            </Button>
+          </form>
+        </SectionCard>
+
+        <SectionCard
+          title="3D hand"
+          description="Watertight anatomical mesh fitted to detected joints"
+          action={result ? <Badge tone="ok" dot>Preview ready</Badge> : undefined}
+        >
+          {result ? (
+            <>
+              <GeneratedModel url={modelUrl} />
+              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
+                <span>Watertight: {String(result.watertight)}</span>
+                <span>Faces: {result.faces}</span>
+                <span>Hand: {result.hand.handedness}</span>
+                <span>Sub: {result.hand.sub}</span>
+              </div>
+              <p className="mt-2 text-[11px] text-subtle">
+                {result.hand.landmarks} landmarks · {result.hand.detections} detection(s) ·{' '}
+                {result.hand.detail} detail
+              </p>
+            </>
+          ) : (
+            <div className="flex h-[320px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
+              Upload hand photos and generate the mesh.
+            </div>
+          )}
+        </SectionCard>
+      </div>
+    </div>
+  )
+}

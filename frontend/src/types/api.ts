@@ -274,6 +274,26 @@ export interface ConversionCapabilities {
   providers: ConversionProvider[]
 }
 
+export interface HandReconstructionResult {
+  status: string
+  watertight: boolean
+  faces: number
+  vertices: number
+  hand: {
+    engine: string
+    detail: string
+    sub: number
+    landmarks: number
+    handedness: string
+    detections: number
+    input_images: number
+    watertight: boolean
+    faces: number
+    target_length_mm: number
+  }
+  artifacts_base64: { glb: string }
+}
+
 export interface PhotogrammetryJobAccepted {
   id: string
   status: string

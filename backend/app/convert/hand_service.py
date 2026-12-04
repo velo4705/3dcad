@@ -1,0 +1,103 @@
+"""MediaPipe-backed hand landmark extraction for the local worker."""
+
+from __future__ import annotations
+
+import shutil
+import urllib.request
+from pathlib import Path
+
+import cv2
+import numpy as np
+import trimesh
+
+from app.convert.hand_mesh import build_hand_mesh
+
+MODEL_URL = (
+    "https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/"
+    "resolve/main/hand_landmarker.task"
+)
+MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "hand_landmarker.task"
+
+
+def ensure_model() -> Path:
+    """Download the MediaPipe hand model once, with no credentials or paid API."""
+    if MODEL_PATH.exists() and MODEL_PATH.stat().st_size > 1000:
+        return MODEL_PATH
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporary = MODEL_PATH.with_suffix(".download")
+    try:
+        urllib.request.urlretrieve(MODEL_URL, temporary)
+        shutil.move(str(temporary), str(MODEL_PATH))
+    except Exception as exc:  # noqa: BLE001 - network errors vary by platform
+        temporary.unlink(missing_ok=True)
+        raise RuntimeError(f"could not download the hand landmark model: {exc}") from exc
+    return MODEL_PATH
+
+
+def detect_hands(image: np.ndarray) -> list[dict]:
+    """Return one entry per detected hand with 21 world landmarks."""
+    try:
+        import mediapipe as mp
+    except (ImportError, OSError) as exc:
+        raise RuntimeError(
+            "MediaPipe is unavailable. Install mediapipe and ensure libEGL is in LD_LIBRARY_PATH."
+        ) from exc
+
+    model_path = ensure_model()
+    BaseOptions = mp.tasks.BaseOptions
+    HandLandmarker = mp.tasks.vision.HandLandmarker
+    HandLandmarkerOptions = mp.tasks.vision.HandLandmarkerOptions
+    VisionRunningMode = mp.tasks.vision.RunningMode
+    options = HandLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=str(model_path)),
+        running_mode=VisionRunningMode.IMAGE,
+        num_hands=2,
+    )
+    rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    with HandLandmarker.create_from_options(options) as landmarker:
+        result = landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
+
+    hands: list[dict] = []
+    for index, world in enumerate(result.hand_world_landmarks):
+        screen = result.hand_landmarks[index]
+        xs = [point.x for point in screen]
+        ys = [point.y for point in screen]
+        bbox_area = (max(xs) - min(xs)) * (max(ys) - min(ys))
+        handedness = (
+            result.handedness[index][0].category_name
+            if result.handedness and result.handedness[index]
+            else "Unknown"
+        )
+        hands.append({
+            "world": list(world),
+            "bbox_area": bbox_area,
+            "handedness": handedness,
+            "landmarks": len(world),
+        })
+    return sorted(hands, key=lambda item: item["bbox_area"], reverse=True)
+
+
+def reconstruct_hand(
+    images: list[np.ndarray],
+    *,
+    detail: str = "balanced",
+    target_length_mm: float = 180.0,
+) -> tuple[trimesh.Trimesh, dict]:
+    """Detect hands and build a parametric mesh from the strongest detection."""
+    candidates: list[dict] = []
+    for image in images:
+        candidates.extend(detect_hands(image))
+    if not candidates:
+        raise ValueError("no hand found in the uploaded photos")
+    best = candidates[0]
+    if int(best["landmarks"]) != 21:
+        raise ValueError("hand detection did not produce 21 landmarks")
+    mesh, meta = build_hand_mesh(
+        best["world"], detail=detail, target_length_mm=target_length_mm
+    )
+    meta.update({
+        "handedness": best["handedness"],
+        "detections": len(candidates),
+        "input_images": len(images),
+    })
+    return mesh, meta

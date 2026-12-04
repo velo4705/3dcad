@@ -6,6 +6,7 @@ import type {
   ConversionJobStatus,
   ConversionResult,
   ConvertDrawingRequest,
+  HandReconstructionResult,
   PhotogrammetryJobAccepted,
   PhotogrammetryJobStatus,
   PhotogrammetryResult,
@@ -71,6 +72,22 @@ export function useTraceDrawing() {
         form.append('erase_boxes', JSON.stringify(request.eraseBoxes))
       }
       return api.postForm<TracePreview>('/conversion/trace', form)
+    },
+  })
+}
+
+export function useHandReconstruction() {
+  return useMutation({
+    mutationFn: (input: {
+      files: File[]
+      detail: string
+      targetLengthMm: number
+    }) => {
+      const form = new FormData()
+      input.files.forEach((file) => form.append('files', file))
+      form.append('detail', input.detail)
+      form.append('target_length_mm', String(input.targetLengthMm))
+      return api.postForm<HandReconstructionResult>('/photogrammetry/hand/reconstruct', form)
     },
   })
 }

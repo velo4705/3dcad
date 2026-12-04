@@ -22,6 +22,45 @@ def worker_status() -> dict:
         raise HTTPException(status_code=503, detail=f"photogrammetry worker unavailable: {exc}") from exc
 
 
+@router.get("/hand/status")
+def hand_status() -> dict:
+    try:
+        response = httpx.get(f"{settings.photogrammetry_worker_url}/hand/status", timeout=10.0)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail=f"hand worker unavailable: {exc}") from exc
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail=response.text[:300])
+    return response.json()
+
+
+@router.post("/hand/reconstruct")
+async def hand_reconstruct(
+    files: list[UploadFile] = File(..., description="Hand photos"),
+    detail: str = Form("balanced"),
+    target_length_mm: float = Form(180.0, gt=20, le=500),
+) -> dict:
+    upload_files: list[tuple[str, tuple[str, bytes, str]]] = []
+    for index, upload in enumerate(files):
+        name = upload.filename or f"hand_{index}.png"
+        content_type = upload.content_type or "image/png"
+        upload_files.append(("files", (name, await upload.read(), content_type)))
+    try:
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            response = await client.post(
+                f"{settings.photogrammetry_worker_url}/hand/reconstruct",
+                files=upload_files,
+                data={"detail": detail, "target_length_mm": str(target_length_mm)},
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail=f"hand worker failed: {exc}") from exc
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail=response.text[:300])
+    body = response.json()
+    if "error" in body:
+        raise HTTPException(status_code=400, detail=body["error"])
+    return body
+
+
 @router.get("/jobs/{job_id}")
 def job_status(job_id: str) -> dict:
     try:

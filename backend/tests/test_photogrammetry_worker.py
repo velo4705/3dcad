@@ -9,6 +9,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -86,6 +87,23 @@ def test_worker_uses_png_alpha_as_subject_mask() -> None:
         time.sleep(0.1)
     assert status["status"] == "completed", status.get("error")
     assert status["result"]["artifacts_base64"]["glb"]
+
+
+def test_worker_hand_reconstruct_endpoint() -> None:
+    client = TestClient(app)
+    source = Path(__file__).resolve().parents[1] / "models" / "woman_hands.jpg"
+    if not source.exists():
+        pytest.skip("hand landmark model/sample not downloaded")
+    response = client.post(
+        "/hand/reconstruct",
+        files=[("files", ("hand.jpg", source.read_bytes(), "image/jpeg"))],
+        data={"detail": "draft"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "completed"
+    assert body["hand"]["landmarks"] == 21
+    assert body["artifacts_base64"]["glb"]
 
 
 def test_worker_rejects_single_photo() -> None:

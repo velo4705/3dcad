@@ -5,6 +5,7 @@ import { KnowledgeHub } from './pages/KnowledgeHub'
 import { Copilot } from './pages/Copilot'
 import { CadConverter } from './pages/CadConverter'
 import { PhotoTo3D } from './pages/PhotoTo3D'
+import { Hand3D } from './pages/Hand3D'
 import { Settings } from './pages/Settings'
 
 const queryClient = new QueryClient({
@@ -27,6 +28,7 @@ export default function App() {
             <Route index element={<Navigate to="/cad-converter" replace />} />
             <Route path="cad-converter" element={<CadConverter />} />
             <Route path="photo-to-3d" element={<PhotoTo3D />} />
+            <Route path="hand-3d" element={<Hand3D />} />
             <Route path="knowledge" element={<KnowledgeHub />} />
             <Route path="copilot" element={<Copilot />} />
             <Route path="settings" element={<Settings />} />
