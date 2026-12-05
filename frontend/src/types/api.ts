@@ -295,6 +295,11 @@ export interface HandReconstructionResult {
     injury_vertex_ratio?: number
     injury_basis?: string
     source_image?: number
+    source?: string
+    video_frames_analysed?: number
+    video_hand_detections?: number
+    sweep_best_frame_area?: number
+    forearm_mm?: number
   }
   artifacts_base64: { glb: string }
 }

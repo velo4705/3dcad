@@ -84,6 +84,7 @@ def reconstruct_hand(
     *,
     detail: str = "balanced",
     target_length_mm: float = 180.0,
+    forearm_mm: float = 0.0,
 ) -> tuple[trimesh.Trimesh, dict]:
     """Detect hands and build a parametric mesh from the strongest detection."""
     candidates: list[dict] = []
@@ -97,7 +98,10 @@ def reconstruct_hand(
     if int(best["landmarks"]) != 21:
         raise ValueError("hand detection did not produce 21 landmarks")
     mesh, meta = build_hand_mesh(
-        best["world"], detail=detail, target_length_mm=target_length_mm
+        best["world"],
+        detail=detail,
+        target_length_mm=target_length_mm,
+        forearm_mm=forearm_mm,
     )
     source_image = images[best["image_index"]]
     if source_image.ndim == 3 and source_image.shape[2] == 4:

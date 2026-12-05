@@ -76,6 +76,26 @@ export function useTraceDrawing() {
   })
 }
 
+export function useHandVideoReconstruction() {
+  return useMutation({
+    mutationFn: (input: {
+      file: File
+      detail: string
+      targetLengthMm: number
+      forearmMm: number
+      maxFrames: number
+    }) => {
+      const form = new FormData()
+      form.append('file', input.file)
+      form.append('detail', input.detail)
+      form.append('target_length_mm', String(input.targetLengthMm))
+      form.append('forearm_mm', String(input.forearmMm))
+      form.append('max_frames', String(input.maxFrames))
+      return api.postForm<HandReconstructionResult>('/photogrammetry/hand/video/reconstruct', form)
+    },
+  })
+}
+
 export function useHandReconstruction() {
   return useMutation({
     mutationFn: (input: {

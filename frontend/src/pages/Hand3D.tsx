@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Hand, ImagePlus, Loader2, X } from 'lucide-react'
+import { Film, Hand, ImagePlus, Loader2, X } from 'lucide-react'
 import { PageHeader } from '../components/common/PageHeader'
 import { DemoBanner } from '../components/common/DemoBanner'
 import { SectionCard } from '../components/common/SectionCard'
@@ -11,16 +11,23 @@ import { ErrorState } from '../components/ui/error-state'
 import { Field, Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
 import { api, describeError } from '../lib/api'
-import { useHandReconstruction } from '../hooks/useConversion'
+import { useHandReconstruction, useHandVideoReconstruction } from '../hooks/useConversion'
 import type { HandReconstructionResult } from '../types/api'
 
 export function Hand3D() {
+  const [mode, setMode] = useState<'photos' | 'video'>('photos')
   const [photos, setPhotos] = useState<Array<{ file: File; url: string }>>([])
+  const [video, setVideo] = useState<File | null>(null)
   const [detail, setDetail] = useState('balanced')
+  const [forearm, setForearm] = useState('120')
+  const [maxFrames, setMaxFrames] = useState('12')
   const [targetLength, setTargetLength] = useState('180')
   const [result, setResult] = useState<HandReconstructionResult | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const reconstruct = useHandReconstruction()
+  const reconstructVideo = useHandVideoReconstruction()
+  const pending = reconstruct.isPending || reconstructVideo.isPending
+  const error = reconstruct.error ?? reconstructVideo.error
   const status = useQuery({
     queryKey: ['hand', 'status'],
     queryFn: () => api.get<{ status: string; landmarks_per_hand: number }>('/photogrammetry/hand/status'),
@@ -46,12 +53,26 @@ export function Hand3D() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!photos.length) return
-    reconstruct.mutate(
+    if (mode === 'photos') {
+      if (!photos.length) return
+      reconstruct.mutate(
+        {
+          files: photos.map((photo) => photo.file),
+          detail,
+          targetLengthMm: Number.parseFloat(targetLength),
+        },
+        { onSuccess: setResult },
+      )
+      return
+    }
+    if (!video) return
+    reconstructVideo.mutate(
       {
-        files: photos.map((photo) => photo.file),
+        file: video,
         detail,
         targetLengthMm: Number.parseFloat(targetLength),
+        forearmMm: Number.parseFloat(forearm),
+        maxFrames: Number.parseInt(maxFrames, 10),
       },
       { onSuccess: setResult },
     )
@@ -66,7 +87,7 @@ export function Hand3D() {
       <PageHeader
         eyebrow="Workspace · Hand reconstruction"
         title="Hand 3D"
-        description="Fit a 21-joint anatomical hand mesh to front, back or sweep photos. Local landmark detection — no paid API."
+        description="Fit a 21-joint anatomical hand and forearm mesh to photos or a sweep video. Local landmark detection — no paid API."
       />
       <DemoBanner
         message="Illustrative anatomical mesh, not a dimensional or medical model. The mesh follows detected joints; hidden tissue is estimated by the anatomical prior."
@@ -74,11 +95,28 @@ export function Hand3D() {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <SectionCard
-          title="Hand photos"
-          description="Upload 2–5 clear photos or extracted sweep frames"
+          title="Hand capture"
+          description="Upload 2–5 photos or one sweep video of the hand and forearm"
           action={status.data?.status === 'ok' ? <Badge tone="ok" dot>Landmarker ready</Badge> : <Badge tone="warn" dot>Landmarker offline</Badge>}
         >
           <form onSubmit={submit} className="space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant={mode === 'photos' ? 'primary' : 'outline'}
+                onClick={() => setMode('photos')}
+              >
+                <ImagePlus className="h-4 w-4" /> Photos
+              </Button>
+              <Button
+                type="button"
+                variant={mode === 'video' ? 'primary' : 'outline'}
+                onClick={() => setMode('video')}
+              >
+                <Film className="h-4 w-4" /> Video sweep
+              </Button>
+            </div>
+
             <input
               ref={inputRef}
               type="file"
@@ -87,17 +125,32 @@ export function Hand3D() {
               className="sr-only"
               onChange={(event) => addPhotos(event.target.files)}
             />
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60"
-            >
-              <ImagePlus className="h-6 w-6 text-accent" />
-              <span className="text-sm text-ink">Choose hand photos</span>
-              <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 2–5 images</span>
-            </button>
+            {mode === 'photos' ? (
+              <button
+                type="button"
+                onClick={() => inputRef.current?.click()}
+                className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60"
+              >
+                <ImagePlus className="h-6 w-6 text-accent" />
+                <span className="text-sm text-ink">Choose hand photos</span>
+                <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 2–5 images</span>
+              </button>
+            ) : (
+              <label className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60">
+                <Film className="h-6 w-6 text-accent" />
+                <span className="text-sm text-ink">Choose a sweep video</span>
+                <span className="text-[11px] text-subtle">MP4, WebM or MOV</span>
+                <input
+                  type="file"
+                  accept="video/*"
+                  className="sr-only"
+                  onChange={(event) => setVideo(event.target.files?.[0] ?? null)}
+                />
+                {video ? <span className="font-mono text-[11px] text-muted">{video.name}</span> : null}
+              </label>
+            )}
 
-            {photos.length ? (
+            {mode === 'photos' && photos.length ? (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {photos.map((photo, index) => (
                   <div key={photo.url} className="relative rounded-lg border border-line bg-surface/50 p-2">
@@ -122,17 +175,43 @@ export function Hand3D() {
                 <option value="ultra">Ultra — ~250 sub</option>
               </Select>
             </Field>
-            <Field label="Target hand length" hint="Millimetres from wrist to middle fingertip">
-              <Input type="number" min="20" max="500" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
-            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Target hand length" hint="Millimetres from wrist to middle fingertip">
+                <Input type="number" min="20" max="500" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
+              </Field>
+              {mode === 'video' ? (
+                <>
+                  <Field label="Forearm length" hint="Millimetres beyond the wrist">
+                    <Input type="number" min="0" max="500" step="10" value={forearm} onChange={(event) => setForearm(event.target.value)} />
+                  </Field>
+                  <Field label="Frames to analyse">
+                    <Input type="number" min="2" max="60" step="1" value={maxFrames} onChange={(event) => setMaxFrames(event.target.value)} />
+                  </Field>
+                </>
+              ) : null}
+            </div>
 
-            {reconstruct.isError ? (
-              <ErrorState title="Hand reconstruction failed" message={describeError(reconstruct.error)} onRetry={() => reconstruct.reset()} />
+            {error ? (
+              <ErrorState
+                title="Hand reconstruction failed"
+                message={describeError(error)}
+                onRetry={() => {
+                  reconstruct.reset()
+                  reconstructVideo.reset()
+                }}
+              />
             ) : null}
 
-            <Button type="submit" disabled={!photos.length || reconstruct.isPending || status.isError}>
-              {reconstruct.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />}
-              {reconstruct.isPending ? 'Building hand…' : 'Generate 3D hand'}
+            <Button
+              type="submit"
+              disabled={
+                (mode === 'photos' ? !photos.length : !video)
+                || pending
+                || status.isError
+              }
+            >
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />}
+              {pending ? 'Building hand…' : 'Generate 3D hand'}
             </Button>
           </form>
         </SectionCard>
@@ -150,7 +229,7 @@ export function Hand3D() {
                 <span>Faces: {result.faces}</span>
                 <span>Hand: {result.hand.handedness}</span>
                 <span>Sub: {result.hand.sub}</span>
-                <span>Source: {result.hand.textured ? 'photo colours' : 'plain'}</span>
+                <span>Source: {result.hand.source ?? (result.hand.textured ? 'photo colours' : 'plain')}</span>
                 <span>Injury flag: {Math.round((result.hand.injury_vertex_ratio ?? 0) * 100)}%</span>
               </div>
               <p className="mt-2 text-[11px] text-subtle">

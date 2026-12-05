@@ -22,6 +22,37 @@ def worker_status() -> dict:
         raise HTTPException(status_code=503, detail=f"photogrammetry worker unavailable: {exc}") from exc
 
 
+@router.post("/hand/video/reconstruct")
+async def hand_video_reconstruct(
+    file: UploadFile = File(..., description="Hand/forearm sweep video"),
+    detail: str = Form("balanced"),
+    target_length_mm: float = Form(180.0, gt=20, le=500),
+    forearm_mm: float = Form(120.0, ge=0, le=500),
+    max_frames: int = Form(12, ge=2, le=60),
+) -> dict:
+    upload = ("file", (file.filename or "sweep.mp4", await file.read(), file.content_type or "video/mp4"))
+    try:
+        async with httpx.AsyncClient(timeout=180.0) as client:
+            response = await client.post(
+                f"{settings.photogrammetry_worker_url}/hand/video/reconstruct",
+                files=[upload],
+                data={
+                    "detail": detail,
+                    "target_length_mm": str(target_length_mm),
+                    "forearm_mm": str(forearm_mm),
+                    "max_frames": str(max_frames),
+                },
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail=f"video hand worker failed: {exc}") from exc
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail=response.text[:300])
+    body = response.json()
+    if "error" in body:
+        raise HTTPException(status_code=400, detail=body["error"])
+    return body
+
+
 @router.get("/hand/status")
 def hand_status() -> dict:
     try:

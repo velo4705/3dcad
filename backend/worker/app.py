@@ -28,6 +28,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from app.convert.camera_pose import orbit_pose
 from app.convert.hand_service import ensure_model, reconstruct_hand
+from app.convert.hand_video import reconstruct_hand_video
 from app.convert.mesh_cleanup import cleanup_glb
 from app.convert.photogrammetry_sfm import reconstruct_known_poses
 
@@ -283,6 +284,39 @@ async def hand_reconstruct(
     try:
         mesh, meta = reconstruct_hand(
             images, detail=detail, target_length_mm=target_length_mm
+        )
+    except (ValueError, RuntimeError) as exc:
+        return {"error": str(exc)}
+    buffer = io.BytesIO()
+    mesh.export(buffer, file_type="glb")
+    return {
+        "status": "completed",
+        "watertight": bool(mesh.is_watertight),
+        "faces": int(len(mesh.faces)),
+        "vertices": int(len(mesh.vertices)),
+        "hand": meta,
+        "artifacts_base64": {"glb": base64.b64encode(buffer.getvalue()).decode("ascii")},
+    }
+
+
+@app.post("/hand/video/reconstruct")
+async def hand_video_reconstruct(
+    file: UploadFile = File(..., description="Hand/forearm sweep video"),
+    detail: str = Form("balanced", description="draft, balanced or ultra"),
+    target_length_mm: float = Form(180.0, gt=20, le=500),
+    forearm_mm: float = Form(120.0, ge=0, le=500),
+    max_frames: int = Form(12, ge=2, le=60),
+) -> dict:
+    content = await file.read()
+    if not content:
+        return {"error": "uploaded video is empty"}
+    try:
+        mesh, meta = reconstruct_hand_video(
+            content,
+            detail=detail,
+            target_length_mm=target_length_mm,
+            forearm_mm=forearm_mm,
+            max_frames=max_frames,
         )
     except (ValueError, RuntimeError) as exc:
         return {"error": str(exc)}

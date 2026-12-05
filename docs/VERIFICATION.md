@@ -321,6 +321,42 @@ Verified: `npm run typecheck` exit 0, `npm run lint` 0 errors,
 `npm run build` succeeded, and the `/cad-converter` page rendered in a browser
 with **0 console errors** once the backend was running.
 
+## Forensic hand/forearm reconstruction — 2026-12-05
+
+Verified after adding photo colour projection, injury colour flags and video
+sweep input. All commands ran from `backend/` with the Nix `LD_LIBRARY_PATH`
+noted above; the frontend commands ran from `frontend/`.
+
+```
+.venv/bin/ruff check app worker tests --output-format concise
+All checks passed!
+
+.venv/bin/pytest -q --no-header
+449 passed, 3 skipped, 52 warnings in 112.50s
+
+npm run typecheck                  exit 0
+npm run lint                       0 errors, 4 pre-existing HMR warnings
+npm run build                      ✓ built in 7.53s
+```
+
+Evidence captured during this pass:
+
+```
+photo hand mesh:   textured=true, colour_sampled_vertices=2141,
+                   watertight=true, GLB loaded visual.kind=vertex
+synthetic red patch: injury_vertex_ratio 0.0 -> 0.011
+video sweep (static hand clip): 12 frames analysed, 24 detections,
+                   watertight=true, source=video-sweep
+blank/cube video:  rejected with "no hand found in the video frames"
+worker HTTP endpoint /hand/video/reconstruct: 200, GLB returned,
+                   4 frames analysed
+```
+
+The injury flag is a colour-only heuristic (strong red or very dark pixels
+inside the detected hand region), not a medical diagnosis or burn measurement.
+The video path fits the strongest detected frame; it is not a tracked multi-view
+scan. Hidden tissue and the forearm are anatomical estimates.
+
 ## Not exercised
 
 - Azure OpenAI / Azure AI Search live connections (no credentials — local mode

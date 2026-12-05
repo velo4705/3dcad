@@ -45,6 +45,7 @@ def build_hand_mesh(
     *,
     detail: str = "balanced",
     target_length_mm: float = 180.0,
+    forearm_mm: float = 0.0,
 ) -> tuple[trimesh.Trimesh, dict]:
     settings = DETAIL_LEVELS.get(detail, DETAIL_LEVELS["balanced"])
     points = prepare_landmarks(world_landmarks, target_length_mm)
@@ -80,6 +81,30 @@ def build_hand_mesh(
             )
             parts.append(segment)
 
+    if forearm_mm > 0:
+        # Extend from the wrist opposite the palm direction. A tapered capsule
+        # keeps the forearm visually plausible without claiming anatomical truth.
+        palm_direction = points[[5, 9, 13, 17]].mean(axis=0)
+        norm = np.linalg.norm(palm_direction)
+        direction = -palm_direction / norm if norm > 1e-6 else np.array([0.0, 1.0, 0.0])
+        wrist = points[0]
+        end = wrist + direction * forearm_mm
+        for fraction in (0.0, 0.5, 1.0):
+            centre = wrist + direction * forearm_mm * fraction
+            radius = 34.0 - 8.0 * fraction
+            sphere = trimesh.creation.icosphere(
+                subdivisions=int(settings["subdivisions"]), radius=radius
+            )
+            sphere.apply_translation(centre)
+            parts.append(sphere)
+        parts.append(
+            trimesh.creation.cylinder(
+                radius=30.0,
+                sections=int(settings["sections"]),
+                segment=np.vstack((wrist, end)),
+            )
+        )
+
     mesh = trimesh.boolean.union(parts, engine="manifold")
     mesh.fix_normals()
     meta = {
@@ -90,5 +115,6 @@ def build_hand_mesh(
         "watertight": bool(mesh.is_watertight),
         "faces": int(len(mesh.faces)),
         "target_length_mm": target_length_mm,
+        "forearm_mm": forearm_mm,
     }
     return mesh, meta
