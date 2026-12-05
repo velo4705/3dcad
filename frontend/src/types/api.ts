@@ -301,6 +301,7 @@ export interface HandReconstructionResult {
     opposite_side?: string
     side_note?: string
     nail_votes?: number
+    background_masked?: boolean
     paired_views?: boolean
     pair_note?: string | null
     textured?: boolean

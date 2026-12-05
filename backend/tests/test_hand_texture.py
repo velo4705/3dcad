@@ -12,7 +12,8 @@ import numpy as np
 import pytest
 import trimesh
 
-from app.convert.hand_service import MODEL_PATH, reconstruct_hand
+from app.convert.hand_service import MODEL_PATH, detect_hands, reconstruct_hand
+from app.convert.hand_silhouette import segment_hand
 from app.convert.hand_texture import injury_mask
 
 SAMPLE = Path(__file__).resolve().parents[1] / "models" / "woman_hands.jpg"
@@ -67,4 +68,30 @@ def test_glb_embeds_source_photo_as_uv_texture() -> None:
     padding = meta["uv_padding_px"]
     height, width = bgr.shape[:2]
     patch = texture[padding:padding + height, padding:padding + width]
-    assert np.array_equal(patch, cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+
+    # Hand pixels survive exactly (check well inside the mask, since GrabCut
+    # boundary pixels can vary slightly between runs); the frame background is
+    # replaced by flat skin, never the scene.
+    assert meta["background_masked"] is True
+    hand_mask = segment_hand(bgr, detect_hands(bgr)[0]["screen"]).astype(bool)
+    interior = hand_mask.copy()
+    for _ in range(3):
+        interior = (
+            interior
+            & np.roll(interior, 1, axis=0)
+            & np.roll(interior, -1, axis=0)
+            & np.roll(interior, 1, axis=1)
+            & np.roll(interior, -1, axis=1)
+        )
+    source = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    assert np.array_equal(patch[interior], source[interior])
+
+    corners = np.concatenate(
+        [
+            patch[:20, :20].reshape(-1, 3),
+            patch[:20, -20:].reshape(-1, 3),
+            patch[-20:, :20].reshape(-1, 3),
+            patch[-20:, -20:].reshape(-1, 3),
+        ]
+    )
+    assert np.unique(corners, axis=0).shape[0] == 1

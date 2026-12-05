@@ -11,7 +11,11 @@ import numpy as np
 import trimesh
 
 from app.convert.hand_mesh import build_hand_mesh
-from app.convert.hand_silhouette import build_silhouette_mesh, classify_visible_side
+from app.convert.hand_silhouette import (
+    build_silhouette_mesh,
+    classify_visible_side,
+    segment_hand,
+)
 from app.convert.hand_texture import colourise_hand, primary_uv_bbox
 
 MODEL_URL = (
@@ -107,13 +111,16 @@ def reconstruct_hand(
     source_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
 
     vertex_uv = None
+    hand_mask = None
     try:
+        hand_mask = segment_hand(source, best["screen"])
         mesh, meta, vertex_uv = build_silhouette_mesh(
             source,
             best["screen"],
             detail=detail,
             target_length_mm=target_length_mm,
             forearm_mm=forearm_mm,
+            mask=hand_mask,
         )
         meta["geometry_fallback"] = None
     except (ValueError, RuntimeError) as exc:
@@ -148,6 +155,7 @@ def reconstruct_hand(
         target_length_mm=target_length_mm,
         vertex_uv=vertex_uv,
         secondary_uv_bbox=secondary_bbox,
+        source_mask=hand_mask,
     )
     side = classify_visible_side(source_rgb, best["screen"])
     if secondary_bbox is not None:

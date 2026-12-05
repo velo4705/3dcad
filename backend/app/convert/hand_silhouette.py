@@ -61,6 +61,18 @@ def segment_hand(image_bgr: np.ndarray, screen_landmarks: list[object]) -> np.nd
     )
     binary = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
 
+    # GrabCut can keep background that resembles skin outside the hand. The
+    # landmark hull, slightly expanded for tissue, is a hard spatial bound.
+    hand_box = np.zeros((height, width), dtype=np.uint8)
+    cv2.fillConvexPoly(hand_box, hull.astype(np.int32), 1)
+    margin = max(6, int(0.05 * float(np.linalg.norm(points[12] - points[0]))))
+    hand_box = cv2.dilate(
+        hand_box,
+        cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * margin + 1, 2 * margin + 1)),
+        iterations=1,
+    )
+    binary &= hand_box
+
     count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, 8)
     if count <= 1:
         raise ValueError("hand segmentation produced no foreground")
@@ -128,6 +140,7 @@ def build_silhouette_mesh(
     detail: str = "balanced",
     target_length_mm: float = 180.0,
     forearm_mm: float = 0.0,
+    mask: np.ndarray | None = None,
 ) -> tuple[trimesh.Trimesh, dict, np.ndarray]:
     """Build a smooth volumetric hand surface matched to the photo outline."""
     height, width = image_bgr.shape[:2]
@@ -136,7 +149,8 @@ def build_silhouette_mesh(
     if hand_pixels <= 1e-3:
         raise ValueError("degenerate hand landmarks")
     settings = DETAIL_RESOLUTION.get(detail, DETAIL_RESOLUTION["balanced"])
-    mask = segment_hand(image_bgr, screen_landmarks)
+    if mask is None:
+        mask = segment_hand(image_bgr, screen_landmarks)
 
     ys, xs = np.nonzero(mask)
     if len(xs) < 100:

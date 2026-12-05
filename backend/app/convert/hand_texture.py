@@ -156,6 +156,7 @@ def colourise_hand(
     target_length_mm: float,
     vertex_uv: np.ndarray | None = None,
     secondary_uv_bbox: tuple[float, float, float, float] | None = None,
+    source_mask: np.ndarray | None = None,
 ) -> tuple[trimesh.Trimesh, dict]:
     """Embed the source photo as a UV base-colour texture on the hand mesh.
 
@@ -222,7 +223,12 @@ def colourise_hand(
     canvas_height = height + 2 * padding
     canvas = np.empty((canvas_height, canvas_width, 3), dtype=np.uint8)
     canvas[:] = skin
-    canvas[padding:padding + height, padding:padding + width] = image_rgb
+    texture_rgb = image_rgb
+    if source_mask is not None and source_mask.shape[:2] == image_rgb.shape[:2]:
+        # Never embed the scene behind the hand; boundary UVs get skin instead.
+        texture_rgb = image_rgb.copy()
+        texture_rgb[~source_mask.astype(bool)] = skin
+    canvas[padding:padding + height, padding:padding + width] = texture_rgb
 
     if vertex_uv is not None:
         pixel_x = np.clip(vertex_uv[:, 0], 0.0, 1.0) * width
@@ -249,6 +255,7 @@ def colourise_hand(
         "textured": True,
         "texture_source": "photo-uv-silhouette" if vertex_uv is not None else "photo-uv",
         "texture_preserves_source_pixels": True,
+        "background_masked": source_mask is not None,
         "paired_views": secondary_uv_bbox is not None,
         "pair_note": (
             "hidden surface textured from the second detected hand view; "

@@ -450,6 +450,14 @@ which is dorsum is **inferred**, and the result says so
 of the upper surface lies in the right-hand view and the lower surface in the
 left-hand view, i.e. they are not mirrored copies of one texture.
 
+Background removal is enforced twice: the GrabCut mask is intersected with the
+expanded landmark hull (so scene background outside the hand is discarded), and
+texture pixels outside that mask are replaced with the hand's own median skin
+colour before the photo is embedded. On `hand_back.jpg` the mask covered 24.7%
+of the frame, and the embedded texture outside it had per-channel standard
+deviation `[0.0, 0.0, 0.0]` versus `[38.9, 48.0, 52.4]` in the original image,
+i.e. no background detail survives.
+
 The injury report now uses the hand region, not the whole frame, and has a
 reporting floor:
 
