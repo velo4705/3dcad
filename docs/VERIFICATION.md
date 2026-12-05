@@ -441,8 +441,14 @@ a skeleton or a slab.
 
 Front/back is reported honestly from one view: visible fingernails can support
 `back (dorsum)`; otherwise the side is `not determined`. The opposite side is
-always labelled `estimated`. There is no pretence that one photo proves both
-sides.
+labelled `estimated`. When the input contains **two detected hand views**, the
+upper surface is textured from one view and the lower surface from the other,
+so both the front and the back are actually present. Which view is palm and
+which is dorsum is **inferred**, and the result says so
+(`paired_views: true`, `side_pair: front+back`,
+`opposite_side: textured-from-second-view`). On `front_back.jpg` the median UV
+of the upper surface lies in the right-hand view and the lower surface in the
+left-hand view, i.e. they are not mirrored copies of one texture.
 
 The injury report now uses the hand region, not the whole frame, and has a
 reporting floor:

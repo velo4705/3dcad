@@ -12,7 +12,7 @@ import trimesh
 
 from app.convert.hand_mesh import build_hand_mesh
 from app.convert.hand_silhouette import build_silhouette_mesh, classify_visible_side
-from app.convert.hand_texture import colourise_hand
+from app.convert.hand_texture import colourise_hand, primary_uv_bbox
 
 MODEL_URL = (
     "https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/"
@@ -125,6 +125,21 @@ def reconstruct_hand(
         )
         meta["geometry_fallback"] = str(exc)
 
+    height, width = source_rgb.shape[:2]
+    secondary = next(
+        (
+            candidate
+            for candidate in candidates[1:]
+            if candidate["image_index"] == best["image_index"]
+        ),
+        None,
+    )
+    secondary_bbox = (
+        primary_uv_bbox(secondary["screen"], width, height)
+        if secondary and vertex_uv is not None
+        else None
+    )
+
     mesh, texture_meta = colourise_hand(
         mesh,
         image_rgb=source_rgb,
@@ -132,15 +147,30 @@ def reconstruct_hand(
         screen_landmarks=best["screen"],
         target_length_mm=target_length_mm,
         vertex_uv=vertex_uv,
+        secondary_uv_bbox=secondary_bbox,
     )
     side = classify_visible_side(source_rgb, best["screen"])
+    if secondary_bbox is not None:
+        # Two views of one hand in a single frame: each surface is textured
+        # from its own view. Which view is palm vs dorsum is inferred.
+        side.update({
+            "visible_side": "both",
+            "side_pair": "front+back",
+            "side_confidence": "paired-views-inferred",
+            "opposite_side": "textured-from-second-view",
+        })
     meta.update({
         "handedness": best["handedness"],
         "detections": len(candidates),
         "input_images": len(images),
         "source_image": best["image_index"],
         **side,
-        "side_note": "Only the photographed side is observed; the opposite side is estimated.",
+        "side_note": (
+            "Both photographed sides are textured from paired views; front/back "
+            "assignment is inferred."
+            if secondary_bbox is not None
+            else "Only the photographed side is observed; the opposite side is estimated."
+        ),
         **texture_meta,
     })
     return mesh, meta

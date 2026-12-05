@@ -108,7 +108,10 @@ def inflate_hand(mask: np.ndarray, half_thickness: float, z_scale: float) -> tri
         (
             vertices[:, 1] - pad,
             vertices[:, 0] - pad,
-            vertices[:, 2],
+            # marching_cubes returns index-space coordinates: slice 0 is the
+            # first z value, which we generated at -z_limit. Re-centre so the
+            # surface straddles z = 0 and the underside is actually negative.
+            vertices[:, 2] - z_limit,
         )
     )
     mesh = trimesh.Trimesh(vertices=points, faces=faces, process=True)

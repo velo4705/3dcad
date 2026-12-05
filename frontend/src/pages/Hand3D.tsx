@@ -246,17 +246,22 @@ export function Hand3D() {
                 </span>
                 <span>
                   Visible side:{' '}
-                  {result.hand.visible_side === 'front'
-                    ? 'front (palm)'
-                    : result.hand.visible_side === 'back'
-                      ? 'back (dorsum)'
-                      : 'not determined'}
+                  {result.hand.visible_side === 'both'
+                    ? 'front + back (two views)'
+                    : result.hand.visible_side === 'front'
+                      ? 'front (palm)'
+                      : result.hand.visible_side === 'back'
+                        ? 'back (dorsum)'
+                        : 'not determined'}
                 </span>
               </div>
               <p className="mt-2 text-[11px] text-subtle">
                 {result.hand.landmarks} landmarks · {result.hand.detections} detection(s) ·{' '}
-                {result.hand.detail} detail. Opposite side is estimated. Colour flags are visual
-                triage only, not a medical finding.
+                {result.hand.detail} detail.{' '}
+                {result.hand.paired_views
+                  ? 'Opposite side textured from the second view (assignment inferred).'
+                  : 'Opposite side is estimated.'}{' '}
+                Colour flags are visual triage only, not a medical finding.
               </p>
             </>
           ) : (

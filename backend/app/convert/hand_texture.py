@@ -54,6 +54,39 @@ def project_points(
     return design @ coefficients
 
 
+def primary_uv_bbox(
+    screen_landmarks: list[object], width: int, height: int
+) -> tuple[float, float, float, float]:
+    """Normalised UV bounds (u0, v0, u1, v1) of a detected hand."""
+    xs = [point.x for point in screen_landmarks]
+    ys = [point.y for point in screen_landmarks]
+    return (min(xs), 1.0 - max(ys), max(xs), 1.0 - min(ys))
+
+
+def _map_underside_to_second_view(
+    vertex_uv: np.ndarray,
+    mesh: trimesh.Trimesh,
+    primary: tuple[float, float, float, float],
+    secondary: tuple[float, float, float, float],
+) -> np.ndarray:
+    """Texture the hidden surface from a second detected hand view.
+
+    Assignment of which view is palm and which is dorsum is inferred, not
+    proven, so callers must label it as such.
+    """
+    mapped = vertex_uv.copy()
+    underside = mesh.vertices[:, 2] < 0
+    if not underside.any():
+        return mapped
+    width_u = max(primary[2] - primary[0], 1e-6)
+    height_v = max(primary[3] - primary[1], 1e-6)
+    local_u = (vertex_uv[:, 0] - primary[0]) / width_u
+    local_v = (vertex_uv[:, 1] - primary[1]) / height_v
+    mapped[underside, 0] = secondary[0] + local_u[underside] * (secondary[2] - secondary[0])
+    mapped[underside, 1] = secondary[1] + local_v[underside] * (secondary[3] - secondary[1])
+    return mapped
+
+
 def injury_mask(image_rgb: np.ndarray, roi: np.ndarray | None = None) -> np.ndarray:
     """Flag redder-than-local-skin regions inside the hand ROI.
 
@@ -122,6 +155,7 @@ def colourise_hand(
     screen_landmarks: list[object],
     target_length_mm: float,
     vertex_uv: np.ndarray | None = None,
+    secondary_uv_bbox: tuple[float, float, float, float] | None = None,
 ) -> tuple[trimesh.Trimesh, dict]:
     """Embed the source photo as a UV base-colour texture on the hand mesh.
 
@@ -151,6 +185,13 @@ def colourise_hand(
     if vertex_uv is not None:
         # Silhouette meshes carry exact image UVs; sample the same pixels for
         # texture and injury metadata so the flag matches what is visible.
+        if secondary_uv_bbox is not None:
+            vertex_uv = _map_underside_to_second_view(
+                vertex_uv,
+                mesh,
+                primary_uv_bbox(screen_landmarks, width, height),
+                secondary_uv_bbox,
+            )
         sample_x = np.clip(vertex_uv[:, 0], 0.0, 1.0) * width
         sample_y = np.clip(1.0 - vertex_uv[:, 1], 0.0, 1.0) * height
     else:
@@ -208,6 +249,13 @@ def colourise_hand(
         "textured": True,
         "texture_source": "photo-uv-silhouette" if vertex_uv is not None else "photo-uv",
         "texture_preserves_source_pixels": True,
+        "paired_views": secondary_uv_bbox is not None,
+        "pair_note": (
+            "hidden surface textured from the second detected hand view; "
+            "front/back assignment is inferred"
+            if secondary_uv_bbox is not None
+            else None
+        ),
         "texture_size": [canvas_width, canvas_height],
         "uv_padding_px": padding,
         "colour_sampled_vertices": int(inside.sum()),

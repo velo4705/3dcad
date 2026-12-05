@@ -295,11 +295,14 @@ export interface HandReconstructionResult {
     thickness_mm?: number
     silhouette_outline_points?: number
     silhouette_area_px?: number
-    visible_side?: 'front' | 'back' | 'unknown'
+    visible_side?: 'front' | 'back' | 'both' | 'unknown'
+    side_pair?: string
     side_confidence?: string
     opposite_side?: string
     side_note?: string
     nail_votes?: number
+    paired_views?: boolean
+    pair_note?: string | null
     textured?: boolean
     texture_source?: string
     texture_preserves_source_pixels?: boolean

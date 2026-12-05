@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 
 from app.convert.hand_service import MODEL_PATH, detect_hands, reconstruct_hand
@@ -48,8 +49,17 @@ def test_external_hand_sample(case: dict) -> None:
     assert meta["landmarks"] == 21
     assert meta["textured"] is True
     assert meta["texture_source"].startswith("photo-uv")
-    assert meta["visible_side"] in {"front", "back", "unknown"}
-    assert meta["opposite_side"] == "estimated"
+    assert meta["visible_side"] in {"front", "back", "both", "unknown"}
+    assert meta["opposite_side"] in {"estimated", "textured-from-second-view"}
+    if case["name"] == "front_back":
+        assert meta["paired_views"] is True
+        assert meta["side_pair"] == "front+back"
+        uv = np.asarray(mesh.visual.uv)
+        z = mesh.vertices[:, 2]
+        top_u = float(np.median(uv[z > 0, 0]))
+        bottom_u = float(np.median(uv[z < 0, 0]))
+        # Each surface samples its own view rather than mirroring one view.
+        assert abs(top_u - bottom_u) > 0.1
     assert meta["texture_preserves_source_pixels"] is True
 
     if "expect_injury_roi_min" in case:
