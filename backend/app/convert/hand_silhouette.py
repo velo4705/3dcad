@@ -1,9 +1,10 @@
-"""Silhouette-based hand geometry from a single photograph.
+"""Volumetric hand surface from a single photograph.
 
-The mesh follows the **segmented outline of the hand in the image**, not a
-landmark skeleton. Landmarks are used only to seed segmentation, set millimetre
-scale and add a forearm when requested. The visible side is reported honestly:
-a single view cannot prove both palm and dorsum.
+The mesh follows the **segmented outline of the hand in the image** and is
+inflated into a smooth closed surface whose local thickness follows the
+distance to that outline: thick through the palm, thinner through fingers and
+at the edges. Landmarks seed segmentation and set millimetre scale. The visible
+side is reported honestly: a single view cannot prove both palm and dorsum.
 """
 
 from __future__ import annotations
@@ -11,12 +12,17 @@ from __future__ import annotations
 import cv2
 import numpy as np
 import trimesh
-from shapely import constrained_delaunay_triangles
-from shapely.geometry import Polygon
+from skimage.measure import marching_cubes
 
 FINGERTIPS = (4, 8, 12, 16, 20)
 FINGER_PREVIOUS = (3, 7, 11, 15, 19)
 PALM_KNUCKLES = (5, 9, 13, 17)
+
+DETAIL_RESOLUTION = {
+    "draft": {"long_side": 160, "z_scale": 1.0},
+    "balanced": {"long_side": 224, "z_scale": 1.3},
+    "ultra": {"long_side": 288, "z_scale": 1.6},
+}
 
 
 def landmark_pixels(screen_landmarks: list[object], width: int, height: int) -> np.ndarray:
@@ -64,67 +70,51 @@ def segment_hand(image_bgr: np.ndarray, screen_landmarks: list[object]) -> np.nd
     return cv2.morphologyEx(result, cv2.MORPH_CLOSE, kernel)
 
 
-def _resample_closed(points: np.ndarray, spacing: float) -> np.ndarray:
-    """Resample a closed polyline at approximately uniform arc-length spacing."""
-    closed = np.vstack((points, points[:1]))
-    segments = np.linalg.norm(np.diff(closed, axis=0), axis=1)
-    total = float(segments.sum())
-    if total <= 1e-6:
-        return points
-    count = max(12, min(800, int(round(total / max(spacing, 0.5)))))
-    cumulative = np.concatenate(([0.0], np.cumsum(segments)))
-    targets = np.linspace(0.0, total, count, endpoint=False)
-    sampled = []
-    for target in targets:
-        index = min(int(np.searchsorted(cumulative, target, side="right") - 1), len(segments) - 1)
-        fraction = (target - cumulative[index]) / max(segments[index], 1e-9)
-        sampled.append(closed[index] * (1 - fraction) + closed[index + 1] * fraction)
-    return np.array(sampled)
+def inflate_hand(mask: np.ndarray, half_thickness: float, z_scale: float) -> trimesh.Trimesh:
+    """Build a smooth closed surface from an outline and a thickness field.
 
+    The implicit field is ``F(x, y, z) = t(x, y) - |z|`` where ``t`` grows with
+    the distance to the outline. Marching cubes at ``F = 0`` yields rounded
+    fingers, a full palm and a closed shell.
+    """
+    inside = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
+    outside = cv2.distanceTransform(1 - mask, cv2.DIST_L2, 5)
+    signed = inside - outside
+    thickness = half_thickness * np.tanh(
+        np.maximum(signed, 0.0) / max(half_thickness, 1e-3)
+    )
 
-def _prism(polygon: Polygon, height: float) -> trimesh.Trimesh:
-    """Extrude a shapely polygon without optional triangulation packages."""
-    rings = list(polygon.exterior.coords)[:-1]
-    if len(rings) < 3:
-        raise ValueError("hand outline has fewer than three points")
-    lookup = {
-        (round(float(x), 4), round(float(y), 4)): index
-        for index, (x, y) in enumerate(rings)
-    }
-    triangles = []
-    for triangle in constrained_delaunay_triangles(polygon).geoms:
-        coords = list(triangle.exterior.coords)[:-1]
-        if len(coords) != 3:
-            continue
-        try:
-            triangles.append([lookup[(round(float(x), 4), round(float(y), 4))] for x, y in coords])
-        except KeyError:
-            continue
-    if len(triangles) < 1:
-        raise ValueError("hand outline could not be triangulated")
+    # Pad in every direction so the closed surface never touches the volume
+    # boundary; marching cubes would otherwise leave it open at the outline.
+    pad = 3
+    signed = np.pad(signed, pad, mode="constant", constant_values=-pad)
+    thickness = np.pad(thickness, pad, mode="constant", constant_values=0.0)
+    z_limit = half_thickness * 1.12
+    slices = int(np.clip(round(2 * z_limit * z_scale) + 3, 17, 161))
+    z_values = np.linspace(-z_limit, z_limit, slices)
+    dz = float(z_values[1] - z_values[0])
+    # Intersect the inflated body with the silhouette: the signed distance term
+    # closes the shell at the outline even where fingers are thinner than a voxel.
+    field = np.minimum(
+        signed[:, :, None],
+        thickness[:, :, None] - np.abs(z_values)[None, None, :],
+    )
 
-    count = len(rings)
-    vertices = np.vstack(
+    if field.max() <= 0:
+        raise ValueError("hand thickness field is empty")
+    vertices, faces, _, _ = marching_cubes(field, level=0.0, spacing=(1.0, 1.0, dz))
+    # marching_cubes indexes the volume as (row, column, depth) = (y, x, z).
+    points = np.column_stack(
         (
-            np.column_stack((np.array(rings), np.zeros(count))),
-            np.column_stack((np.array(rings), np.full(count, height))),
+            vertices[:, 1] - pad,
+            vertices[:, 0] - pad,
+            vertices[:, 2],
         )
     )
-    top = np.array(triangles, dtype=int)
-    bottom = top[:, ::-1]
-    faces = [bottom, top + count]
-    for index in range(count):
-        next_index = (index + 1) % count
-        faces.append(
-            [
-                [index, next_index, next_index + count],
-                [index, next_index + count, index + count],
-            ]
-        )
-    mesh = trimesh.Trimesh(
-        vertices=vertices, faces=np.vstack([bottom, top + count, *faces[2:]])
-    )
+    mesh = trimesh.Trimesh(vertices=points, faces=faces, process=True)
     mesh.fix_normals()
+    if not mesh.is_watertight or len(mesh.faces) < 100:
+        raise ValueError("volumetric hand surface was not watertight")
     return mesh
 
 
@@ -136,41 +126,50 @@ def build_silhouette_mesh(
     target_length_mm: float = 180.0,
     forearm_mm: float = 0.0,
 ) -> tuple[trimesh.Trimesh, dict, np.ndarray]:
-    """Build a watertight extruded mesh matching the photo's hand silhouette."""
+    """Build a smooth volumetric hand surface matched to the photo outline."""
     height, width = image_bgr.shape[:2]
     points = landmark_pixels(screen_landmarks, width, height)
     hand_pixels = float(np.linalg.norm(points[12] - points[0]))
     if hand_pixels <= 1e-3:
         raise ValueError("degenerate hand landmarks")
+    settings = DETAIL_RESOLUTION.get(detail, DETAIL_RESOLUTION["balanced"])
     mask = segment_hand(image_bgr, screen_landmarks)
 
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    if not contours:
-        raise ValueError("hand silhouette not found")
-    contour = max(contours, key=cv2.contourArea)
-    if cv2.contourArea(contour) < 100:
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 100:
         raise ValueError("hand silhouette is too small")
-    epsilon = {"draft": 0.006, "balanced": 0.003, "ultra": 0.0015}.get(detail, 0.003)
-    simplified = cv2.approxPolyDP(contour, epsilon * cv2.arcLength(contour, True), True)
-    spacing = {"draft": 6.0, "balanced": 3.5, "ultra": 2.0}.get(detail, 3.5)
-    outline = _resample_closed(simplified.reshape(-1, 2).astype(float), spacing)
-    polygon = Polygon(outline)
-    if not polygon.is_valid:
-        polygon = polygon.buffer(0)
-    if polygon.is_empty or polygon.area < 100:
-        raise ValueError("invalid hand silhouette")
+    pad = 6
+    x0, x1 = max(0, xs.min() - pad), min(width, xs.max() + pad + 1)
+    y0, y1 = max(0, ys.min() - pad), min(height, ys.max() + pad + 1)
+    crop = mask[y0:y1, x0:x1]
 
-    scale = target_length_mm / hand_pixels
-    thickness_pixels = 0.18 * hand_pixels
-    mesh = _prism(polygon, thickness_pixels)
+    long_side = max(crop.shape)
+    resolution = float(settings["long_side"])
+    scale_xy = resolution / long_side if long_side > resolution else 1.0
+    target_w = max(8, int(round(crop.shape[1] * scale_xy)))
+    target_h = max(8, int(round(crop.shape[0] * scale_xy)))
+    resized = cv2.resize(crop, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+
+    half_thickness = 0.09 * hand_pixels * scale_xy
+    mesh = inflate_hand(resized, half_thickness, float(settings["z_scale"]))
+
+    # Back to original image pixels for UVs and for the millimetre transform.
+    mesh.vertices[:, 0] = mesh.vertices[:, 0] / scale_xy + x0
+    mesh.vertices[:, 1] = mesh.vertices[:, 1] / scale_xy + y0
+    mesh.vertices[:, 2] = mesh.vertices[:, 2] / scale_xy
+
+    uv = np.column_stack(
+        (mesh.vertices[:, 0] / width, 1.0 - mesh.vertices[:, 1] / height)
+    )
 
     if forearm_mm > 0:
+        scale_mm = target_length_mm / hand_pixels
         palm_direction = points[list(PALM_KNUCKLES)].mean(axis=0) - points[0]
         norm = np.linalg.norm(palm_direction)
         direction = -palm_direction / norm if norm > 1e-6 else np.array([0.0, -1.0])
-        wrist = np.array([points[0][0], points[0][1], thickness_pixels / 2])
+        wrist = np.array([points[0][0], points[0][1], 0.0])
         direction_3d = np.array([direction[0], direction[1], 0.0])
-        end = wrist + direction_3d * (forearm_mm / scale)
+        end = wrist + direction_3d * (forearm_mm / scale_mm)
         radius = 0.13 * hand_pixels
         parts = [mesh]
         for fraction in (0.0, 0.5, 1.0):
@@ -178,7 +177,9 @@ def build_silhouette_mesh(
                 subdivisions=2 if detail != "draft" else 1,
                 radius=radius * (1.0 - 0.15 * fraction),
             )
-            sphere.apply_translation(wrist + direction_3d * (forearm_mm / scale) * fraction)
+            sphere.apply_translation(
+                wrist + direction_3d * (forearm_mm / scale_mm) * fraction
+            )
             parts.append(sphere)
         parts.append(
             trimesh.creation.cylinder(
@@ -189,30 +190,32 @@ def build_silhouette_mesh(
         )
         mesh = trimesh.boolean.union(parts, engine="manifold")
         mesh.fix_normals()
-
-    uv = np.column_stack(
-        (mesh.vertices[:, 0] / width, 1.0 - mesh.vertices[:, 1] / height)
-    )
+        if len(mesh.vertices) != len(uv):
+            uv = np.column_stack(
+                (mesh.vertices[:, 0] / width, 1.0 - mesh.vertices[:, 1] / height)
+            )
 
     translate = np.eye(4)
     translate[0, 3] = -points[0, 0]
     translate[1, 3] = -points[0, 1]
-    translate[2, 3] = -thickness_pixels / 2
-    scale_matrix = np.diag((scale, -scale, scale, 1.0))
+    translate[2, 3] = 0.0
+    scale_mm = target_length_mm / hand_pixels
+    scale_matrix = np.diag((scale_mm, -scale_mm, scale_mm, 1.0))
     mesh.apply_transform(scale_matrix @ translate)
     mesh.fix_normals()
 
     meta = {
-        "engine": "photo-silhouette",
-        "detail": detail if detail in ("draft", "balanced", "ultra") else "balanced",
+        "engine": "photo-volume",
+        "detail": detail if detail in DETAIL_RESOLUTION else "balanced",
         "landmarks": len(points),
         "watertight": bool(mesh.is_watertight),
         "faces": int(len(mesh.faces)),
+        "vertices": int(len(mesh.vertices)),
         "target_length_mm": target_length_mm,
         "forearm_mm": forearm_mm,
-        "silhouette_outline_points": int(len(outline)),
-        "silhouette_area_px": int(cv2.contourArea(contour)),
-        "thickness_mm": round(float(thickness_pixels * scale), 2),
+        "silhouette_area_px": int(crop.sum()),
+        "volume_resolution": [target_w, target_h],
+        "thickness_mm": round(float(2 * half_thickness * scale_mm), 2),
     }
     return mesh, meta, uv
 

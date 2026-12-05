@@ -87,10 +87,10 @@ export function Hand3D() {
       <PageHeader
         eyebrow="Workspace · Hand reconstruction"
         title="Hand 3D"
-        description="Match a textured 3D surface to the hand outline in a photo or sweep video. Local segmentation and landmarks — no paid API."
+        description="Build a smooth textured 3D hand surface from a photo or sweep video. Local segmentation and landmarks — no paid API."
       />
       <DemoBanner
-        message="Photo-matched silhouette mesh, not a dimensional or medical model. Only the photographed side is observed; the opposite side is estimated. Source pixels are the texture, and suspected spots are reported separately, never repainted."
+        message="Photo-matched volumetric surface, not a dimensional or medical model. Only the photographed side is observed; the opposite side is estimated. Source pixels are the texture, and suspected spots are reported separately, never repainted."
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -218,7 +218,7 @@ export function Hand3D() {
 
         <SectionCard
           title="3D hand"
-          description="Watertight mesh matched to the photographed hand outline"
+          description="Watertight surface matched to the photographed hand"
           action={result ? <Badge tone="ok" dot>Preview ready</Badge> : undefined}
         >
           {result ? (

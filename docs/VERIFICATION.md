@@ -418,20 +418,26 @@ Live browser check with the same photo showed `Texture: source pixels`,
 `Preview ready` and **0 console errors**. Suspected spots are now reported as
 metadata only; they never replace source pixels.
 
-### Hand geometry: silhouette matching
+### Hand geometry: photo-volume surface
 
 The first renderer showed a flat triangular palm with fingers radiating from
 the wrist. That was fixed in `hand_mesh.py`, but the result was still a
-landmark skeleton rather than the hand in the photograph. The hand path now
-segments the photographed outline with GrabCut (seeded by MediaPipe landmarks),
-resamples it by detail level, and extrudes it into a watertight mesh
-(`app/convert/hand_silhouette.py`). Landmarks only set millimetre scale and
-seed the segmentation. A landmark mesh remains as an explicit fallback, and
-`geometry_fallback` records why it was used.
+landmark skeleton rather than the hand in the photograph. A first silhouette
+extrusion matched the outline but was a flat block.
+
+The hand path now segments the photographed outline with GrabCut (seeded by
+MediaPipe landmarks) and inflates a smooth closed surface from it: an implicit
+field `t(x, y) - |z|`, where local half-thickness `t` grows with distance to the
+edge, is meshed with marching cubes
+(`app/convert/hand_silhouette.py`). The palm is full, fingers taper and edges
+round off. Landmarks only set millimetre scale and seed segmentation. A
+landmark mesh remains as an explicit fallback, and `geometry_fallback` records
+why it was used.
 
 Headless GLB previews were rendered for an open hand and a burn photo:
-`watertight true`, `engine photo-silhouette`, and the rendered outline follows
-the source hand rather than a skeleton.
+`watertight true`, `engine photo-volume`, ~165k faces at Balanced, and the
+rendered surface is a rounded 3D hand following the source outline rather than
+a skeleton or a slab.
 
 Front/back is reported honestly from one view: visible fingernails can support
 `back (dorsum)`; otherwise the side is `not determined`. The opposite side is

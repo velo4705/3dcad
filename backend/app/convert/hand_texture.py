@@ -155,19 +155,14 @@ def colourise_hand(
         sample_y = np.clip(1.0 - vertex_uv[:, 1], 0.0, 1.0) * height
     else:
         sample_x, sample_y = projected[:, 0], projected[:, 1]
-    map_x = sample_x.astype(np.float32).reshape(-1, 1)
-    map_y = sample_y.astype(np.float32).reshape(-1, 1)
 
     roi = landmark_roi(screen_landmarks, width, height)
     image_injury = injury_mask(image_rgb, roi)
-    sampled_injury = cv2.remap(
-        image_injury.astype(np.uint8),
-        map_x,
-        map_y,
-        cv2.INTER_NEAREST,
-        borderMode=cv2.BORDER_CONSTANT,
-        borderValue=0,
-    ).reshape(-1) > 0
+    # Nearest-neighbour lookup instead of cv2.remap: volumetric meshes can have
+    # more than SHRT_MAX vertices, which remap rejects.
+    sample_xi = np.clip(np.round(sample_x).astype(int), 0, width - 1)
+    sample_yi = np.clip(np.round(sample_y).astype(int), 0, height - 1)
+    sampled_injury = image_injury[sample_yi, sample_xi]
     inside = (
         (sample_x >= 0) & (sample_x < width)
         & (sample_y >= 0) & (sample_y < height)
