@@ -47,3 +47,5 @@ def test_reconstruct_hand_from_sample() -> None:
     assert mesh.is_watertight
     assert meta["landmarks"] == 21
     assert meta["engine"] == "landmark-parametric"
+    assert meta["textured"] is True
+    assert "injury_vertex_ratio" in meta

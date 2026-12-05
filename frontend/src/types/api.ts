@@ -290,6 +290,11 @@ export interface HandReconstructionResult {
     watertight: boolean
     faces: number
     target_length_mm: number
+    textured?: boolean
+    injury_pixel_ratio?: number
+    injury_vertex_ratio?: number
+    injury_basis?: string
+    source_image?: number
   }
   artifacts_base64: { glb: string }
 }

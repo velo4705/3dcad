@@ -150,10 +150,12 @@ export function Hand3D() {
                 <span>Faces: {result.faces}</span>
                 <span>Hand: {result.hand.handedness}</span>
                 <span>Sub: {result.hand.sub}</span>
+                <span>Source: {result.hand.textured ? 'photo colours' : 'plain'}</span>
+                <span>Injury flag: {Math.round((result.hand.injury_vertex_ratio ?? 0) * 100)}%</span>
               </div>
               <p className="mt-2 text-[11px] text-subtle">
                 {result.hand.landmarks} landmarks · {result.hand.detections} detection(s) ·{' '}
-                {result.hand.detail} detail
+                {result.hand.detail} detail. Colour flags are visual triage only, not a medical finding.
               </p>
             </>
           ) : (

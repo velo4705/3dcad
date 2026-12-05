@@ -11,6 +11,7 @@ import numpy as np
 import trimesh
 
 from app.convert.hand_mesh import build_hand_mesh
+from app.convert.hand_texture import colourise_hand
 
 MODEL_URL = (
     "https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/"
@@ -70,6 +71,7 @@ def detect_hands(image: np.ndarray) -> list[dict]:
         )
         hands.append({
             "world": list(world),
+            "screen": list(screen),
             "bbox_area": bbox_area,
             "handedness": handedness,
             "landmarks": len(world),
@@ -85,8 +87,10 @@ def reconstruct_hand(
 ) -> tuple[trimesh.Trimesh, dict]:
     """Detect hands and build a parametric mesh from the strongest detection."""
     candidates: list[dict] = []
-    for image in images:
-        candidates.extend(detect_hands(image))
+    for image_index, image in enumerate(images):
+        for hand in detect_hands(image):
+            hand["image_index"] = image_index
+            candidates.append(hand)
     if not candidates:
         raise ValueError("no hand found in the uploaded photos")
     best = candidates[0]
@@ -95,9 +99,25 @@ def reconstruct_hand(
     mesh, meta = build_hand_mesh(
         best["world"], detail=detail, target_length_mm=target_length_mm
     )
+    source_image = images[best["image_index"]]
+    if source_image.ndim == 3 and source_image.shape[2] == 4:
+        source_image = source_image[:, :, :3]
+    if source_image.ndim == 2:
+        source_image = cv2.cvtColor(source_image, cv2.COLOR_GRAY2RGB)
+    else:
+        source_image = cv2.cvtColor(source_image, cv2.COLOR_BGR2RGB)
+    mesh, texture_meta = colourise_hand(
+        mesh,
+        image_rgb=source_image,
+        world_landmarks=best["world"],
+        screen_landmarks=best["screen"],
+        target_length_mm=target_length_mm,
+    )
     meta.update({
         "handedness": best["handedness"],
         "detections": len(candidates),
         "input_images": len(images),
+        "source_image": best["image_index"],
+        **texture_meta,
     })
     return mesh, meta
