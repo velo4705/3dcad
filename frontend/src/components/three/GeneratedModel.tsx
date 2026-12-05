@@ -11,9 +11,9 @@ import {
   type ReactNode,
 } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { ContactShadows, Grid, Html, OrbitControls, useGLTF } from '@react-three/drei'
+import { ContactShadows, Grid, OrbitControls, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
-import { AlertTriangle, Box, Loader2, RotateCcw } from 'lucide-react'
+import { AlertTriangle, Box, RotateCcw } from 'lucide-react'
 import { resolveApiUrl } from '../../lib/api'
 import { cn, formatNumber } from '../../lib/utils'
 
@@ -180,16 +180,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
             <pointLight position={[-4, 3, 4]} intensity={14} color="#e0793b" distance={18} />
 
             {url ? (
-            <Suspense
-              fallback={
-                <Html center>
-                  <div className="flex items-center gap-2 whitespace-nowrap rounded-md border border-line-strong bg-canvas/90 px-3 py-2 text-xs text-muted shadow-lg">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-                    Loading generated model…
-                  </div>
-                </Html>
-              }
-            >
+            <Suspense fallback={null}>
               <GeneratedMesh url={resolvedUrl} zRatio={zRatio} />
             </Suspense>
             ) : null}

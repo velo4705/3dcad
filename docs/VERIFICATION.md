@@ -437,6 +437,25 @@ Live browser check with the same open-hand photo:
 Preview ready · Watertight: true · Faces: 3204 · 0 console errors
 ```
 
+### Playwright visual verification (2026-12-05)
+
+A real Playwright/Firefox session drove the local Vite app and captured
+screenshots to `/tmp/opencode/`:
+
+```text
+pw_hand_back.png  open-hand photo  → recognisable textured hand,
+                                     fingers from knuckles, ring and nails visible
+pw_burn_only.png  burn photo       → curled hand, pink burn texture preserved,
+                                     Spots flagged: 6%
+pw_video.png      video sweep      → hand + forearm, Source: video-sweep,
+                                     Texture: source pixels
+```
+
+A React/R3F root-unmount warning reappeared only when regenerating a second
+result in one page. The remaining `Html` suspense fallback was removed from
+`GeneratedModel.tsx`; the same two-upload sequence then reported **0 console
+errors**. Screenshots are diagnostic artifacts in `/tmp`, not committed assets.
+
 Curled or fist poses still reconstruct as curled poses; the mesh quality
 depends on how much of the hand is visible to the landmarker.
 
