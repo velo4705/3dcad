@@ -282,7 +282,7 @@ export interface HandReconstructionResult {
   hand: {
     engine: string
     detail: string
-    sub: number
+    sub?: number
     landmarks: number
     handedness: string
     detections: number
@@ -290,18 +290,29 @@ export interface HandReconstructionResult {
     watertight: boolean
     faces: number
     target_length_mm: number
+    forearm_mm?: number
+    geometry_fallback?: string | null
+    thickness_mm?: number
+    silhouette_outline_points?: number
+    silhouette_area_px?: number
+    visible_side?: 'front' | 'back' | 'unknown'
+    side_confidence?: string
+    opposite_side?: string
+    side_note?: string
+    nail_votes?: number
     textured?: boolean
     texture_source?: string
     texture_preserves_source_pixels?: boolean
     injury_pixel_ratio?: number
     injury_vertex_ratio?: number
+    injury_roi_ratio?: number
+    injury_flag?: 'none' | 'possible'
     injury_basis?: string
     source_image?: number
     source?: string
     video_frames_analysed?: number
     video_hand_detections?: number
     sweep_best_frame_area?: number
-    forearm_mm?: number
   }
   artifacts_base64: { glb: string }
 }

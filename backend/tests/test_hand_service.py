@@ -46,6 +46,8 @@ def test_reconstruct_hand_from_sample() -> None:
     mesh, meta = reconstruct_hand([image], detail="draft")
     assert mesh.is_watertight
     assert meta["landmarks"] == 21
-    assert meta["engine"] == "landmark-parametric"
+    assert meta["engine"] in {"photo-silhouette", "landmark-parametric"}
+    assert meta["visible_side"] in {"front", "back", "unknown"}
+    assert meta["opposite_side"] == "estimated"
     assert meta["textured"] is True
     assert "injury_vertex_ratio" in meta

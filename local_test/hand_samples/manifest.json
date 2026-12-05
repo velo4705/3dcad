@@ -59,7 +59,7 @@
     "license": "CC BY-SA 3.0",
     "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
     "expect_hand": true,
-    "expect_injury_ratio_min": 0.03,
+    "expect_injury_roi_min": 0.02,
     "note": "Curled hand with visible red burn; source pixels must be preserved."
   },
   {

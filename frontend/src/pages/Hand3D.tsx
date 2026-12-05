@@ -87,10 +87,10 @@ export function Hand3D() {
       <PageHeader
         eyebrow="Workspace · Hand reconstruction"
         title="Hand 3D"
-        description="Fit a 21-joint anatomical hand and forearm mesh to photos or a sweep video. Local landmark detection — no paid API."
+        description="Match a textured 3D surface to the hand outline in a photo or sweep video. Local segmentation and landmarks — no paid API."
       />
       <DemoBanner
-        message="Illustrative anatomical mesh, not a dimensional or medical model. Source photo pixels are embedded as the surface texture; visible spots stay as photographed. Suspected areas are reported separately, never repainted onto the texture."
+        message="Photo-matched silhouette mesh, not a dimensional or medical model. Only the photographed side is observed; the opposite side is estimated. Source pixels are the texture, and suspected spots are reported separately, never repainted."
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -218,7 +218,7 @@ export function Hand3D() {
 
         <SectionCard
           title="3D hand"
-          description="Watertight anatomical mesh fitted to detected joints"
+          description="Watertight mesh matched to the photographed hand outline"
           action={result ? <Badge tone="ok" dot>Preview ready</Badge> : undefined}
         >
           {result ? (
@@ -228,7 +228,7 @@ export function Hand3D() {
                 <span>Watertight: {String(result.watertight)}</span>
                 <span>Faces: {result.faces}</span>
                 <span>Hand: {result.hand.handedness}</span>
-                <span>Sub: {result.hand.sub}</span>
+                {result.hand.sub ? <span>Sub: {result.hand.sub}</span> : null}
                 <span>Source: {result.hand.source ?? 'photo'}</span>
                 <span>
                   Texture:{' '}
@@ -238,11 +238,25 @@ export function Hand3D() {
                       ? 'photo colours'
                       : 'plain'}
                 </span>
-                <span>Spots flagged: {Math.round((result.hand.injury_vertex_ratio ?? 0) * 100)}%</span>
+                <span>
+                  Spots flagged:{' '}
+                  {result.hand.injury_flag === 'possible'
+                    ? `possible (${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of hand)`
+                    : 'none'}
+                </span>
+                <span>
+                  Visible side:{' '}
+                  {result.hand.visible_side === 'front'
+                    ? 'front (palm)'
+                    : result.hand.visible_side === 'back'
+                      ? 'back (dorsum)'
+                      : 'not determined'}
+                </span>
               </div>
               <p className="mt-2 text-[11px] text-subtle">
                 {result.hand.landmarks} landmarks · {result.hand.detections} detection(s) ·{' '}
-                {result.hand.detail} detail. Colour flags are visual triage only, not a medical finding.
+                {result.hand.detail} detail. Opposite side is estimated. Colour flags are visual
+                triage only, not a medical finding.
               </p>
             </>
           ) : (

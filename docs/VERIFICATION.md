@@ -418,26 +418,37 @@ Live browser check with the same photo showed `Texture: source pixels`,
 `Preview ready` and **0 console errors**. Suspected spots are now reported as
 metadata only; they never replace source pixels.
 
-### Hand geometry correction
+### Hand geometry: silhouette matching
 
-The first renderer showed the actual failure visible in the UI: a flat triangular
-palm with fingers radiating from the wrist. Two causes were confirmed in
-`hand_mesh.py`: every finger chain started at landmark 0, and the palm was a
-planar convex hull with no thickness. The builder now uses a thickness-offset
-palm hull and finger chains rooted at their MCP knuckles.
+The first renderer showed a flat triangular palm with fingers radiating from
+the wrist. That was fixed in `hand_mesh.py`, but the result was still a
+landmark skeleton rather than the hand in the photograph. The hand path now
+segments the photographed outline with GrabCut (seeded by MediaPipe landmarks),
+resamples it by detail level, and extrudes it into a watertight mesh
+(`app/convert/hand_silhouette.py`). Landmarks only set millimetre scale and
+seed the segmentation. A landmark mesh remains as an explicit fallback, and
+`geometry_fallback` records why it was used.
 
-Headless preview of an open-hand sample after the fix:
+Headless GLB previews were rendered for an open hand and a burn photo:
+`watertight true`, `engine photo-silhouette`, and the rendered outline follows
+the source hand rather than a skeleton.
+
+Front/back is reported honestly from one view: visible fingernails can support
+`back (dorsum)`; otherwise the side is `not determined`. The opposite side is
+always labelled `estimated`. There is no pretence that one photo proves both
+sides.
+
+The injury report now uses the hand region, not the whole frame, and has a
+reporting floor:
 
 ```text
-watertight true · faces 3588 · volume ~360,500 mm³
-visually: distinct palm slab, four separated fingers, thumb from thumb base
+hand_back.jpg     red region 0.8% of hand  → Spots flagged: none
+palm_fingers.jpg  red region 0.0% of hand  → Spots flagged: none
+burn_2nd.jpg      red region 6.5% of hand  → Spots flagged: possible (7% of hand)
 ```
 
-Live browser check with the same open-hand photo:
-
-```text
-Preview ready · Watertight: true · Faces: 3204 · 0 console errors
-```
+Dark skin and normal creases stay below the 2% floor; the red burn photo is
+above it. This is a thresholded colour heuristic, not a burn measurement.
 
 ### Playwright visual verification (2026-12-05)
 
@@ -445,21 +456,20 @@ A real Playwright/Firefox session drove the local Vite app and captured
 screenshots to `/tmp/opencode/`:
 
 ```text
-pw_hand_back.png  open-hand photo  → recognisable textured hand,
-                                     fingers from knuckles, ring and nails visible
-pw_burn_only.png  burn photo       → curled hand, pink burn texture preserved,
-                                     Spots flagged: 6%
-pw_video.png      video sweep      → hand + forearm, Source: video-sweep,
-                                     Texture: source pixels
+pw_sil_hand_back.png     Visible side: back (dorsum) · Spots flagged: none
+pw_sil_palm_fingers.png  Visible side: not determined · Spots flagged: none
+pw_sil_burn.png          Visible side: not determined · Spots flagged: possible (7% of hand)
+pw_video.png             Source: video-sweep · Texture: source pixels
 ```
 
-A React/R3F root-unmount warning reappeared only when regenerating a second
-result in one page. The remaining `Html` suspense fallback was removed from
-`GeneratedModel.tsx`; the same two-upload sequence then reported **0 console
-errors**. Screenshots are diagnostic artifacts in `/tmp`, not committed assets.
+All runs reported **0 console errors**. The earlier React/R3F root-unmount
+warning, when regenerating a second result in one page, was removed by deleting
+the remaining `Html` suspense fallback in `GeneratedModel.tsx`. Screenshots are
+diagnostic artifacts in `/tmp`, not committed assets.
 
-Curled or fist poses still reconstruct as curled poses; the mesh quality
-depends on how much of the hand is visible to the landmarker.
+Curled or fist poses still reconstruct as curled poses; a single photo cannot
+reveal the hidden side. The mesh is a textured 2.5D surface matched to the
+visible outline, not a volumetric scan.
 
 The injury flag is a colour-only heuristic, not a medical diagnosis or burn
 measurement. The video path fits the strongest detected frame; it is not a

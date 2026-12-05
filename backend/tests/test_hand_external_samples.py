@@ -44,14 +44,17 @@ def test_external_hand_sample(case: dict) -> None:
     assert len(hands) >= 1
     mesh, meta = reconstruct_hand([image], detail="draft", target_length_mm=180.0)
     assert mesh.is_watertight
-    assert len(mesh.faces) > 1000
+    assert len(mesh.faces) > 300
     assert meta["landmarks"] == 21
     assert meta["textured"] is True
-    assert meta["texture_source"] == "photo-uv"
+    assert meta["texture_source"].startswith("photo-uv")
+    assert meta["visible_side"] in {"front", "back", "unknown"}
+    assert meta["opposite_side"] == "estimated"
     assert meta["texture_preserves_source_pixels"] is True
 
-    ratio = meta["injury_vertex_ratio"]
-    if "expect_injury_ratio_min" in case:
-        assert ratio >= case["expect_injury_ratio_min"]
+    if "expect_injury_roi_min" in case:
+        assert meta["injury_roi_ratio"] >= case["expect_injury_roi_min"]
+        assert meta["injury_flag"] == "possible"
     if "expect_injury_ratio_max" in case:
-        assert ratio <= case["expect_injury_ratio_max"]
+        assert meta["injury_roi_ratio"] <= case["expect_injury_ratio_max"]
+        assert meta["injury_flag"] == "none"

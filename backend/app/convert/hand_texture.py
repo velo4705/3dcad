@@ -79,14 +79,26 @@ def injury_mask(image_rgb: np.ndarray, roi: np.ndarray | None = None) -> np.ndar
     baseline_redness = float(np.median(redness[valid]))
     baseline_value = float(np.median(value[valid]))
     hue_drop = (baseline_hue - hue + 180) % 180
-    result = (
+    candidate = (
         (hue_drop >= 8)
         & (redness >= baseline_redness + 12)
         & (value >= baseline_value * 0.7)
         & (saturation >= 40)
         & region
     )
-    return result
+
+    # Ignore tiny highlights (nails, jewellery, creases). Only coherent patches
+    # are reported as possible injuries; a single bright pixel is not evidence.
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        candidate.astype(np.uint8), 8
+    )
+    minimum_area = max(100, int(0.003 * region.sum()))
+    keep = [
+        index
+        for index in range(1, count)
+        if stats[index, cv2.CC_STAT_AREA] >= minimum_area
+    ]
+    return np.isin(labels, keep)
 
 
 def landmark_roi(screen_landmarks: list[object], width: int, height: int) -> np.ndarray:
@@ -109,6 +121,7 @@ def colourise_hand(
     world_landmarks: list[object],
     screen_landmarks: list[object],
     target_length_mm: float,
+    vertex_uv: np.ndarray | None = None,
 ) -> tuple[trimesh.Trimesh, dict]:
     """Embed the source photo as a UV base-colour texture on the hand mesh.
 
@@ -135,8 +148,15 @@ def colourise_hand(
         mm_per_world_unit=mm_per_world_unit,
         coefficients=coefficients,
     )
-    map_x = projected[:, 0].astype(np.float32).reshape(-1, 1)
-    map_y = projected[:, 1].astype(np.float32).reshape(-1, 1)
+    if vertex_uv is not None:
+        # Silhouette meshes carry exact image UVs; sample the same pixels for
+        # texture and injury metadata so the flag matches what is visible.
+        sample_x = np.clip(vertex_uv[:, 0], 0.0, 1.0) * width
+        sample_y = np.clip(1.0 - vertex_uv[:, 1], 0.0, 1.0) * height
+    else:
+        sample_x, sample_y = projected[:, 0], projected[:, 1]
+    map_x = sample_x.astype(np.float32).reshape(-1, 1)
+    map_y = sample_y.astype(np.float32).reshape(-1, 1)
 
     roi = landmark_roi(screen_landmarks, width, height)
     image_injury = injury_mask(image_rgb, roi)
@@ -149,8 +169,8 @@ def colourise_hand(
         borderValue=0,
     ).reshape(-1) > 0
     inside = (
-        (projected[:, 0] >= 0) & (projected[:, 0] < width)
-        & (projected[:, 1] >= 0) & (projected[:, 1] < height)
+        (sample_x >= 0) & (sample_x < width)
+        & (sample_y >= 0) & (sample_y < height)
     )
     injury_vertices = sampled_injury & inside
 
@@ -168,8 +188,13 @@ def colourise_hand(
     canvas[:] = skin
     canvas[padding:padding + height, padding:padding + width] = image_rgb
 
-    u = np.clip((projected[:, 0] + padding) / max(canvas_width - 1, 1), 0.0, 1.0)
-    v = np.clip(1.0 - (projected[:, 1] + padding) / max(canvas_height - 1, 1), 0.0, 1.0)
+    if vertex_uv is not None:
+        pixel_x = np.clip(vertex_uv[:, 0], 0.0, 1.0) * width
+        pixel_y = np.clip(1.0 - vertex_uv[:, 1], 0.0, 1.0) * height
+    else:
+        pixel_x, pixel_y = projected[:, 0], projected[:, 1]
+    u = np.clip((pixel_x + padding) / max(canvas_width - 1, 1), 0.0, 1.0)
+    v = np.clip(1.0 - (pixel_y + padding) / max(canvas_height - 1, 1), 0.0, 1.0)
     uv = np.column_stack((u, v))
 
     material = PBRMaterial(
@@ -182,15 +207,22 @@ def colourise_hand(
     )
     mesh.visual = TextureVisuals(uv=uv, material=material)
 
+    vertex_ratio = float(injury_vertices.mean())
+    roi_ratio = float(image_injury.sum() / max(int(roi.sum()), 1))
     meta = {
         "textured": True,
-        "texture_source": "photo-uv",
+        "texture_source": "photo-uv-silhouette" if vertex_uv is not None else "photo-uv",
         "texture_preserves_source_pixels": True,
         "texture_size": [canvas_width, canvas_height],
         "uv_padding_px": padding,
         "colour_sampled_vertices": int(inside.sum()),
         "injury_pixel_ratio": round(float(image_injury.mean()), 4),
-        "injury_vertex_ratio": round(float(injury_vertices.mean()), 4),
+        "injury_vertex_ratio": round(vertex_ratio, 4),
+        # Relative to the hand region, not the whole frame. A 2% coherent red
+        # patch is the reporting floor; ordinary dark skin and creases stay
+        # below it, and anything smaller is reported as "none".
+        "injury_roi_ratio": round(roi_ratio, 4),
+        "injury_flag": "possible" if max(vertex_ratio, roi_ratio) >= 0.02 else "none",
         "injury_basis": "adaptive red contrast vs local skin; not a medical diagnosis",
     }
     return mesh, meta
