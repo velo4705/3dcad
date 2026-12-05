@@ -90,7 +90,7 @@ export function Hand3D() {
         description="Fit a 21-joint anatomical hand and forearm mesh to photos or a sweep video. Local landmark detection — no paid API."
       />
       <DemoBanner
-        message="Illustrative anatomical mesh, not a dimensional or medical model. The mesh follows detected joints; hidden tissue is estimated by the anatomical prior."
+        message="Illustrative anatomical mesh, not a dimensional or medical model. Source photo pixels are embedded as the surface texture; visible spots stay as photographed. Suspected areas are reported separately, never repainted onto the texture."
       />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
@@ -229,8 +229,16 @@ export function Hand3D() {
                 <span>Faces: {result.faces}</span>
                 <span>Hand: {result.hand.handedness}</span>
                 <span>Sub: {result.hand.sub}</span>
-                <span>Source: {result.hand.source ?? (result.hand.textured ? 'photo colours' : 'plain')}</span>
-                <span>Injury flag: {Math.round((result.hand.injury_vertex_ratio ?? 0) * 100)}%</span>
+                <span>Source: {result.hand.source ?? 'photo'}</span>
+                <span>
+                  Texture:{' '}
+                  {result.hand.texture_preserves_source_pixels
+                    ? 'source pixels'
+                    : result.hand.textured
+                      ? 'photo colours'
+                      : 'plain'}
+                </span>
+                <span>Spots flagged: {Math.round((result.hand.injury_vertex_ratio ?? 0) * 100)}%</span>
               </div>
               <p className="mt-2 text-[11px] text-subtle">
                 {result.hand.landmarks} landmarks · {result.hand.detections} detection(s) ·{' '}

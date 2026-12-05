@@ -1,8 +1,11 @@
-"""Project photo colour onto a landmark-fitted hand mesh.
+"""Project an actual source photo texture onto a landmark-fitted hand mesh.
 
 No learned view synthesis: a least-squares affine camera maps MediaPipe world
-landmarks to image pixels, then each mesh vertex samples the source photo.
-Red/dark pixels are flagged as possible injuries for visual triage only.
+landmarks to image pixels. The source image is embedded in the GLB as a PBR
+base-colour texture, so the exact photographed tones — including burns, bruises
+and other visible spots — remain visible on the mesh. Redder-than-local-skin
+regions are *reported* separately for visual triage; they never overwrite the
+photo texture.
 """
 
 from __future__ import annotations
@@ -10,9 +13,11 @@ from __future__ import annotations
 import cv2
 import numpy as np
 import trimesh
+from PIL import Image
+from trimesh.visual.material import PBRMaterial
+from trimesh.visual.texture import TextureVisuals
 
 FALLBACK_SKIN = np.array([205, 168, 145], dtype=np.uint8)
-INJURY_COLOUR = np.array([220, 40, 30], dtype=np.uint8)
 
 
 def fit_image_projection(
@@ -105,7 +110,12 @@ def colourise_hand(
     screen_landmarks: list[object],
     target_length_mm: float,
 ) -> tuple[trimesh.Trimesh, dict]:
-    """Assign sampled photo colours to mesh vertices."""
+    """Embed the source photo as a UV base-colour texture on the hand mesh.
+
+    The photo is pasted unchanged into a skin-colour padded canvas. Padding
+    keeps extrapolated forearm vertices neutral instead of sampling background.
+    Injury detection only reports metadata; it never replaces source pixels.
+    """
     height, width = image_rgb.shape[:2]
     world = np.array(
         [[point.x, point.y, point.z] for point in world_landmarks], dtype=np.float64
@@ -127,19 +137,7 @@ def colourise_hand(
     )
     map_x = projected[:, 0].astype(np.float32).reshape(-1, 1)
     map_y = projected[:, 1].astype(np.float32).reshape(-1, 1)
-    sampled = cv2.remap(
-        image_rgb,
-        map_x,
-        map_y,
-        cv2.INTER_LINEAR,
-        borderMode=cv2.BORDER_CONSTANT,
-        borderValue=tuple(int(value) for value in FALLBACK_SKIN),
-    ).reshape(-1, 3)
 
-    inside = (
-        (projected[:, 0] >= 0) & (projected[:, 0] < width)
-        & (projected[:, 1] >= 0) & (projected[:, 1] < height)
-    )
     roi = landmark_roi(screen_landmarks, width, height)
     image_injury = injury_mask(image_rgb, roi)
     sampled_injury = cv2.remap(
@@ -150,17 +148,46 @@ def colourise_hand(
         borderMode=cv2.BORDER_CONSTANT,
         borderValue=0,
     ).reshape(-1) > 0
-
-    colours = np.full((len(mesh.vertices), 4), 255, dtype=np.uint8)
-    colours[:, :3] = np.clip(sampled, 0, 255).astype(np.uint8)
-    colours[~inside, :3] = FALLBACK_SKIN
+    inside = (
+        (projected[:, 0] >= 0) & (projected[:, 0] < width)
+        & (projected[:, 1] >= 0) & (projected[:, 1] < height)
+    )
     injury_vertices = sampled_injury & inside
-    colours[injury_vertices, :3] = INJURY_COLOUR
-    mesh.visual.vertex_colors = colours
+
+    hsv = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2HSV)
+    valid_skin = roi & (hsv[:, :, 2] > 30) & (hsv[:, :, 1] > 15)
+    skin = (
+        np.median(image_rgb[valid_skin], axis=0).astype(np.uint8)
+        if valid_skin.any()
+        else FALLBACK_SKIN
+    )
+    padding = max(24, int(0.2 * max(width, height)))
+    canvas_width = width + 2 * padding
+    canvas_height = height + 2 * padding
+    canvas = np.empty((canvas_height, canvas_width, 3), dtype=np.uint8)
+    canvas[:] = skin
+    canvas[padding:padding + height, padding:padding + width] = image_rgb
+
+    u = np.clip((projected[:, 0] + padding) / max(canvas_width - 1, 1), 0.0, 1.0)
+    v = np.clip(1.0 - (projected[:, 1] + padding) / max(canvas_height - 1, 1), 0.0, 1.0)
+    uv = np.column_stack((u, v))
+
+    material = PBRMaterial(
+        name="source-photo",
+        baseColorFactor=[1.0, 1.0, 1.0, 1.0],
+        metallicFactor=0.0,
+        roughnessFactor=0.9,
+        baseColorTexture=Image.fromarray(canvas),
+        doubleSided=True,
+    )
+    mesh.visual = TextureVisuals(uv=uv, material=material)
 
     meta = {
         "textured": True,
-        "texture_source": "photo-vertex-colours",
+        "texture_source": "photo-uv",
+        "texture_preserves_source_pixels": True,
+        "texture_size": [canvas_width, canvas_height],
+        "uv_padding_px": padding,
         "colour_sampled_vertices": int(inside.sum()),
         "injury_pixel_ratio": round(float(image_injury.mean()), 4),
         "injury_vertex_ratio": round(float(injury_vertices.mean()), 4),

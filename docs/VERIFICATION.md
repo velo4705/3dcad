@@ -332,7 +332,7 @@ noted above; the frontend commands ran from `frontend/`.
 All checks passed!
 
 .venv/bin/pytest -q --no-header
-455 passed, 52 warnings in 110.42s
+456 passed, 52 warnings in 107.26s
 
 npm run typecheck                  exit 0
 npm run lint                       0 errors, 4 pre-existing HMR warnings
@@ -386,6 +386,35 @@ detected hand's own colour baseline; absolute darkness is no longer evidence.
 After the fix, those two normal hands measured **2.2%** and **1.5%**, while the
 red burn sample stayed at **7.8%**. Regression tests cover dark skin, a red
 patch and ROI limiting.
+
+### Source-pixel texture, not repainted flags
+
+The first hand texture path used only vertex colours and overwrote suspected
+injury vertices with solid red. That hid the photographed spot. It was replaced
+with a real UV base-colour texture: the source photo is embedded unchanged in
+the GLB, with a skin-colour padding border for extrapolated forearm vertices.
+
+Evidence from the exported GLB:
+
+```text
+attributes: POSITION, TEXCOORD_0      COLOR_0: absent
+material: pbrMetallicRoughness.baseColorTexture index 0
+images: 1
+loaded trimesh visual.kind: texture
+embedded source crop == source RGB pixels (exact, mean diff 0.0)
+```
+
+Live API check on the burn sample:
+
+```text
+status completed · watertight true · faces 4204
+texture_source photo-uv · texture_preserves_source_pixels true
+spot ratio 0.0779
+```
+
+Live browser check with the same photo showed `Texture: source pixels`,
+`Preview ready` and **0 console errors**. Suspected spots are now reported as
+metadata only; they never replace source pixels.
 
 The injury flag is a colour-only heuristic, not a medical diagnosis or burn
 measurement. The video path fits the strongest detected frame; it is not a

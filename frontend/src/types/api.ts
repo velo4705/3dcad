@@ -291,6 +291,8 @@ export interface HandReconstructionResult {
     faces: number
     target_length_mm: number
     textured?: boolean
+    texture_source?: string
+    texture_preserves_source_pixels?: boolean
     injury_pixel_ratio?: number
     injury_vertex_ratio?: number
     injury_basis?: string
