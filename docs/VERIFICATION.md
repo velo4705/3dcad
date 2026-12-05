@@ -416,6 +416,30 @@ Live browser check with the same photo showed `Texture: source pixels`,
 `Preview ready` and **0 console errors**. Suspected spots are now reported as
 metadata only; they never replace source pixels.
 
+### Hand geometry correction
+
+The first renderer showed the actual failure visible in the UI: a flat triangular
+palm with fingers radiating from the wrist. Two causes were confirmed in
+`hand_mesh.py`: every finger chain started at landmark 0, and the palm was a
+planar convex hull with no thickness. The builder now uses a thickness-offset
+palm hull and finger chains rooted at their MCP knuckles.
+
+Headless preview of an open-hand sample after the fix:
+
+```text
+watertight true · faces 3588 · volume ~360,500 mm³
+visually: distinct palm slab, four separated fingers, thumb from thumb base
+```
+
+Live browser check with the same open-hand photo:
+
+```text
+Preview ready · Watertight: true · Faces: 3204 · 0 console errors
+```
+
+Curled or fist poses still reconstruct as curled poses; the mesh quality
+depends on how much of the hand is visible to the landmarker.
+
 The injury flag is a colour-only heuristic, not a medical diagnosis or burn
 measurement. The video path fits the strongest detected frame; it is not a
 tracked multi-view scan. Hidden tissue and the forearm are anatomical estimates.

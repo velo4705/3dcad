@@ -9,14 +9,17 @@ from __future__ import annotations
 import numpy as np
 import trimesh
 
+# Each finger starts at its knuckle (MCP), not at the wrist. Only the thumb
+# chain starts at the thumb base (1); the palm volume connects it to the wrist.
 FINGER_CHAINS = (
-    (0, 1, 2, 3, 4),
-    (0, 5, 6, 7, 8),
-    (0, 9, 10, 11, 12),
-    (0, 13, 14, 15, 16),
-    (0, 17, 18, 19, 20),
+    (1, 2, 3, 4),
+    (5, 6, 7, 8),
+    (9, 10, 11, 12),
+    (13, 14, 15, 16),
+    (17, 18, 19, 20),
 )
 PALM_POINTS = (0, 1, 5, 9, 13, 17)
+FINGER_BASE_RADIUS = (9.5, 8.5, 8.5, 8.0, 7.5)
 
 DETAIL_LEVELS = {
     "draft": {"subdivisions": 1, "sections": 8, "sub": 140},
@@ -51,21 +54,31 @@ def build_hand_mesh(
     points = prepare_landmarks(world_landmarks, target_length_mm)
     parts: list[trimesh.Trimesh] = []
 
-    # Palm: a convex tissue volume around wrist and knuckles.
+    # Palm: offset the wrist/knuckle polygon on both sides of its best-fit plane
+    # and hull the result. A planar hull alone renders as a flat triangular fan.
     palm_points = points[list(PALM_POINTS)]
-    palm = trimesh.Trimesh(vertices=palm_points).convex_hull
-    for point in palm_points:
+    centroid = palm_points.mean(axis=0)
+    _, _, vh = np.linalg.svd(palm_points - centroid)
+    normal = vh[-1]
+    half_thickness = 14.0
+    shell = np.vstack(
+        (palm_points + normal * half_thickness, palm_points - normal * half_thickness)
+    )
+    parts.append(trimesh.Trimesh(vertices=shell).convex_hull)
+    for index, point in zip(PALM_POINTS, palm_points, strict=True):
         sphere = trimesh.creation.icosphere(
-            subdivisions=int(settings["subdivisions"]), radius=9.0
+            subdivisions=int(settings["subdivisions"]),
+            radius=15.0 if index == 0 else 12.0,
         )
         sphere.apply_translation(point)
         parts.append(sphere)
-    parts.append(palm)
 
     # Finger segments: spheres at joints and tapered cylinders between them.
+    # Chains begin at the knuckles so fingers do not radiate from the wrist.
     for chain_index, chain in enumerate(FINGER_CHAINS):
+        base_radius = FINGER_BASE_RADIUS[chain_index]
         for position, joint in enumerate(chain):
-            radius = max(2.5, 9.0 - position * 1.25 - chain_index * 0.35)
+            radius = max(3.0, base_radius - position * 1.35)
             sphere = trimesh.creation.icosphere(
                 subdivisions=int(settings["subdivisions"]), radius=radius
             )
@@ -73,7 +86,7 @@ def build_hand_mesh(
             parts.append(sphere)
         for position in range(len(chain) - 1):
             first, second = chain[position], chain[position + 1]
-            radius = max(2.0, 7.5 - position * 1.1 - chain_index * 0.3)
+            radius = max(2.5, base_radius - position * 1.5 - 0.5)
             segment = trimesh.creation.cylinder(
                 radius=radius,
                 sections=int(settings["sections"]),
@@ -89,9 +102,8 @@ def build_hand_mesh(
         direction = -palm_direction / norm if norm > 1e-6 else np.array([0.0, 1.0, 0.0])
         wrist = points[0]
         end = wrist + direction * forearm_mm
-        for fraction in (0.0, 0.5, 1.0):
+        for fraction, radius in ((0.0, 26.0), (0.5, 24.0), (1.0, 22.0)):
             centre = wrist + direction * forearm_mm * fraction
-            radius = 34.0 - 8.0 * fraction
             sphere = trimesh.creation.icosphere(
                 subdivisions=int(settings["subdivisions"]), radius=radius
             )
@@ -99,7 +111,7 @@ def build_hand_mesh(
             parts.append(sphere)
         parts.append(
             trimesh.creation.cylinder(
-                radius=30.0,
+                radius=24.0,
                 sections=int(settings["sections"]),
                 segment=np.vstack((wrist, end)),
             )
