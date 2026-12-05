@@ -487,6 +487,12 @@ warning, when regenerating a second result in one page, was removed by deleting
 the remaining `Html` suspense fallback in `GeneratedModel.tsx`. Screenshots are
 diagnostic artifacts in `/tmp`, not committed assets.
 
+Full-sphere orbit: `OrbitControls` now allows `minPolarAngle=0` to
+`maxPolarAngle=π`, the model is centred on all three axes, and the ground
+`Grid`/`ContactShadows` were removed. A Playwright drag rotated the hand fully
+underneath; the underside texture and the absence of any grid were visible, with
+0 console errors.
+
 Curled or fist poses still reconstruct as curled poses; a single photo cannot
 reveal the hidden side. The mesh is a textured 2.5D surface matched to the
 visible outline, not a volumetric scan.

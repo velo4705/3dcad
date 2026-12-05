@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { ContactShadows, Grid, OrbitControls, useGLTF } from '@react-three/drei'
+import { OrbitControls, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { AlertTriangle, Box, RotateCcw } from 'lucide-react'
 import { resolveApiUrl } from '../../lib/api'
@@ -99,13 +99,10 @@ function GeneratedMesh({ url, zRatio }: { url: string; zRatio: number }) {
     const maxDimension = Math.max(size.x, size.y, size.z)
     const scale = Number.isFinite(maxDimension) && maxDimension > 0 ? 3 / maxDimension : 1
 
-    // Centre on X/Z, rest the lowest point on the grid, and normalise display size.
+    // Centre on all three axes and normalise display size, so a full 360°
+    // orbit inspects the object itself rather than a ground plane.
     // Physical millimetre dimensions are reported separately from the source result.
-    copy.position.set(
-      -center.x * scale,
-      -center.y * scale + (size.y * scale) / 2,
-      -center.z * scale,
-    )
+    copy.position.set(-center.x * scale, -center.y * scale, -center.z * scale)
     copy.scale.set(scale, scale, scale * zRatio)
     copy.position.z = -center.z * scale * zRatio
     copy.traverse((object) => {
@@ -185,28 +182,6 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
             </Suspense>
             ) : null}
 
-            <Grid
-              position={[0, 0, 0]}
-              args={[16, 16]}
-              cellSize={0.25}
-              cellThickness={0.5}
-              cellColor="#3a342e"
-              sectionSize={1}
-              sectionThickness={1}
-              sectionColor="#514a41"
-              fadeDistance={16}
-              fadeStrength={1.4}
-              infiniteGrid
-            />
-            <ContactShadows
-              position={[0, 0.001, 0]}
-              opacity={0.55}
-              scale={12}
-              blur={2.4}
-              far={4}
-              color="#000000"
-            />
-
             <OrbitControls
               ref={controlsRef}
               makeDefault
@@ -214,8 +189,9 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
               dampingFactor={0.08}
               minDistance={1.8}
               maxDistance={14}
-              maxPolarAngle={Math.PI / 2.05}
-              target={[0, 0.9, 0]}
+              minPolarAngle={0}
+              maxPolarAngle={Math.PI}
+              target={[0, 0, 0]}
             />
           </Canvas>
         </ViewerErrorBoundary>
