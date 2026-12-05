@@ -45,6 +45,21 @@ def test_mask_is_limited_to_supplied_roi() -> None:
 
 
 @pytest.mark.skipif(not MODEL_PATH.exists(), reason="landmark model not downloaded")
+def test_white_background_is_not_kept_in_hand_mask() -> None:
+    bgr = cv2.imread(str(SAMPLE))
+    assert bgr is not None
+    hand = detect_hands(bgr)[0]
+    mask = segment_hand(bgr, hand["screen"]).astype(bool)
+    composite = np.full_like(bgr, 255)
+    composite[mask] = bgr[mask]
+
+    clean = segment_hand(composite, hand["screen"]).astype(bool)
+    near_white = composite.min(axis=2) > 235
+    leak = float((clean & near_white).sum() / max(clean.sum(), 1))
+    assert leak < 0.01
+
+
+@pytest.mark.skipif(not MODEL_PATH.exists(), reason="landmark model not downloaded")
 def test_glb_embeds_source_photo_as_uv_texture() -> None:
     bgr = cv2.imread(str(SAMPLE))
     assert bgr is not None

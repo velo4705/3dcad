@@ -450,13 +450,23 @@ which is dorsum is **inferred**, and the result says so
 of the upper surface lies in the right-hand view and the lower surface in the
 left-hand view, i.e. they are not mirrored copies of one texture.
 
-Background removal is enforced twice: the GrabCut mask is intersected with the
-expanded landmark hull (so scene background outside the hand is discarded), and
-texture pixels outside that mask are replaced with the hand's own median skin
-colour before the photo is embedded. On `hand_back.jpg` the mask covered 24.7%
-of the frame, and the embedded texture outside it had per-channel standard
-deviation `[0.0, 0.0, 0.0]` versus `[38.9, 48.0, 52.4]` in the original image,
-i.e. no background detail survives.
+Background removal is enforced three times:
+
+1. The GrabCut mask is intersected with the expanded landmark hull, so scene
+   background outside the hand is discarded.
+2. Background-coloured regions connected to the image border are removed from
+   the mask. This catches white/grey gaps between spread fingers that GrabCut
+   accepts as foreground because they lie inside the hull. Landmark
+   neighbourhoods are protected so fingertips and nails are not erased.
+3. Texture pixels outside the final mask are replaced with the hand's own
+   median skin colour before the photo is embedded.
+
+On `hand_back.jpg` the mask covered 24.7% of the frame, and the embedded texture
+outside it had per-channel standard deviation `[0.0, 0.0, 0.0]` versus
+`[38.9, 48.0, 52.4]` in the original image, i.e. no background detail survives.
+With the hand composited onto a pure white background, only 11 near-white pixels
+(ratio 0.0) remained inside the final mask; a regression test asserts the leak
+stays below 1%.
 
 The injury report now uses the hand region, not the whole frame, and has a
 reporting floor:

@@ -73,6 +73,27 @@ def segment_hand(image_bgr: np.ndarray, screen_landmarks: list[object]) -> np.nd
     )
     binary &= hand_box
 
+    # Remove background-coloured regions that touch the image border. GrabCut
+    # can accept the white/grey gaps between spread fingers as foreground when
+    # they sit inside the hull; those gaps are connected to the scene border.
+    protected = np.zeros((height, width), dtype=np.uint8)
+    for point in points:
+        cv2.circle(protected, tuple(point.astype(int)), max(4, margin // 2), 1, -1)
+    border = np.vstack((image_bgr[0], image_bgr[-1], image_bgr[:, 0], image_bgr[:, -1]))
+    background_colour = np.median(border, axis=0)
+    difference = np.linalg.norm(image_bgr.astype(float) - background_colour, axis=2)
+    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+    background_like = (difference < 24) & ((hsv[:, :, 1] < 50) | (hsv[:, :, 2] < 80))
+    count, labels, _, _ = cv2.connectedComponentsWithStats(
+        background_like.astype(np.uint8), 8
+    )
+    border_labels = np.unique(
+        np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1]))
+    )
+    border_labels = border_labels[border_labels != 0]
+    scene_background = np.isin(labels, border_labels) & ~protected.astype(bool)
+    binary[scene_background] = 0
+
     count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, 8)
     if count <= 1:
         raise ValueError("hand segmentation produced no foreground")
