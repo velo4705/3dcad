@@ -1,0 +1,89 @@
+[
+  {
+    "name": "human_palm",
+    "file": "human_palm.jpg",
+    "title": "File:Human_Palm.png",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Human_Palm.png",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/36/Human_Palm.png",
+    "author": "Sal Elder",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "expect_hand": false,
+    "note": "No full hand detected; useful as a negative case."
+  },
+  {
+    "name": "hand_back",
+    "file": "hand_back.jpg",
+    "title": "File:Hand, fingers - back.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Hand,_fingers_-_back.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Hand%2C_fingers_-_back.jpg",
+    "author": "Genusfotografen (Tomas Gunnarsson) / Wikimedia",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "expect_hand": true,
+    "expect_injury_ratio_max": 0.05,
+    "note": "Dark skin and normal creases must not be flagged as injuries."
+  },
+  {
+    "name": "front_back",
+    "file": "front_back.jpg",
+    "title": "File:Human-Hands-Front-Back.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Human-Hands-Front-Back.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/32/Human-Hands-Front-Back.jpg",
+    "author": "Evan-Amos",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "expect_hand": true,
+    "note": "Two hands; the strongest detection is fitted."
+  },
+  {
+    "name": "palm_fingers",
+    "file": "palm_fingers.jpg",
+    "title": "File:Palm, fingers.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Palm,_fingers.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Palm%2C_fingers.jpg",
+    "author": "Genusfotografen (Tomas Gunnarsson) / Wikimedia Sverige",
+    "license": "CC BY-SA 4.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/4.0",
+    "expect_hand": true,
+    "expect_injury_ratio_max": 0.05,
+    "note": "Open palm with creases; fairness regression case."
+  },
+  {
+    "name": "burn_2nd",
+    "file": "burn_2nd.jpg",
+    "title": "File:Hand2ndburn.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Hand2ndburn.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/8/87/Hand2ndburn.jpg",
+    "author": "Kronoman",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "expect_hand": true,
+    "expect_injury_ratio_min": 0.03,
+    "note": "Curled hand with visible red burn; source pixels must be preserved."
+  },
+  {
+    "name": "burn_blisters",
+    "file": "burn_blisters.jpg",
+    "title": "File:1Veertje hand-burn-d03.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File:1Veertje_hand-burn-d03.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/5/58/1Veertje_hand-burn-d03.jpg",
+    "author": "Vera de Kok",
+    "license": "CC BY-SA 3.0",
+    "license_url": "https://creativecommons.org/licenses/by-sa/3.0",
+    "expect_hand": false,
+    "note": "Close-up blistered skin; no full hand detected."
+  },
+  {
+    "name": "palm_wound",
+    "file": "palm_wound.jpg",
+    "title": "File:Wound on palm of hand - day 13.jpg",
+    "source_page": "https://commons.wikimedia.org/wiki/File:Wound_on_palm_of_hand_-_day_13.jpg",
+    "source_url": "https://upload.wikimedia.org/wikipedia/commons/3/32/Wound_on_palm_of_hand_-_day_13.jpg",
+    "author": "Arria Belli",
+    "license": "Public domain",
+    "license_url": null,
+    "expect_hand": false,
+    "note": "Close-up wound; no full hand detected."
+  }
+]

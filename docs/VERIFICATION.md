@@ -332,7 +332,7 @@ noted above; the frontend commands ran from `frontend/`.
 All checks passed!
 
 .venv/bin/pytest -q --no-header
-456 passed, 52 warnings in 107.26s
+463 passed, 52 warnings in 144.04s
 
 npm run typecheck                  exit 0
 npm run lint                       0 errors, 4 pre-existing HMR warnings
@@ -366,8 +366,10 @@ same flow produced **0 console errors**.
 
 Seven extra photos were found via web search and downloaded from Wikimedia
 Commons (open licences), then run through `detect_hands` and `reconstruct_hand`
-at Draft detail with a 120 mm forearm. Images were kept at
-`/tmp/opencode/hand_samples/` and were **not** committed to the repository.
+at Draft detail with a 120 mm forearm. The resized fixtures are now committed
+at `local_test/hand_samples/` with `manifest.json` (source, author, licence and
+expected outcome) and `ATTRIBUTION.md`. They are driven by
+`backend/tests/test_hand_external_samples.py` (7 cases).
 
 | Sample | Licence | Hands detected | Result |
 | --- | --- | --- | --- |
