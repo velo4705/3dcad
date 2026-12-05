@@ -352,6 +352,16 @@ worker HTTP endpoint /hand/video/reconstruct: 200, GLB returned,
                    4 frames analysed
 ```
 
+Browser verification used the live Vite dev server at
+`http://127.0.0.1:5173/app/hand-3d`, with the local worker on `8010` and backend
+on `8000`. In **Video sweep** mode, a synthetic hand clip was uploaded with
+Draft detail, 100 mm forearm and 4 analysed frames. The viewer reported
+`Preview ready`, `Watertight: true`, `Faces: 4554`, `Source: video-sweep` and a
+visible injury flag, with the disclaimer shown beside it. A dev-only React/R3F
+unmount race appeared when the result first mounted; removing the redundant
+`Suspense` remount key from `GeneratedModel.tsx` resolved it. Re-running the
+same flow produced **0 console errors**.
+
 The injury flag is a colour-only heuristic (strong red or very dark pixels
 inside the detected hand region), not a medical diagnosis or burn measurement.
 The video path fits the strongest detected frame; it is not a tracked multi-view

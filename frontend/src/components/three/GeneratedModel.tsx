@@ -181,7 +181,6 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
 
             {url ? (
             <Suspense
-              key={boundaryKey}
               fallback={
                 <Html center>
                   <div className="flex items-center gap-2 whitespace-nowrap rounded-md border border-line-strong bg-canvas/90 px-3 py-2 text-xs text-muted shadow-lg">
