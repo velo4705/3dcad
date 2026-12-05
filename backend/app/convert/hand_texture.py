@@ -50,18 +50,37 @@ def project_points(
 
 
 def injury_mask(image_rgb: np.ndarray, roi: np.ndarray | None = None) -> np.ndarray:
-    """Colour-only suspicion mask: strongly inflamed red or unusually dark patches."""
+    """Flag redder-than-local-skin regions inside the hand ROI.
+
+    Uses the detected hand itself as the colour baseline so dark skin tones,
+    creases and ordinary shadows are not mislabelled as injuries. Do not use
+    absolute darkness as evidence — it unfairly flags darker skin and is not a
+    reliable visual sign of injury. This remains a colour heuristic only.
+    """
     hsv = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2HSV)
-    hue, saturation, value = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
-    red_bias = (
-        (image_rgb[:, :, 0].astype(float) > image_rgb[:, :, 1].astype(float) * 1.25)
-        & (image_rgb[:, :, 0].astype(float) > image_rgb[:, :, 2].astype(float) * 1.25)
+    hue = hsv[:, :, 0].astype(float)
+    saturation = hsv[:, :, 1].astype(float)
+    value = hsv[:, :, 2].astype(float)
+    redness = image_rgb[:, :, 0].astype(float) - (
+        image_rgb[:, :, 1].astype(float) + image_rgb[:, :, 2].astype(float)
+    ) / 2
+
+    region = roi if roi is not None else np.ones(image_rgb.shape[:2], dtype=bool)
+    valid = region & (value > 30) & (saturation > 15)
+    if not valid.any():
+        return np.zeros(image_rgb.shape[:2], dtype=bool)
+
+    baseline_hue = float(np.median(hue[valid]))
+    baseline_redness = float(np.median(redness[valid]))
+    baseline_value = float(np.median(value[valid]))
+    hue_drop = (baseline_hue - hue + 180) % 180
+    result = (
+        (hue_drop >= 8)
+        & (redness >= baseline_redness + 12)
+        & (value >= baseline_value * 0.7)
+        & (saturation >= 40)
+        & region
     )
-    red = (((hue < 10) | (hue > 170)) & (saturation > 90) & (value > 70) & red_bias)
-    dark = value < 35
-    result = red | dark
-    if roi is not None:
-        result &= roi
     return result
 
 
@@ -145,6 +164,6 @@ def colourise_hand(
         "colour_sampled_vertices": int(inside.sum()),
         "injury_pixel_ratio": round(float(image_injury.mean()), 4),
         "injury_vertex_ratio": round(float(injury_vertices.mean()), 4),
-        "injury_basis": "colour-only red/dark heuristic; not a medical diagnosis",
+        "injury_basis": "adaptive red contrast vs local skin; not a medical diagnosis",
     }
     return mesh, meta

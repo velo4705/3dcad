@@ -332,7 +332,7 @@ noted above; the frontend commands ran from `frontend/`.
 All checks passed!
 
 .venv/bin/pytest -q --no-header
-449 passed, 3 skipped, 52 warnings in 112.50s
+455 passed, 52 warnings in 110.42s
 
 npm run typecheck                  exit 0
 npm run lint                       0 errors, 4 pre-existing HMR warnings
@@ -362,10 +362,34 @@ unmount race appeared when the result first mounted; removing the redundant
 `Suspense` remount key from `GeneratedModel.tsx` resolved it. Re-running the
 same flow produced **0 console errors**.
 
-The injury flag is a colour-only heuristic (strong red or very dark pixels
-inside the detected hand region), not a medical diagnosis or burn measurement.
-The video path fits the strongest detected frame; it is not a tracked multi-view
-scan. Hidden tissue and the forearm are anatomical estimates.
+### External hand sample sweep
+
+Seven extra photos were found via web search and downloaded from Wikimedia
+Commons (open licences), then run through `detect_hands` and `reconstruct_hand`
+at Draft detail with a 120 mm forearm. Images were kept at
+`/tmp/opencode/hand_samples/` and were **not** committed to the repository.
+
+| Sample | Licence | Hands detected | Result |
+| --- | --- | --- | --- |
+| `Human_Palm.png` | CC BY-SA 3.0 | 0 | Rejected: no full hand detected |
+| `Hand, fingers - back.jpg` | CC BY-SA 4.0 | 1 | Watertight, injury vertex ratio 0.022 |
+| `Human-Hands-Front-Back.jpg` | CC BY-SA 3.0 | 2 | Watertight, strongest detection fitted, 0.021 |
+| `Palm, fingers.jpg` | CC BY-SA 4.0 | 1 | Watertight, 0.015 |
+| `Hand2ndburn.jpg` | CC BY-SA 3.0 | 1 | Watertight, burn red region 0.078 |
+| `1Veertje hand-burn-d03.jpg` | CC BY-SA 3.0 | 0 | Rejected: close-up/blistered, no full hand |
+| `Wound on palm of hand - day 13.jpg` | Public domain | 0 | Rejected: close-up wound, no full hand |
+
+This sweep exposed a real fairness bug: the first absolute-dark heuristic
+labelled **35%** of the dark-skin hand mesh and **56%** of the creased palm mesh
+as injured. It was replaced with an adaptive red-contrast test against the
+detected hand's own colour baseline; absolute darkness is no longer evidence.
+After the fix, those two normal hands measured **2.2%** and **1.5%**, while the
+red burn sample stayed at **7.8%**. Regression tests cover dark skin, a red
+patch and ROI limiting.
+
+The injury flag is a colour-only heuristic, not a medical diagnosis or burn
+measurement. The video path fits the strongest detected frame; it is not a
+tracked multi-view scan. Hidden tissue and the forearm are anatomical estimates.
 
 ## Not exercised
 
