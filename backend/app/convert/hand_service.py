@@ -113,7 +113,11 @@ def reconstruct_hand(
     vertex_uv = None
     hand_mask = None
     try:
-        hand_mask = segment_hand(source, best["screen"])
+        hand_mask = segment_hand(
+            source,
+            best["screen"],
+            forearm_ratio=max(forearm_mm, 0.0) / max(target_length_mm, 1e-6),
+        )
         mesh, meta, vertex_uv = build_silhouette_mesh(
             source,
             best["screen"],
@@ -131,6 +135,8 @@ def reconstruct_hand(
             forearm_mm=forearm_mm,
         )
         meta["geometry_fallback"] = str(exc)
+        meta["forearm_max_mm"] = forearm_mm
+        meta["forearm_source"] = "estimated" if forearm_mm > 0 else "not_visible"
 
     height, width = source_rgb.shape[:2]
     secondary = next(

@@ -69,6 +69,7 @@ async def hand_reconstruct(
     files: list[UploadFile] = File(..., description="Hand photos"),
     detail: str = Form("balanced"),
     target_length_mm: float = Form(180.0, gt=20, le=500),
+    forearm_mm: float = Form(120.0, ge=0, le=500),
 ) -> dict:
     upload_files: list[tuple[str, tuple[str, bytes, str]]] = []
     for index, upload in enumerate(files):
@@ -80,7 +81,11 @@ async def hand_reconstruct(
             response = await client.post(
                 f"{settings.photogrammetry_worker_url}/hand/reconstruct",
                 files=upload_files,
-                data={"detail": detail, "target_length_mm": str(target_length_mm)},
+                data={
+                    "detail": detail,
+                    "target_length_mm": str(target_length_mm),
+                    "forearm_mm": str(forearm_mm),
+                },
             )
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=503, detail=f"hand worker failed: {exc}") from exc

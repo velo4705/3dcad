@@ -60,6 +60,7 @@ export function Hand3D() {
           files: photos.map((photo) => photo.file),
           detail,
           targetLengthMm: Number.parseFloat(targetLength),
+          forearmMm: Number.parseFloat(forearm),
         },
         { onSuccess: setResult },
       )
@@ -179,15 +180,13 @@ export function Hand3D() {
               <Field label="Target hand length" hint="Millimetres from wrist to middle fingertip">
                 <Input type="number" min="20" max="500" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
               </Field>
+              <Field label="Max forearm length" hint="Read from the photo; 0 disables">
+                <Input type="number" min="0" max="500" step="10" value={forearm} onChange={(event) => setForearm(event.target.value)} />
+              </Field>
               {mode === 'video' ? (
-                <>
-                  <Field label="Forearm length" hint="Millimetres beyond the wrist">
-                    <Input type="number" min="0" max="500" step="10" value={forearm} onChange={(event) => setForearm(event.target.value)} />
-                  </Field>
-                  <Field label="Frames to analyse">
-                    <Input type="number" min="2" max="60" step="1" value={maxFrames} onChange={(event) => setMaxFrames(event.target.value)} />
-                  </Field>
-                </>
+                <Field label="Frames to analyse">
+                  <Input type="number" min="2" max="60" step="1" value={maxFrames} onChange={(event) => setMaxFrames(event.target.value)} />
+                </Field>
               ) : null}
             </div>
 
@@ -243,6 +242,12 @@ export function Hand3D() {
                   {result.hand.injury_flag === 'possible'
                     ? `possible (${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of hand)`
                     : 'none'}
+                </span>
+                <span>
+                  Forearm:{' '}
+                  {result.hand.forearm_mm
+                    ? `${Math.round(result.hand.forearm_mm)} mm (${result.hand.forearm_source ?? 'photo'})`
+                    : 'not visible'}
                 </span>
                 <span>
                   Visible side:{' '}

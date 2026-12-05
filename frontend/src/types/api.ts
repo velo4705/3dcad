@@ -291,6 +291,8 @@ export interface HandReconstructionResult {
     faces: number
     target_length_mm: number
     forearm_mm?: number
+    forearm_max_mm?: number
+    forearm_source?: 'photo' | 'estimated' | 'not_visible'
     geometry_fallback?: string | null
     thickness_mm?: number
     silhouette_outline_points?: number

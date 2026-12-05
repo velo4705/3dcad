@@ -266,6 +266,7 @@ async def hand_reconstruct(
     files: list[UploadFile] = File(..., description="Hand photos, front/back or sweep frames"),
     detail: str = Form("balanced", description="draft, balanced or ultra"),
     target_length_mm: float = Form(180.0, gt=20, le=500),
+    forearm_mm: float = Form(120.0, ge=0, le=500),
 ) -> dict:
     images: list[np.ndarray] = []
     for upload in files:
@@ -283,7 +284,10 @@ async def hand_reconstruct(
             images.append(decoded[:, :, :3].copy())
     try:
         mesh, meta = reconstruct_hand(
-            images, detail=detail, target_length_mm=target_length_mm
+            images,
+            detail=detail,
+            target_length_mm=target_length_mm,
+            forearm_mm=forearm_mm,
         )
     except (ValueError, RuntimeError) as exc:
         return {"error": str(exc)}

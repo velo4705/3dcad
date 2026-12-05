@@ -43,7 +43,8 @@ def test_typical_video_reconstructs_hand(tmp_path: Path) -> None:
     assert mesh.is_watertight
     assert meta["source"] == "video-sweep"
     assert meta["video_frames_analysed"] == 4
-    assert meta["forearm_mm"] == 100
+    assert meta["forearm_max_mm"] == 100
+    assert meta["forearm_source"] in {"photo", "not_visible"}
 
 
 def test_adversarial_blank_video_has_no_hand(tmp_path: Path) -> None:

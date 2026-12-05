@@ -13,7 +13,12 @@ import pytest
 import trimesh
 
 from app.convert.hand_service import MODEL_PATH, detect_hands, reconstruct_hand
-from app.convert.hand_silhouette import segment_hand
+from app.convert.hand_silhouette import (
+    forearm_frame,
+    measure_forearm,
+    segment_hand,
+    trim_forearm,
+)
 from app.convert.hand_texture import injury_mask
 
 SAMPLE = Path(__file__).resolve().parents[1] / "models" / "woman_hands.jpg"
@@ -42,6 +47,79 @@ def test_mask_is_limited_to_supplied_roi() -> None:
     roi[60:80, 60:80] = True
     mask = injury_mask(image, roi)
     assert not bool(mask.any())
+
+
+def test_forearm_measurement_stops_at_sleeve() -> None:
+    points = np.zeros((21, 2))
+    points[0] = (100, 100)
+    points[5], points[9], points[13], points[17] = (
+        (80, 60),
+        (100, 55),
+        (120, 60),
+        (140, 70),
+    )
+    points[12] = (105, 10)
+    wrist, direction, perpendicular, half = forearm_frame(points)
+
+    image = np.full((400, 400, 3), (120, 150, 190), dtype=np.uint8)
+    mask = np.zeros((400, 400), dtype=np.uint8)
+    end = wrist + direction * 200
+    cv2.fillConvexPoly(
+        mask,
+        np.array(
+            [
+                wrist + perpendicular * half * 0.7,
+                end + perpendicular * half * 0.6,
+                end - perpendicular * half * 0.6,
+                wrist - perpendicular * half * 0.7,
+            ],
+            dtype=np.int32,
+        ),
+        1,
+    )
+    sleeve = np.zeros((400, 400), dtype=np.uint8)
+    sleeve_start = wrist + direction * 150
+    sleeve_end = wrist + direction * 220
+    cv2.fillConvexPoly(
+        sleeve,
+        np.array(
+            [
+                sleeve_start + perpendicular * half,
+                sleeve_end + perpendicular * half,
+                sleeve_end - perpendicular * half,
+                sleeve_start - perpendicular * half,
+            ],
+            dtype=np.int32,
+        ),
+        1,
+    )
+    mask[sleeve > 0] = 1
+    image[sleeve > 0] = (30, 40, 90)
+
+    measured = measure_forearm(mask, image, points)
+    assert 100.0 < measured < 155.0
+
+    trimmed = trim_forearm(mask.copy(), image, points)
+    ys, xs = np.nonzero(trimmed)
+    offsets = np.column_stack((xs - wrist[0], ys - wrist[1])).astype(float)
+    assert float((offsets @ direction).max()) < 160.0
+
+
+def test_hand_without_forearm_measures_short() -> None:
+    points = np.zeros((21, 2))
+    points[0] = (100, 100)
+    points[5], points[9], points[13], points[17] = (
+        (80, 60),
+        (100, 55),
+        (120, 60),
+        (140, 70),
+    )
+    points[12] = (105, 10)
+    _, _, _, half = forearm_frame(points)
+    image = np.full((300, 300, 3), (120, 150, 190), dtype=np.uint8)
+    mask = np.zeros((300, 300), dtype=np.uint8)
+    cv2.circle(mask, (100, 80), int(half), 1, -1)
+    assert measure_forearm(mask, image, points) < 30.0
 
 
 @pytest.mark.skipif(not MODEL_PATH.exists(), reason="landmark model not downloaded")

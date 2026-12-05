@@ -102,11 +102,13 @@ export function useHandReconstruction() {
       files: File[]
       detail: string
       targetLengthMm: number
+      forearmMm: number
     }) => {
       const form = new FormData()
       input.files.forEach((file) => form.append('files', file))
       form.append('detail', input.detail)
       form.append('target_length_mm', String(input.targetLengthMm))
+      form.append('forearm_mm', String(input.forearmMm))
       return api.postForm<HandReconstructionResult>('/photogrammetry/hand/reconstruct', form)
     },
   })

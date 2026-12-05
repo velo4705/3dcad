@@ -32,15 +32,58 @@ def landmark_pixels(screen_landmarks: list[object], width: int, height: int) -> 
     )
 
 
-def segment_hand(image_bgr: np.ndarray, screen_landmarks: list[object]) -> np.ndarray:
-    """GrabCut seeded by the detected landmarks; keep the largest component."""
+def forearm_frame(points: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Return wrist origin, forearm direction, perpendicular and half-width."""
+    wrist = points[0]
+    palm = points[list(PALM_KNUCKLES)].mean(axis=0)
+    direction = wrist - palm
+    norm = float(np.linalg.norm(direction))
+    if norm <= 1e-6:
+        direction = np.array([0.0, 1.0])
+    else:
+        direction = direction / norm
+    perpendicular = np.array([-direction[1], direction[0]])
+    knuckle_width = float(np.linalg.norm(points[5] - points[17]))
+    half_width = max(6.0, 0.40 * knuckle_width)
+    return wrist, direction, perpendicular, half_width
+
+
+def segment_hand(
+    image_bgr: np.ndarray,
+    screen_landmarks: list[object],
+    *,
+    forearm_ratio: float = 0.0,
+) -> np.ndarray:
+    """GrabCut seeded by the detected landmarks; keep the largest component.
+
+    ``forearm_ratio`` extends the seed corridor beyond the wrist by that
+    fraction of the wrist-to-middle-fingertip length, so a visible forearm can
+    be segmented together with the hand.
+    """
     height, width = image_bgr.shape[:2]
     points = landmark_pixels(screen_landmarks, width, height)
+    hand_pixels = float(np.linalg.norm(points[12] - points[0]))
+    wrist, direction, perpendicular, half_width = forearm_frame(points)
+    corridor = None
+    if forearm_ratio > 0 and hand_pixels > 1e-3:
+        length = forearm_ratio * hand_pixels
+        end = wrist + direction * length
+        corridor = np.array(
+            [
+                wrist + perpendicular * half_width,
+                end + perpendicular * half_width * 0.8,
+                end - perpendicular * half_width * 0.8,
+                wrist - perpendicular * half_width,
+            ],
+            dtype=np.float32,
+        )
+
     padding = int(0.06 * max(width, height))
-    x0 = max(0, int(points[:, 0].min()) - padding)
-    x1 = min(width, int(points[:, 0].max()) + padding + 1)
-    y0 = max(0, int(points[:, 1].min()) - padding)
-    y1 = min(height, int(points[:, 1].max()) + padding + 1)
+    seed_points = points if corridor is None else np.vstack((points, corridor))
+    x0 = max(0, int(seed_points[:, 0].min()) - padding)
+    x1 = min(width, int(seed_points[:, 0].max()) + padding + 1)
+    y0 = max(0, int(seed_points[:, 1].min()) - padding)
+    y1 = min(height, int(seed_points[:, 1].max()) + padding + 1)
 
     mask = np.full((height, width), cv2.GC_PR_BGD, dtype=np.uint8)
     mask[:y0, :] = cv2.GC_BGD
@@ -50,6 +93,8 @@ def segment_hand(image_bgr: np.ndarray, screen_landmarks: list[object]) -> np.nd
 
     hull = cv2.convexHull(points.astype(np.float32).reshape(-1, 1, 2))
     cv2.fillConvexPoly(mask, hull.astype(np.int32), cv2.GC_PR_FGD)
+    if corridor is not None:
+        cv2.fillConvexPoly(mask, corridor.astype(np.int32), cv2.GC_PR_FGD)
     radius = max(4, int(0.012 * max(width, height)))
     for point in points:
         cv2.circle(mask, tuple(point.astype(int)), radius, cv2.GC_FGD, -1)
@@ -64,7 +109,9 @@ def segment_hand(image_bgr: np.ndarray, screen_landmarks: list[object]) -> np.nd
     # GrabCut can keep background that resembles skin outside the hand. The
     # landmark hull, slightly expanded for tissue, is a hard spatial bound.
     hand_box = np.zeros((height, width), dtype=np.uint8)
-    cv2.fillConvexPoly(hand_box, hull.astype(np.int32), 1)
+    bound_points = points if corridor is None else np.vstack((points, corridor))
+    bound_hull = cv2.convexHull(bound_points.astype(np.float32).reshape(-1, 1, 2))
+    cv2.fillConvexPoly(hand_box, bound_hull.astype(np.int32), 1)
     margin = max(6, int(0.05 * float(np.linalg.norm(points[12] - points[0]))))
     hand_box = cv2.dilate(
         hand_box,
@@ -100,7 +147,76 @@ def segment_hand(image_bgr: np.ndarray, screen_landmarks: list[object]) -> np.nd
     largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
     result = (labels == largest).astype(np.uint8)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    return cv2.morphologyEx(result, cv2.MORPH_CLOSE, kernel)
+    result = cv2.morphologyEx(result, cv2.MORPH_CLOSE, kernel)
+    if forearm_ratio > 0:
+        result = trim_forearm(result, image_bgr, points)
+    return result
+
+
+def measure_forearm(
+    mask: np.ndarray, image_bgr: np.ndarray, points: np.ndarray
+) -> float:
+    """Measure supported forearm length in pixels along the wrist axis."""
+    wrist, direction, perpendicular, half_width = forearm_frame(points)
+    hand_pixels = float(np.linalg.norm(points[12] - points[0]))
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 50:
+        return 0.0
+    offsets = np.column_stack((xs - wrist[0], ys - wrist[1])).astype(float)
+    along = offsets @ direction
+    across = np.abs(offsets @ perpendicular)
+    band = (along >= 0) & (across <= half_width * 1.25)
+    if band.sum() < 50:
+        return 0.0
+
+    step = max(2.0, 0.01 * hand_pixels)
+    limit = float(along[band].max())
+    bins = np.arange(0.0, limit + step, step)
+    if len(bins) < 4:
+        return 0.0
+    wrist_pixels = band & (along < 3 * step)
+    wrist_colour = (
+        np.median(image_bgr[ys[wrist_pixels], xs[wrist_pixels]], axis=0)
+        if wrist_pixels.any()
+        else np.median(image_bgr[ys[band], xs[band]], axis=0)
+    )
+    minimum_width = max(6.0, 0.5 * half_width)
+    weak_run = 0
+    measured = 0.0
+    for index in range(len(bins) - 1):
+        selected = band & (along >= bins[index]) & (along < bins[index + 1])
+        if selected.sum() < 3:
+            width = 0.0
+            colour = wrist_colour
+        else:
+            width = 2.0 * float(np.percentile(across[selected], 95))
+            colour = np.median(image_bgr[ys[selected], xs[selected]], axis=0)
+        colour_distance = float(np.linalg.norm(colour.astype(float) - wrist_colour.astype(float)))
+        if width < minimum_width or colour_distance > 55:
+            weak_run += 1
+        else:
+            weak_run = 0
+            measured = float(bins[index + 1])
+        if weak_run >= 3:
+            break
+    return measured
+
+
+def trim_forearm(
+    mask: np.ndarray, image_bgr: np.ndarray, points: np.ndarray
+) -> np.ndarray:
+    """Cut the mask where the forearm stops being supported by skin colour."""
+    measured = measure_forearm(mask, image_bgr, points)
+    wrist, direction, perpendicular, half_width = forearm_frame(points)
+    ys, xs = np.nonzero(mask)
+    offsets = np.column_stack((xs - wrist[0], ys - wrist[1])).astype(float)
+    along = offsets @ direction
+    across = np.abs(offsets @ perpendicular)
+    margin = max(3.0, 0.02 * float(np.linalg.norm(points[12] - points[0])))
+    remove = (along > measured + margin) & (across < half_width * 1.6)
+    if remove.any():
+        mask[ys[remove], xs[remove]] = 0
+    return mask
 
 
 def inflate_hand(mask: np.ndarray, half_thickness: float, z_scale: float) -> trimesh.Trimesh:
@@ -171,7 +287,11 @@ def build_silhouette_mesh(
         raise ValueError("degenerate hand landmarks")
     settings = DETAIL_RESOLUTION.get(detail, DETAIL_RESOLUTION["balanced"])
     if mask is None:
-        mask = segment_hand(image_bgr, screen_landmarks)
+        mask = segment_hand(
+            image_bgr,
+            screen_landmarks,
+            forearm_ratio=max(forearm_mm, 0.0) / max(target_length_mm, 1e-6),
+        )
 
     ys, xs = np.nonzero(mask)
     if len(xs) < 100:
@@ -181,9 +301,9 @@ def build_silhouette_mesh(
     y0, y1 = max(0, ys.min() - pad), min(height, ys.max() + pad + 1)
     crop = mask[y0:y1, x0:x1]
 
-    long_side = max(crop.shape)
     resolution = float(settings["long_side"])
-    scale_xy = resolution / long_side if long_side > resolution else 1.0
+    # Keep hand detail independent of how much forearm is in frame.
+    scale_xy = min(1.0, (0.62 * resolution) / max(hand_pixels, 1e-6))
     target_w = max(8, int(round(crop.shape[1] * scale_xy)))
     target_h = max(8, int(round(crop.shape[0] * scale_xy)))
     resized = cv2.resize(crop, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
@@ -200,39 +320,6 @@ def build_silhouette_mesh(
         (mesh.vertices[:, 0] / width, 1.0 - mesh.vertices[:, 1] / height)
     )
 
-    if forearm_mm > 0:
-        scale_mm = target_length_mm / hand_pixels
-        palm_direction = points[list(PALM_KNUCKLES)].mean(axis=0) - points[0]
-        norm = np.linalg.norm(palm_direction)
-        direction = -palm_direction / norm if norm > 1e-6 else np.array([0.0, -1.0])
-        wrist = np.array([points[0][0], points[0][1], 0.0])
-        direction_3d = np.array([direction[0], direction[1], 0.0])
-        end = wrist + direction_3d * (forearm_mm / scale_mm)
-        radius = 0.13 * hand_pixels
-        parts = [mesh]
-        for fraction in (0.0, 0.5, 1.0):
-            sphere = trimesh.creation.icosphere(
-                subdivisions=2 if detail != "draft" else 1,
-                radius=radius * (1.0 - 0.15 * fraction),
-            )
-            sphere.apply_translation(
-                wrist + direction_3d * (forearm_mm / scale_mm) * fraction
-            )
-            parts.append(sphere)
-        parts.append(
-            trimesh.creation.cylinder(
-                radius=radius * 0.9,
-                sections=16 if detail != "draft" else 8,
-                segment=np.vstack((wrist, end)),
-            )
-        )
-        mesh = trimesh.boolean.union(parts, engine="manifold")
-        mesh.fix_normals()
-        if len(mesh.vertices) != len(uv):
-            uv = np.column_stack(
-                (mesh.vertices[:, 0] / width, 1.0 - mesh.vertices[:, 1] / height)
-            )
-
     translate = np.eye(4)
     translate[0, 3] = -points[0, 0]
     translate[1, 3] = -points[0, 1]
@@ -242,6 +329,8 @@ def build_silhouette_mesh(
     mesh.apply_transform(scale_matrix @ translate)
     mesh.fix_normals()
 
+    forearm_px = measure_forearm(mask, image_bgr, points)
+    forearm_visible_mm = forearm_px * target_length_mm / max(hand_pixels, 1e-6)
     meta = {
         "engine": "photo-volume",
         "detail": detail if detail in DETAIL_RESOLUTION else "balanced",
@@ -250,7 +339,9 @@ def build_silhouette_mesh(
         "faces": int(len(mesh.faces)),
         "vertices": int(len(mesh.vertices)),
         "target_length_mm": target_length_mm,
-        "forearm_mm": forearm_mm,
+        "forearm_mm": round(forearm_visible_mm, 1),
+        "forearm_max_mm": forearm_mm,
+        "forearm_source": "photo" if forearm_visible_mm >= 10.0 else "not_visible",
         "silhouette_area_px": int(crop.sum()),
         "volume_resolution": [target_w, target_h],
         "thickness_mm": round(float(2 * half_thickness * scale_mm), 2),
