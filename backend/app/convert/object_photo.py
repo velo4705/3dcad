@@ -190,6 +190,12 @@ def reconstruct_object(
                 "Single-photo object input: only the photographed side is "
                 "observed; the hidden surface is estimated."
             ),
+            "accuracy_percent": round(
+                100.0 * float(texture_meta.get("texture_coverage", 0.0)), 1
+            ),
+            "accuracy_basis": (
+                "texture coverage; heuristic, not a validated 3D accuracy metric"
+            ),
             **texture_meta,
         })
         return mesh, meta

@@ -247,6 +247,7 @@ def test_forearm_only_photo_reconstructs_without_a_hand() -> None:
     assert meta["textured"] is True
     assert meta["texture_preserves_source_pixels"] is True
     assert meta["forearm_cap_ignored"] is True
+    assert meta["accuracy_percent"] == round(100.0 * meta["texture_coverage"], 1)
     assert mesh.is_watertight
 
 

@@ -246,13 +246,11 @@ export function Hand3D() {
                       : 'plain'}
                 </span>
                 <span>
-                  Texture coverage: {percent(result.hand.texture_coverage)}
+                  Accuracy:{' '}
+                  {result.hand.accuracy_percent !== undefined
+                    ? `${result.hand.accuracy_percent}%`
+                    : 'n/a'}
                 </span>
-                {result.hand.subject === 'hand' ? (
-                  <span>
-                    Hand detection: {percent(result.hand.hand_detection_score)}
-                  </span>
-                ) : null}
                 <span>
                   Surface: {percent(result.hand.observed_surface_fraction)} observed ·{' '}
                   {percent(result.hand.estimated_surface_fraction)} estimated
@@ -305,6 +303,7 @@ export function Hand3D() {
                 {result.hand.paired_views
                   ? 'Opposite side textured from the second view (assignment inferred).'
                   : 'Opposite side is estimated.'}{' '}
+                {result.hand.accuracy_basis ? `Accuracy: ${result.hand.accuracy_basis}.` : ''}{' '}
                 Colour flags are visual triage only (heuristic, no validated accuracy score), not a
                 medical finding.
               </p>

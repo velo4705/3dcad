@@ -52,6 +52,8 @@ def test_reconstruct_object_is_textured_without_tbsa() -> None:
     assert 0.0 <= meta["texture_coverage"] <= 1.0
     assert meta["observed_surface_fraction"] + meta["estimated_surface_fraction"] == pytest.approx(1.0)
     assert meta["injury_confidence"] == "heuristic-not-validated"
+    assert meta["accuracy_percent"] == round(100.0 * meta["texture_coverage"], 1)
+    assert "not a validated 3D accuracy metric" in meta["accuracy_basis"]
     assert "tbsa_illustrative_percent" not in meta
 
 

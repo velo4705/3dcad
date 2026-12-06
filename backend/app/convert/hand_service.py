@@ -154,6 +154,12 @@ def reconstruct_forearm(
                 "Forearm-only input: no hand was detected. Only the photographed "
                 "surface is observed; the hidden surface is estimated."
             ),
+            "accuracy_percent": round(
+                100.0 * float(texture_meta.get("texture_coverage", 0.0)), 1
+            ),
+            "accuracy_basis": (
+                "texture coverage; heuristic, not a validated 3D accuracy metric"
+            ),
             **texture_meta,
         })
         return mesh, meta
@@ -241,6 +247,14 @@ def reconstruct_hand(
         source_mask=hand_mask,
         hand_reference_percent=HAND_TBSA_REFERENCE_PERCENT,
     )
+    # One headline number: how much of the surface is textured from the photo,
+    # weighted by how confident the hand detector was. The formula is explicit
+    # and is not a validated 3D accuracy metric.
+    detection_score = float(best.get("score", 0.0))
+    coverage = float(texture_meta.get("texture_coverage", 0.0))
+    accuracy_percent = round(
+        100.0 * coverage * (detection_score if detection_score > 0 else 1.0), 1
+    )
     side = classify_visible_side(source_rgb, best["screen"])
     if secondary_bbox is not None:
         # Two views of one hand in a single frame: each surface is textured
@@ -255,6 +269,11 @@ def reconstruct_hand(
         "subject": "hand",
         "handedness": best["handedness"],
         "hand_detection_score": round(float(best.get("score", 0.0)), 4),
+        "accuracy_percent": accuracy_percent,
+        "accuracy_basis": (
+            "texture coverage × hand-detection confidence; "
+            "heuristic, not a validated 3D accuracy metric"
+        ),
         "detections": len(candidates),
         "input_images": len(images),
         "source_image": best["image_index"],

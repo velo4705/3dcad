@@ -325,6 +325,8 @@ export interface HandReconstructionResult {
     estimated_surface_fraction?: number
     texture_coverage?: number
     hand_detection_score?: number
+    accuracy_percent?: number
+    accuracy_basis?: string
     tbsa_illustrative_percent?: number
     tbsa_note?: string
     source_image?: number
@@ -402,6 +404,8 @@ export interface PhotogrammetryResult {
     injury_flag?: string
     injury_area_cm2?: number
     injury_visible_area_cm2?: number
+    accuracy_percent?: number
+    accuracy_basis?: string
   }
 }
 
