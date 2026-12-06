@@ -30,6 +30,7 @@ from app.convert.camera_pose import orbit_pose
 from app.convert.hand_service import ensure_model, reconstruct_hand
 from app.convert.hand_video import reconstruct_hand_video
 from app.convert.mesh_cleanup import cleanup_glb
+from app.convert.object_photo import reconstruct_object
 from app.convert.photogrammetry_sfm import reconstruct_known_poses
 
 DETAIL_PRESETS = {
@@ -168,6 +169,51 @@ def _run_job(job_id: str, payload: dict[str, Any]) -> None:
             images = resized
             masks = resized_masks
             focal_px *= scale
+
+        if len(images) == 1:
+            # One photo: the hand-style silhouette inflation replaces the
+            # multi-view visual hull, which needs at least two views.
+            _progress(job_id, 30, "Building the surface from the photo")
+            detail_name = {
+                "low": "draft",
+                "medium": "balanced",
+                "high": "ultra",
+                "ultra": "ultra",
+            }.get(str(detail["quality"]).lower(), "balanced")
+            mesh, object_meta = reconstruct_object(
+                images,
+                masks,
+                detail=detail_name,
+                target_length_mm=payload["target_length_mm"],
+            )
+            _progress(job_id, 80, "Exporting mesh")
+            buffer = io.BytesIO()
+            mesh.export(buffer, file_type="glb")
+            _set_job(
+                job_id,
+                status="completed",
+                progress=100,
+                message="Done",
+                result={
+                    "status": "completed",
+                    "watertight": bool(mesh.is_watertight),
+                    "faces": int(len(mesh.faces)),
+                    "vertices": int(len(mesh.vertices)),
+                    "extents_mm": [round(float(value), 4) for value in mesh.extents],
+                    "volume_mm3": round(float(mesh.volume), 4),
+                    "cleanup": None,
+                    "detail": {
+                        **detail,
+                        "elapsed_seconds": round(time.monotonic() - started, 2),
+                        "source_images": 1,
+                    },
+                    "object": object_meta,
+                    "artifacts_base64": {
+                        "glb": base64.b64encode(buffer.getvalue()).decode("ascii")
+                    },
+                },
+            )
+            return
 
         _progress(job_id, 15, "Estimating camera poses")
         poses = [orbit_pose(angle, payload["elevation_deg"], payload["radius"]) for angle in angle_values]
@@ -378,14 +424,15 @@ async def reconstruct(
     cleanup_engine: str = Form("auto", description="auto, blender or trimesh"),
     quality: str = Form("medium", description="low, medium, high, ultra or custom"),
     image_max_dim: int | None = Form(None, ge=256, le=4096),
+    target_length_mm: float = Form(200.0, gt=1, le=5000),
 ) -> dict:
     detail = _detail_settings(quality, resolution, target_faces, image_max_dim)
     try:
         angles = json.loads(azimuths)
     except json.JSONDecodeError:
         return {"error": "azimuths must be a JSON array"}
-    if not isinstance(angles, list) or len(angles) != len(files) or len(files) < 2:
-        return {"error": "supply one azimuth per photo, at least two photos"}
+    if not isinstance(angles, list) or len(angles) != len(files) or len(files) < 1:
+        return {"error": "supply one azimuth per photo, at least one photo"}
     try:
         angle_values = [float(value) for value in angles]
     except (TypeError, ValueError):
@@ -429,6 +476,7 @@ async def reconstruct(
         "alpha_masks": alpha_masks,
         "cleanup": cleanup,
         "cleanup_engine": cleanup_engine,
+        "target_length_mm": target_length_mm,
     }
     with _jobs_lock:
         _jobs[job_id] = {

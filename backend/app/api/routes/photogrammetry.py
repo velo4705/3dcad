@@ -126,13 +126,14 @@ async def reconstruct(
     cleanup_engine: str = Form("auto", description="auto, blender or trimesh"),
     quality: str = Form("medium", description="low, medium, high, ultra or custom"),
     image_max_dim: int | None = Form(None, ge=256, le=4096),
+    target_length_mm: float = Form(200.0, gt=1, le=5000),
 ) -> dict:
     try:
         parsed = json.loads(azimuths)
     except json.JSONDecodeError as exc:
         raise HTTPException(status_code=400, detail="azimuths must be a JSON array") from exc
-    if not isinstance(parsed, list) or len(parsed) != len(files) or len(files) < 2:
-        raise HTTPException(status_code=400, detail="supply one azimuth per photo, at least two photos")
+    if not isinstance(parsed, list) or len(parsed) != len(files) or len(files) < 1:
+        raise HTTPException(status_code=400, detail="supply one azimuth per photo, at least one photo")
 
     upload_files: list[tuple[str, tuple[str, bytes, str]]] = []
     for index, upload in enumerate(files):
@@ -156,6 +157,7 @@ async def reconstruct(
                     "cleanup_engine": cleanup_engine,
                     "quality": quality,
                     "image_max_dim": "" if image_max_dim is None else str(image_max_dim),
+                    "target_length_mm": str(target_length_mm),
                 },
             )
     except httpx.HTTPError as exc:

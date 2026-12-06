@@ -371,6 +371,33 @@ export interface PhotogrammetryResult {
     vertices?: number
     error?: string
   } | null
+  object?: {
+    engine: string
+    subject: string
+    detail: string
+    watertight: boolean
+    faces: number
+    vertices: number
+    target_length_mm: number
+    scale_source: string
+    depth_source: string
+    silhouette_area_px: number
+    volume_resolution: number[]
+    thickness_mm: number
+    input_images: number
+    source_image: number
+    visible_side?: string
+    side_confidence?: string
+    opposite_side?: string
+    side_note?: string
+    textured?: boolean
+    texture_source?: string
+    texture_preserves_source_pixels?: boolean
+    background_masked?: boolean
+    injury_flag?: string
+    injury_area_cm2?: number
+    injury_visible_area_cm2?: number
+  }
 }
 
 export interface TracePreview {

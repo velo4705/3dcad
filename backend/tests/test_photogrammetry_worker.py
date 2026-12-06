@@ -106,12 +106,27 @@ def test_worker_hand_reconstruct_endpoint() -> None:
     assert body["artifacts_base64"]["glb"]
 
 
-def test_worker_rejects_single_photo() -> None:
+def test_worker_reconstructs_single_photo_object() -> None:
     client = TestClient(app)
     response = client.post(
         "/reconstruct",
         files=[("files", ("view.png", cv2.imencode(".png", render_view(0))[1].tobytes(), "image/png"))],
-        data={"azimuths": json.dumps([0])},
+        data={"azimuths": json.dumps([0]), "quality": "low", "target_length_mm": "120"},
     )
-    assert response.status_code == 200
-    assert "error" in response.json()
+    assert response.status_code == 200, response.text
+    accepted = response.json()
+    assert accepted["status"] == "pending"
+    job_id = accepted["id"]
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        status = client.get(f"/jobs/{job_id}").json()
+        if status["status"] in {"completed", "failed"}:
+            break
+        time.sleep(0.1)
+    assert status["status"] == "completed", status.get("error")
+    body = status["result"]
+    assert body["object"]["subject"] == "object"
+    assert body["object"]["scale_source"] == "target-length-assumed"
+    assert body["object"]["textured"] is True
+    assert body["watertight"] is True
+    assert body["artifacts_base64"]["glb"]

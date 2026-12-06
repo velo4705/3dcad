@@ -558,6 +558,27 @@ ultra    1,108,384 faces · refine 1 · watertight · 5.9 s
 GrabCut is seeded, so repeated runs produce the same mask (identical hashes).
 ```
 
+### Single-photo object reconstruction (Photo to 3D)
+
+When the Photo-to-3D request contains one photo, the worker segments the subject
+(PNG alpha or the subject box), inflates the outline into a closed volumetric
+surface whose depth follows the apparent width, and textures it from the same
+photo. Two or more photos keep using the calibrated multi-view visual hull.
+Depth and absolute scale come from one view, so they are reported as assumed.
+
+Evidence:
+
+```text
+worker single-photo job (rendered cube view):
+    object.subject = object · scale_source = target-length-assumed
+    depth_source = estimated-from-silhouette · watertight = true · GLB returned
+synthetic object photo (ellipse + rectangle on a plain background):
+    mask area 2–95% · watertight mesh · per-vertex UVs
+    longest extent 120 mm ±5% · textured = source pixels
+    no TBSA field is produced for objects
+blank image: rejected
+```
+
 ### Injury area and illustrative TBSA
 
 The flagged texture region is accumulated over mesh faces (fractionally per

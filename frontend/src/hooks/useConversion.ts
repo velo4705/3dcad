@@ -145,6 +145,7 @@ export function usePhotogrammetry() {
       cleanupEngine?: string
       quality?: string
       imageMaxDim?: number
+      targetLengthMm?: number
       onProgress?: (status: PhotogrammetryJobStatus) => void
     }) => {
       const form = new FormData()
@@ -160,6 +161,7 @@ export function usePhotogrammetry() {
       form.append('cleanup_engine', input.cleanupEngine ?? 'auto')
       form.append('quality', input.quality ?? 'medium')
       if (input.imageMaxDim) form.append('image_max_dim', String(input.imageMaxDim))
+      if (input.targetLengthMm) form.append('target_length_mm', String(input.targetLengthMm))
       const accepted = await api.postForm<PhotogrammetryJobAccepted>(
         '/photogrammetry/reconstruct',
         form,

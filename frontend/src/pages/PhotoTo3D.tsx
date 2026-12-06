@@ -36,12 +36,14 @@ export function PhotoTo3D() {
   const [cleanup, setCleanup] = useState(true)
   const [targetFaces, setTargetFaces] = useState('')
   const [quality, setQuality] = useState('medium')
+  const [targetLength, setTargetLength] = useState('200')
   const [plainBackground, setPlainBackground] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [jobProgress, setJobProgress] = useState<{ percent: number; message: string } | null>(null)
   const [result, setResult] = useState<PhotogrammetryResult | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const reconstruct = usePhotogrammetry()
+  const singlePhoto = photos.length === 1
   const status = useQuery({
     queryKey: ['photogrammetry', 'status'],
     queryFn: () => api.get<{ status: string; worker: string }>('/photogrammetry/status'),
@@ -94,8 +96,8 @@ export function PhotoTo3D() {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setValidationError(null)
-    if (photos.length < 3) {
-      setValidationError('Use at least 3 overlapping photos. 18 views at 20° apart works best.')
+    if (photos.length < 1) {
+      setValidationError('Add at least one photo. One photo builds a smooth textured object surface; two or more use the multi-view hull.')
       return
     }
     const fullBox = (photo: PhotoFile) => (
@@ -106,14 +108,14 @@ export function PhotoTo3D() {
       setValidationError('Open Subject box on each photo and mark only the subject. If you already removed the background, check “Plain background — skip object boxes”.')
       return
     }
-    if (quality === 'ultra' && photos.length < 12) {
+    if (!singlePhoto && quality === 'ultra' && photos.length < 12) {
       setValidationError('Ultra needs at least 12 clean overlapping photos. Use Medium with this set.')
       return
     }
     reconstruct.mutate(
       {
         files: photos.map((photo) => photo.file),
-        azimuths: photos.map((photo) => photo.azimuth),
+        azimuths: singlePhoto ? [0] : photos.map((photo) => photo.azimuth),
         focalPx: Number.parseFloat(focalPx),
         elevationDeg: Number.parseFloat(elevationDeg),
         radius: Number.parseFloat(radius),
@@ -124,6 +126,7 @@ export function PhotoTo3D() {
         cleanupEngine: 'auto',
         quality,
         imageMaxDim: undefined,
+        targetLengthMm: Number.parseFloat(targetLength),
         onProgress: (status) => {
           setJobProgress({ percent: status.progress, message: status.message })
         },
@@ -147,7 +150,7 @@ export function PhotoTo3D() {
       <PageHeader
         eyebrow="Workspace · Photogrammetry"
         title="Photo to 3D"
-        description="Reconstruct a watertight mesh from overlapping photos with known camera angles. Pure geometry — no generative AI."
+        description="Reconstruct a watertight mesh from photos. One photo builds a smooth textured object surface; overlapping views with known angles use the multi-view hull. Pure geometry — no generative AI."
       />
       <DemoBanner
         message="Works with calibrated orbit photos. Not metrology-grade: extents are approximate and hidden concavities may be missed."
@@ -156,7 +159,7 @@ export function PhotoTo3D() {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
         <SectionCard
           title="Photo set"
-          description="Upload two or more overlapping views of the same stationary object"
+          description="Upload one or more photos of the same stationary object"
           action={
             status.data?.status === 'ok' ? (
               <Badge tone="ok" dot>Worker online</Badge>
@@ -181,7 +184,7 @@ export function PhotoTo3D() {
             >
               <ImagePlus className="h-6 w-6 text-accent" />
               <span className="text-sm text-ink">Choose overlapping photos</span>
-              <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 2+ images</span>
+              <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 1+ images</span>
             </button>
 
             {photos.length ? (
@@ -199,15 +202,17 @@ export function PhotoTo3D() {
                         <X className="h-3 w-3" />
                       </button>
                     </div>
-                    <label className="mt-2 block text-[10px] text-subtle">
-                      Azimuth °
-                      <Input
-                        type="number"
-                        value={photo.azimuth}
-                        onChange={(event) => updateAzimuth(index, event.target.value)}
-                        className="mt-1 h-7 text-[11px]"
-                      />
-                    </label>
+                    {!singlePhoto ? (
+                      <label className="mt-2 block text-[10px] text-subtle">
+                        Azimuth °
+                        <Input
+                          type="number"
+                          value={photo.azimuth}
+                          onChange={(event) => updateAzimuth(index, event.target.value)}
+                          className="mt-1 h-7 text-[11px]"
+                        />
+                      </label>
+                    ) : null}
                     <details open className="mt-1 text-[10px] text-subtle">
                       <summary className="cursor-pointer">Subject box % — hand or object</summary>
                       <p className="mt-1 text-[10px] text-danger">Order: x, y, width, height. Include only the subject.</p>
@@ -254,20 +259,29 @@ export function PhotoTo3D() {
               </Select>
             </Field>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Focal length (px)" hint="500 works for the synthetic calibration">
-                <Input type="number" min="1" step="1" value={focalPx} onChange={(event) => setFocalPx(event.target.value)} />
+            {singlePhoto ? (
+              <Field
+                label="Target length (mm)"
+                hint="Longest visible dimension; the object is scaled to it (assumed, not measured)"
+              >
+                <Input type="number" min="1" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
               </Field>
-              <Field label="Elevation (°)">
-                <Input type="number" step="1" value={elevationDeg} onChange={(event) => setElevationDeg(event.target.value)} />
-              </Field>
-              <Field label="Camera radius" hint="Distance from the object centre">
-                <Input type="number" min="0.1" step="0.1" value={radius} onChange={(event) => setRadius(event.target.value)} />
-              </Field>
-              <Field label="Resolution" hint="Voxel grid size">
-                <Input type="number" min="8" max="128" step="8" value={resolution} onChange={(event) => setResolution(event.target.value)} />
-              </Field>
-            </div>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Focal length (px)" hint="500 works for the synthetic calibration">
+                  <Input type="number" min="1" step="1" value={focalPx} onChange={(event) => setFocalPx(event.target.value)} />
+                </Field>
+                <Field label="Elevation (°)">
+                  <Input type="number" step="1" value={elevationDeg} onChange={(event) => setElevationDeg(event.target.value)} />
+                </Field>
+                <Field label="Camera radius" hint="Distance from the object centre">
+                  <Input type="number" min="0.1" step="0.1" value={radius} onChange={(event) => setRadius(event.target.value)} />
+                </Field>
+                <Field label="Resolution" hint="Voxel grid size">
+                  <Input type="number" min="8" max="128" step="8" value={resolution} onChange={(event) => setResolution(event.target.value)} />
+                </Field>
+              </div>
+            )}
 
             <label className="flex items-center gap-2 text-xs text-ink">
               <input
@@ -315,7 +329,7 @@ export function PhotoTo3D() {
               />
             ) : null}
 
-            <Button type="submit" disabled={photos.length < 2 || reconstruct.isPending || status.isError}>
+            <Button type="submit" disabled={photos.length < 1 || reconstruct.isPending || status.isError}>
               {reconstruct.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
               {reconstruct.isPending ? 'Reconstructing…' : 'Reconstruct 3D'}
             </Button>
@@ -349,6 +363,25 @@ export function PhotoTo3D() {
                   </span>
                 ) : null}
               </div>
+              {result.object ? (
+                <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
+                  <span>Subject: {result.object.subject}</span>
+                  <span>
+                    Texture:{' '}
+                    {result.object.texture_preserves_source_pixels
+                      ? 'source pixels'
+                      : result.object.textured
+                        ? 'photo colours'
+                        : 'plain'}
+                  </span>
+                  <span>Scale: assumed from target length</span>
+                  <span>Depth: estimated from silhouette</span>
+                  <span>
+                    Flagged area: {result.object.injury_area_cm2 ?? 0} cm² of{' '}
+                    {result.object.injury_visible_area_cm2 ?? 0} cm²
+                  </span>
+                </div>
+              ) : null}
               <p className="mt-2 font-mono text-[11px] text-subtle">
                 extents {result.extents_mm.join(' × ')} mm (approximate)
               </p>
