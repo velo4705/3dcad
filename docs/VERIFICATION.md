@@ -485,23 +485,32 @@ above it. This is a thresholded colour heuristic, not a burn measurement.
 The forearm is no longer a synthetic capsule. The GrabCut seed corridor is
 extended along the wrist axis (opposite the palm) up to the requested maximum,
 and the resulting mask is trimmed where the cross-section loses width or skin
-colour support. The measured length is converted to millimetres with the hand
-scale and reported as `forearm_mm` / `forearm_source`.
+support. Colour support is burn-aware: saturated red-orange hues shared by
+skin, blood and burn tissue are accepted, and short pale/charred gaps inside a
+burn are bridged, so an injury no longer ends the forearm. The measured length
+is converted to millimetres with the hand scale and reported as `forearm_mm` /
+`forearm_source`.
 
 Evidence:
 
 ```text
-hand-only samples (hand_back, palm_fingers, front_back, burn_2nd):
-    forearm_mm ≈ 5.4 (0.0 for one sample) · forearm_source = not_visible
-synthetic forearm composite (bare forearm + dark sleeve, max 200 mm):
-    backend: forearm_mm = 72.0 · forearm_source = photo · watertight
-    live UI: Forearm: 70 mm (photo) · Faces 42,948 · 0 console errors
+real samples with a visible forearm (max 500 mm):
+    hand_back 86.4 mm · palm_fingers 73.8 mm · front_back 37.8 mm
+    burn_2nd 0.0 mm (no forearm in frame)
+    forearm_source = photo, or not_visible when nothing is supported
+synthetic burned-forearm composite (mottled burn, max 500 mm):
+    before the burn-aware support: 61.2 mm (cut at the burn tissue)
+    after:                         75.6 mm (read to the end of the forearm)
 sleeve unit test:
     measured length trimmed to the skin-supported range (100–155 px)
+burned-forearm unit test:
+    mottled burn along a 260 px forearm measured over 80% of its length
 ```
 
 Requesting a forearm never invents one: if no forearm is visible, the result
-says `not_visible`. The maximum length is a cap, not a guarantee.
+says `not_visible`. The maximum length is a cap, not a guarantee. Colour alone
+cannot reliably separate burned skin from brown fabric, so a brown sleeve may be
+read as forearm; the mesh only contains what the photo shows.
 
 ### Playwright visual verification (2026-12-05)
 

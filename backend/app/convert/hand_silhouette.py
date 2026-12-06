@@ -71,8 +71,8 @@ def segment_hand(
         corridor = np.array(
             [
                 wrist + perpendicular * half_width,
-                end + perpendicular * half_width * 0.8,
-                end - perpendicular * half_width * 0.8,
+                end + perpendicular * half_width,
+                end - perpendicular * half_width,
                 wrist - perpendicular * half_width,
             ],
             dtype=np.float32,
@@ -153,6 +153,21 @@ def segment_hand(
     return result
 
 
+def tissue_likeness(colour_bgr: np.ndarray) -> bool:
+    """Whether a colour is in the saturated skin/burn hue family.
+
+    Burned skin departs from healthy skin colour (red, brown, dark red), so a
+    fixed distance from the wrist colour would cut a burned forearm at the
+    injury. Accept the saturated red-orange hue family shared by skin, blood
+    and burn tissue. Desaturated pale/dark tissue (blister, eschar) is bridged
+    in :func:`measure_forearm` instead of accepted here, so that a grey/white
+    background cannot extend the forearm.
+    """
+    pixel = np.uint8([[colour_bgr]])
+    hue, saturation, _ = cv2.cvtColor(pixel, cv2.COLOR_BGR2HSV)[0, 0]
+    return bool(saturation >= 40 and (hue <= 45 or hue >= 150))
+
+
 def measure_forearm(
     mask: np.ndarray, image_bgr: np.ndarray, points: np.ndarray
 ) -> float:
@@ -165,7 +180,7 @@ def measure_forearm(
     offsets = np.column_stack((xs - wrist[0], ys - wrist[1])).astype(float)
     along = offsets @ direction
     across = np.abs(offsets @ perpendicular)
-    band = (along >= 0) & (across <= half_width * 1.25)
+    band = (along >= 0) & (across <= half_width * 1.5)
     if band.sum() < 50:
         return 0.0
 
@@ -179,20 +194,47 @@ def measure_forearm(
         np.median(image_bgr[ys[wrist_pixels], xs[wrist_pixels]], axis=0)
         if wrist_pixels.any()
         else np.median(image_bgr[ys[band], xs[band]], axis=0)
-    )
+    ).astype(float)
     minimum_width = max(6.0, 0.5 * half_width)
-    weak_run = 0
-    measured = 0.0
-    for index in range(len(bins) - 1):
+
+    count = len(bins) - 1
+    widths = np.zeros(count)
+    colours = np.zeros((count, 3))
+    for index in range(count):
         selected = band & (along >= bins[index]) & (along < bins[index + 1])
         if selected.sum() < 3:
-            width = 0.0
-            colour = wrist_colour
+            widths[index] = 0.0
+            colours[index] = wrist_colour
         else:
-            width = 2.0 * float(np.percentile(across[selected], 95))
-            colour = np.median(image_bgr[ys[selected], xs[selected]], axis=0)
-        colour_distance = float(np.linalg.norm(colour.astype(float) - wrist_colour.astype(float)))
-        if width < minimum_width or colour_distance > 55:
+            widths[index] = 2.0 * float(np.percentile(across[selected], 95))
+            colours[index] = np.median(image_bgr[ys[selected], xs[selected]], axis=0)
+
+    # Direct support: same limb width, and colour close to the wrist or in
+    # the skin/burn hue family.
+    strong = np.zeros(count, dtype=bool)
+    for index in range(count):
+        if widths[index] < minimum_width:
+            continue
+        colour = colours[index]
+        colour_distance = float(np.linalg.norm(colour - wrist_colour))
+        if colour_distance <= 55 or tissue_likeness(colour.astype(np.uint8)):
+            strong[index] = True
+
+    # A pale blister or a charred patch inside a burn is a short gap in colour,
+    # not the end of the forearm: bridge up to three bins between supports.
+    supported = strong.copy()
+    bridge = 3
+    for index in range(count):
+        if strong[index] or widths[index] < minimum_width:
+            continue
+        ahead = strong[index + 1 : index + 1 + bridge]
+        if ahead.any() and (widths[index : index + 1 + len(ahead)] >= minimum_width).all():
+            supported[index] = True
+
+    weak_run = 0
+    measured = 0.0
+    for index in range(count):
+        if not supported[index]:
             weak_run += 1
         else:
             weak_run = 0

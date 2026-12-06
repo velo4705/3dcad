@@ -94,7 +94,8 @@ def test_forearm_measurement_stops_at_sleeve() -> None:
         1,
     )
     mask[sleeve > 0] = 1
-    image[sleeve > 0] = (30, 40, 90)
+    # Blue fabric is outside the skin/burn hue family and must stop the read.
+    image[sleeve > 0] = (120, 50, 30)
 
     measured = measure_forearm(mask, image, points)
     assert 100.0 < measured < 155.0
@@ -103,6 +104,62 @@ def test_forearm_measurement_stops_at_sleeve() -> None:
     ys, xs = np.nonzero(trimmed)
     offsets = np.column_stack((xs - wrist[0], ys - wrist[1])).astype(float)
     assert float((offsets @ direction).max()) < 160.0
+
+
+def test_burned_forearm_is_read_to_its_end() -> None:
+    points = np.zeros((21, 2))
+    points[0] = (100, 100)
+    points[5], points[9], points[13], points[17] = (
+        (80, 60),
+        (100, 55),
+        (120, 60),
+        (140, 70),
+    )
+    points[12] = (105, 10)
+    wrist, direction, perpendicular, half = forearm_frame(points)
+
+    image = np.full((500, 500, 3), (120, 150, 190), dtype=np.uint8)
+    mask = np.zeros((500, 500), dtype=np.uint8)
+    length = 260
+    end = wrist + direction * length
+    cv2.fillConvexPoly(
+        mask,
+        np.array(
+            [
+                wrist + perpendicular * half * 0.8,
+                end + perpendicular * half * 0.6,
+                end - perpendicular * half * 0.6,
+                wrist - perpendicular * half * 0.8,
+            ],
+            dtype=np.int32,
+        ),
+        1,
+    )
+    # Mottled burn tissue along the whole forearm, all far from wrist skin.
+    rng = np.random.default_rng(3)
+    burn_colours = [(55, 60, 145), (60, 85, 165), (200, 215, 225), (40, 45, 70)]
+    for fraction in np.linspace(0.15, 0.95, 14):
+        centre = wrist + direction * (fraction * length)
+        colour = burn_colours[int(rng.integers(0, len(burn_colours)))]
+        offset = perpendicular * rng.uniform(-0.4, 0.4) * half
+        axes = (
+            int(rng.uniform(0.2, 0.4) * half),
+            int(rng.uniform(0.15, 0.35) * half),
+        )
+        cv2.ellipse(
+            image,
+            tuple((centre + offset).astype(int)),
+            axes,
+            float(np.degrees(np.arctan2(direction[1], direction[0]))),
+            0,
+            360,
+            colour,
+            -1,
+            cv2.LINE_AA,
+        )
+
+    measured = measure_forearm(mask, image, points)
+    assert measured > 0.8 * length
 
 
 def test_hand_without_forearm_measures_short() -> None:
