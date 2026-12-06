@@ -39,6 +39,29 @@ def test_adversarial_cube_has_no_hands() -> None:
     assert detect_hands(image) == []
 
 
+def test_landmark_fallback_never_invents_a_forearm(monkeypatch: pytest.MonkeyPatch) -> None:
+    source = (
+        Path(__file__).resolve().parents[2]
+        / "local_test"
+        / "hand_samples"
+        / "hand_back.jpg"
+    )
+    image = cv2.imread(str(source))
+    assert image is not None
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise ValueError("forced silhouette failure")
+
+    monkeypatch.setattr("app.convert.hand_service.segment_hand", fail)
+    mesh, meta = reconstruct_hand([image], detail="draft", forearm_mm=120)
+    assert meta["engine"] == "landmark-parametric"
+    assert meta["forearm_mm"] == 0.0
+    assert meta["forearm_source"] == "not_visible"
+    assert meta["forearm_max_mm"] == 120
+    assert "forced silhouette failure" in meta["geometry_fallback"]
+    assert len(mesh.faces) > 100
+
+
 def test_reconstruct_hand_from_sample() -> None:
     if not SAMPLE.exists():
         pytest.skip("sample image not downloaded")

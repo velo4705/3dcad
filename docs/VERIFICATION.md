@@ -507,6 +507,9 @@ corridor/cap behaviour (hand + painted forearm composite):
     cap 40 mm  → 40.0 mm (capped = true)
 sleeve unit test:
     measured length trimmed to the skin-supported range (100–155 px)
+fallback test (forced silhouette failure):
+    landmark hand only · forearm_mm = 0 · forearm_source = not_visible
+    forearm_max_mm kept so the request is still reported
 burned-forearm unit test:
     mottled burn along a 260 px forearm measured over 80% of its length
 ```

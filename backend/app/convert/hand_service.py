@@ -211,15 +211,36 @@ def reconstruct_hand(
         )
         meta["geometry_fallback"] = None
     except (ValueError, RuntimeError) as exc:
-        mesh, meta = build_hand_mesh(
-            best["world"],
-            detail=detail,
-            target_length_mm=target_length_mm,
-            forearm_mm=forearm_mm,
-        )
-        meta["geometry_fallback"] = str(exc)
-        meta["forearm_max_mm"] = forearm_mm
-        meta["forearm_source"] = "estimated" if forearm_mm > 0 else "not_visible"
+        # Retry without the forearm before giving up on the photo silhouette:
+        # a hand-only photo surface is far better than an invented limb.
+        try:
+            hand_mask = segment_hand(source, best["screen"], forearm_ratio=0.0)
+            mesh, meta, vertex_uv = build_silhouette_mesh(
+                source,
+                best["screen"],
+                detail=detail,
+                target_length_mm=target_length_mm,
+                forearm_mm=0.0,
+                mask=hand_mask,
+            )
+            meta["geometry_fallback"] = (
+                f"forearm pass failed ({exc}); rebuilt the hand without it"
+            )
+            meta["forearm_max_mm"] = forearm_mm
+            meta["forearm_source"] = "not_visible"
+            meta["forearm_mm"] = 0.0
+        except (ValueError, RuntimeError) as retry_exc:
+            # Last resort: landmark-driven hand, still without a synthetic limb.
+            mesh, meta = build_hand_mesh(
+                best["world"],
+                detail=detail,
+                target_length_mm=target_length_mm,
+                forearm_mm=0.0,
+            )
+            meta["geometry_fallback"] = str(retry_exc)
+            meta["forearm_max_mm"] = forearm_mm
+            meta["forearm_source"] = "not_visible"
+            meta["forearm_mm"] = 0.0
 
     height, width = source_rgb.shape[:2]
     secondary = next(
