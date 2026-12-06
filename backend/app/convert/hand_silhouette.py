@@ -393,33 +393,53 @@ def project_to_field(
     """Snap vertices onto the implicit surface ``min(signed, thickness - |z|) = 0``.
 
     Subdivision adds vertices between voxels; projecting them onto the true
-    zero level set recovers detail finer than the marching-cubes grid.
+    zero level set recovers detail finer than the marching-cubes grid. The
+    field has a crease where the silhouette term meets the thickness term, so
+    each vertex is projected on its dominant term only: moving along the full
+    3D gradient could jump between the two sheets and fold triangles.
     """
     height, width = signed.shape
     coords = np.column_stack(
         (mesh.vertices[:, 0] + pad, mesh.vertices[:, 1] + pad, mesh.vertices[:, 2])
     )
 
-    def evaluate(values: np.ndarray) -> np.ndarray:
+    def surface_at(values: np.ndarray) -> np.ndarray:
         row = np.clip(values[:, 1], 0, height - 1)
         column = np.clip(values[:, 0], 0, width - 1)
-        z = np.clip(values[:, 2], -z_limit * 0.999, z_limit * 0.999)
-        surface = map_coordinates(signed, [row, column], order=1, mode="nearest")
-        depth = map_coordinates(thickness, [row, column], order=1, mode="nearest")
-        return np.minimum(surface, depth - np.abs(z))
+        return map_coordinates(signed, [row, column], order=1, mode="nearest")
 
     epsilon = 0.5
     for _ in range(rounds):
-        value = evaluate(coords)
-        gradient = np.zeros_like(coords)
-        for axis in range(3):
-            shift = np.zeros(3)
-            shift[axis] = epsilon
-            gradient[:, axis] = (
-                evaluate(coords + shift) - evaluate(coords - shift)
-            ) / (2 * epsilon)
-        denominator = np.maximum((gradient**2).sum(axis=1), 1e-9)
-        coords -= (value / denominator)[:, None] * gradient
+        depth = map_coordinates(
+            thickness,
+            [np.clip(coords[:, 1], 0, height - 1), np.clip(coords[:, 0], 0, width - 1)],
+            order=1,
+            mode="nearest",
+        )
+        surface = surface_at(coords)
+        z = np.clip(coords[:, 2], -z_limit * 0.999, z_limit * 0.999)
+        on_depth = (depth - np.abs(z)) <= surface
+        coords[on_depth, 2] = np.sign(z[on_depth]) * depth[on_depth]
+
+        silhouette = ~on_depth
+        if silhouette.any():
+            subset = coords[silhouette]
+            gradient = np.zeros((len(subset), 2))
+            for axis in range(2):
+                shift = np.zeros(2)
+                shift[axis] = epsilon
+                plus = subset.copy()
+                minus = subset.copy()
+                plus[:, axis] += epsilon
+                minus[:, axis] -= epsilon
+                gradient[:, axis] = (
+                    surface_at(plus) - surface_at(minus)
+                ) / (2 * epsilon)
+            denominator = np.maximum((gradient**2).sum(axis=1), 1e-9)
+            coords[silhouette, :2] -= (
+                surface[silhouette] / denominator
+            )[:, None] * gradient
+        coords[:, 2] = np.clip(coords[:, 2], -z_limit * 0.999, z_limit * 0.999)
     mesh.vertices = np.column_stack(
         (coords[:, 0] - pad, coords[:, 1] - pad, coords[:, 2])
     )
@@ -499,6 +519,11 @@ def inflate_hand(
             )
             project_to_field(refined, signed, thickness, z_limit, pad)
         # Refinement is cosmetic: never let it downgrade a valid surface.
+        refined.update_faces(refined.nondegenerate_faces())
+        refined.merge_vertices()
+        refined.remove_unreferenced_vertices()
+        if not refined.is_watertight:
+            refined.fill_holes()
         if refined.is_watertight:
             mesh = refined
     if not mesh.is_watertight:
@@ -560,7 +585,8 @@ def build_silhouette_mesh(
         inside - outside, (target_w, target_h), interpolation=cv2.INTER_AREA
     )
 
-    half_thickness = 0.09 * hand_pixels * scale_xy
+    # Anatomical depth cap: a hand is about 0.15 of its length thick at most.
+    half_thickness = 0.075 * hand_pixels * scale_xy
     refine = 1 if detail == "ultra" else 0
     mesh = inflate_hand(
         None,
@@ -611,7 +637,10 @@ def build_silhouette_mesh(
         "silhouette_area_px": int(crop.sum()),
         "volume_resolution": [target_w, target_h],
         "surface_refine": refine,
-        "thickness_mm": round(float(2 * half_thickness * scale_mm), 2),
+        # z is divided back by scale_xy before the millimetre transform.
+        "thickness_mm": round(
+            float(2 * half_thickness / max(scale_xy, 1e-6) * scale_mm), 2
+        ),
     }
     return mesh, meta, uv
 

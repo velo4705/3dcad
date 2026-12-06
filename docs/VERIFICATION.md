@@ -545,7 +545,9 @@ Marching cubes is fed a sub-pixel signed distance field resampled from the
 full-resolution outline, and the hand uses the full volume resolution when it is
 the only subject. Ultra also subdivides the surface once and projects every new
 vertex back onto the implicit zero level set, so detail is no longer limited to
-the voxel grid.
+the voxel grid. Projection follows the dominant field term (silhouette or
+thickness), which avoids folded triangles at the crease, and the estimated depth
+is capped at about 15% of hand length.
 
 Evidence (`hand_back.jpg`, 500 mm forearm cap):
 
