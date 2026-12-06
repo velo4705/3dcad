@@ -458,6 +458,8 @@ Background removal is enforced three times:
    the mask. This catches white/grey gaps between spread fingers that GrabCut
    accepts as foreground because they lie inside the hull. Landmark
    neighbourhoods are protected so fingertips and nails are not erased.
+   Near-white unsaturated cells that a gridded/patterned background isolates
+   from the border are also removed inside the hull.
 3. Texture pixels outside the final mask are replaced with the hand's own
    median skin colour before the photo is embedded.
 

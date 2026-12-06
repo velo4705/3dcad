@@ -173,6 +173,14 @@ def segment_hand(
     binary = remove_border_background(binary, image_bgr)
     binary[protected.astype(bool) & (foreground_before > 0)] = 1
 
+    # Gridded or patterned backgrounds can isolate background cells from the
+    # frame border, so they survive border removal. Near-white, unsaturated
+    # cells inside the hand hull are never hand tissue (nails sit inside the
+    # protected landmark disks).
+    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+    white_background = (hsv[:, :, 1] < 22) & (hsv[:, :, 2] > 110)
+    binary[white_background & hand_box.astype(bool) & ~protected.astype(bool)] = 0
+
     count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, 8)
     if count <= 1:
         raise ValueError("hand segmentation produced no foreground")
