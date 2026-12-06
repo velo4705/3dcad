@@ -140,7 +140,8 @@ tracks them with PID files:
 ```
 
 Ports can be overridden (`WORKER_PORT=8011 BACKEND_PORT=8001 FRONTEND_PORT=5174`);
-the Vite proxy follows `BACKEND_PORT`. Logs and PID files live in
+the backend is pointed at the worker's port and the Vite proxy follows
+`BACKEND_PORT`. Logs and PID files live in
 `/tmp/opencode/visualiq-dev` (override with `VISUALIQ_RUN_DIR`). On Nix, if
 `LD_LIBRARY_PATH` is unset the script discovers the 64-bit loader libraries
 itself. If a port is already held by a process the script did not start, it

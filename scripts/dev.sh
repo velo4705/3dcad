@@ -106,8 +106,10 @@ start() {
   echo "Starting VisualIQ in $RUN_DIR"
   launch worker "$WORKER_PORT" "$ROOT/backend" \
     .venv/bin/uvicorn worker.app:app --host 127.0.0.1 --port "$WORKER_PORT" || true
+  export PHOTOGRAMMETRY_WORKER_URL="http://127.0.0.1:$WORKER_PORT"
   launch backend "$BACKEND_PORT" "$ROOT/backend" \
     .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port "$BACKEND_PORT" || true
+  unset PHOTOGRAMMETRY_WORKER_URL
   export VITE_PROXY_TARGET="http://127.0.0.1:$BACKEND_PORT"
   launch frontend "$FRONTEND_PORT" "$ROOT/frontend" \
     node ./node_modules/vite/bin/vite.js --host 127.0.0.1 --port "$FRONTEND_PORT" --strictPort || true
