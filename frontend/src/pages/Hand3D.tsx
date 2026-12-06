@@ -14,6 +14,10 @@ import { api, describeError } from '../lib/api'
 import { useHandReconstruction, useHandVideoReconstruction } from '../hooks/useConversion'
 import type { HandReconstructionResult } from '../types/api'
 
+function percent(value?: number): string {
+  return value === undefined ? 'n/a' : `${Math.round(value * 100)}%`
+}
+
 export function Hand3D() {
   const [mode, setMode] = useState<'photos' | 'video'>('photos')
   const [photos, setPhotos] = useState<Array<{ file: File; url: string }>>([])
@@ -242,17 +246,16 @@ export function Hand3D() {
                       : 'plain'}
                 </span>
                 <span>
-                  Texture coverage: {Math.round((result.hand.texture_coverage ?? 0) * 100)}%
+                  Texture coverage: {percent(result.hand.texture_coverage)}
                 </span>
                 {result.hand.subject === 'hand' ? (
                   <span>
-                    Hand detection: {Math.round((result.hand.hand_detection_score ?? 0) * 100)}%
+                    Hand detection: {percent(result.hand.hand_detection_score)}
                   </span>
                 ) : null}
                 <span>
-                  Surface: {Math.round((result.hand.observed_surface_fraction ?? 0) * 100)}%
-                  {' observed · '}
-                  {Math.round((result.hand.estimated_surface_fraction ?? 0) * 100)}% estimated
+                  Surface: {percent(result.hand.observed_surface_fraction)} observed ·{' '}
+                  {percent(result.hand.estimated_surface_fraction)} estimated
                 </span>
                 <span>
                   Spots flagged:{' '}

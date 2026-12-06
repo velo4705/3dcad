@@ -377,8 +377,10 @@ export function PhotoTo3D() {
                   <span>Scale: assumed from target length</span>
                   <span>Depth: estimated from silhouette</span>
                   <span>
-                    Flagged area: {result.object.injury_area_cm2 ?? 0} cm² of{' '}
-                    {result.object.injury_visible_area_cm2 ?? 0} cm²
+                    Flagged area:{' '}
+                    {result.object.injury_area_cm2 !== undefined
+                      ? `${result.object.injury_area_cm2} cm² of ${result.object.injury_visible_area_cm2 ?? 0} cm²`
+                      : 'n/a'}
                   </span>
                 </div>
               ) : null}
