@@ -252,6 +252,14 @@ export function Hand3D() {
                     : 'n/a'}
                 </span>
                 <span>
+                  Texture coverage: {percent(result.hand.texture_coverage)}
+                </span>
+                {result.hand.subject === 'hand' ? (
+                  <span>
+                    Hand detection: {percent(result.hand.hand_detection_score)}
+                  </span>
+                ) : null}
+                <span>
                   Surface: {percent(result.hand.observed_surface_fraction)} observed ·{' '}
                   {percent(result.hand.estimated_surface_fraction)} estimated
                 </span>
