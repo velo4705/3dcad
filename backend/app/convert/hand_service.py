@@ -12,8 +12,10 @@ import trimesh
 
 from app.convert.hand_mesh import build_hand_mesh
 from app.convert.hand_silhouette import (
+    build_forearm_mesh,
     build_silhouette_mesh,
     classify_visible_side,
+    segment_forearm,
     segment_hand,
 )
 from app.convert.hand_texture import colourise_hand, primary_uv_bbox
@@ -84,6 +86,70 @@ def detect_hands(image: np.ndarray) -> list[dict]:
     return sorted(hands, key=lambda item: item["bbox_area"], reverse=True)
 
 
+def _as_bgr(image: np.ndarray) -> np.ndarray:
+    """Normalise an uploaded image to three-channel BGR."""
+    if image.ndim == 3 and image.shape[2] == 4:
+        return image[:, :, :3]
+    if image.ndim == 2:
+        return cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+    return image
+
+
+def reconstruct_forearm(
+    images: list[np.ndarray],
+    *,
+    detail: str = "balanced",
+    target_length_mm: float = 180.0,
+    forearm_mm: float = 0.0,
+) -> tuple[trimesh.Trimesh, dict]:
+    """Build a 3D forearm when no hand is detected in the photos.
+
+    Without hand landmarks there is no anatomical scale reference, so the
+    visible forearm is scaled to ``target_length_mm`` and the result reports
+    that the scale is assumed.
+    """
+    for image_index, image in enumerate(images):
+        source = _as_bgr(image)
+        try:
+            mask = segment_forearm(source)
+            mesh, meta, vertex_uv = build_forearm_mesh(
+                source,
+                mask,
+                detail=detail,
+                target_length_mm=target_length_mm,
+            )
+        except (ValueError, RuntimeError):
+            continue
+        source_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
+        mesh, texture_meta = colourise_hand(
+            mesh,
+            image_rgb=source_rgb,
+            target_length_mm=target_length_mm,
+            vertex_uv=vertex_uv,
+            source_mask=mask,
+            roi_mask=mask,
+        )
+        meta.update({
+            "handedness": "Unknown",
+            "detections": 0,
+            "input_images": len(images),
+            "source_image": image_index,
+            "forearm_max_mm": forearm_mm,
+            "forearm_cap_ignored": True,
+            "geometry_fallback": None,
+            "visible_side": "unknown",
+            "side_confidence": "no-hand-landmarks",
+            "opposite_side": "estimated",
+            "side_note": (
+                "Forearm-only input: no hand was detected. Only the photographed "
+                "surface is observed; the hidden surface is estimated."
+            ),
+            **texture_meta,
+        })
+        return mesh, meta
+    raise ValueError("no hand or forearm found in the uploaded photos")
+
+
 def reconstruct_hand(
     images: list[np.ndarray],
     *,
@@ -98,16 +164,17 @@ def reconstruct_hand(
             hand["image_index"] = image_index
             candidates.append(hand)
     if not candidates:
-        raise ValueError("no hand found in the uploaded photos")
+        return reconstruct_forearm(
+            images,
+            detail=detail,
+            target_length_mm=target_length_mm,
+            forearm_mm=forearm_mm,
+        )
     best = candidates[0]
     if int(best["landmarks"]) != 21:
         raise ValueError("hand detection did not produce 21 landmarks")
 
-    source = images[best["image_index"]]
-    if source.ndim == 3 and source.shape[2] == 4:
-        source = source[:, :, :3]
-    if source.ndim == 2:
-        source = cv2.cvtColor(source, cv2.COLOR_GRAY2BGR)
+    source = _as_bgr(images[best["image_index"]])
     source_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
 
     vertex_uv = None
@@ -174,6 +241,7 @@ def reconstruct_hand(
             "opposite_side": "textured-from-second-view",
         })
     meta.update({
+        "subject": "hand",
         "handedness": best["handedness"],
         "detections": len(candidates),
         "input_images": len(images),

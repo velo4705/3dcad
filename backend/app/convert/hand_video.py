@@ -10,6 +10,7 @@ import numpy as np
 import trimesh
 
 from app.convert.hand_service import detect_hands, reconstruct_hand
+from app.convert.hand_silhouette import segment_forearm
 
 
 def extract_video_frames(content: bytes, max_frames: int = 12) -> list[np.ndarray]:
@@ -68,7 +69,17 @@ def reconstruct_hand_video(
                 best_area = hand["bbox_area"]
                 best_frame = frame
     if best_frame is None:
-        raise ValueError("no hand found in the video frames")
+        # No hand in the sweep: use the frame with the largest forearm region.
+        for frame in frames:
+            try:
+                area = float(segment_forearm(frame).sum())
+            except ValueError:
+                continue
+            if area > best_area:
+                best_area = area
+                best_frame = frame
+    if best_frame is None:
+        raise ValueError("no hand or forearm found in the video frames")
     assert best_frame is not None
     mesh, meta = reconstruct_hand(
         [best_frame],

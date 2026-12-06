@@ -151,42 +151,53 @@ def colourise_hand(
     mesh: trimesh.Trimesh,
     *,
     image_rgb: np.ndarray,
-    world_landmarks: list[object],
-    screen_landmarks: list[object],
     target_length_mm: float,
+    world_landmarks: list[object] | None = None,
+    screen_landmarks: list[object] | None = None,
     vertex_uv: np.ndarray | None = None,
     secondary_uv_bbox: tuple[float, float, float, float] | None = None,
     source_mask: np.ndarray | None = None,
+    roi_mask: np.ndarray | None = None,
 ) -> tuple[trimesh.Trimesh, dict]:
     """Embed the source photo as a UV base-colour texture on the hand mesh.
 
     The photo is pasted unchanged into a skin-colour padded canvas. Padding
     keeps extrapolated forearm vertices neutral instead of sampling background.
     Injury detection only reports metadata; it never replaces source pixels.
+
+    Landmarks are only needed when ``vertex_uv`` is absent; a silhouette mesh
+    can pass exact UVs plus an explicit ``roi_mask`` instead.
     """
     height, width = image_rgb.shape[:2]
-    world = np.array(
-        [[point.x, point.y, point.z] for point in world_landmarks], dtype=np.float64
-    )
-    origin = world[0].copy()
-    length = float(np.linalg.norm(world[12] - world[0]))
-    if length <= 1e-6:
-        raise ValueError("degenerate hand landmarks")
-    mm_per_world_unit = target_length_mm / length
+    if vertex_uv is None:
+        if world_landmarks is None or screen_landmarks is None:
+            raise ValueError("world and screen landmarks are required without exact UVs")
+        world = np.array(
+            [[point.x, point.y, point.z] for point in world_landmarks], dtype=np.float64
+        )
+        origin = world[0].copy()
+        length = float(np.linalg.norm(world[12] - world[0]))
+        if length <= 1e-6:
+            raise ValueError("degenerate hand landmarks")
+        mm_per_world_unit = target_length_mm / length
 
-    coefficients = fit_image_projection(
-        world_landmarks, screen_landmarks, width, height
-    )
-    projected = project_points(
-        mesh.vertices,
-        world_origin=origin,
-        mm_per_world_unit=mm_per_world_unit,
-        coefficients=coefficients,
-    )
+        coefficients = fit_image_projection(
+            world_landmarks, screen_landmarks, width, height
+        )
+        projected = project_points(
+            mesh.vertices,
+            world_origin=origin,
+            mm_per_world_unit=mm_per_world_unit,
+            coefficients=coefficients,
+        )
+    else:
+        projected = np.zeros((len(mesh.vertices), 2))
     if vertex_uv is not None:
         # Silhouette meshes carry exact image UVs; sample the same pixels for
         # texture and injury metadata so the flag matches what is visible.
         if secondary_uv_bbox is not None:
+            if screen_landmarks is None:
+                raise ValueError("a second view requires screen landmarks")
             vertex_uv = _map_underside_to_second_view(
                 vertex_uv,
                 mesh,
@@ -198,7 +209,14 @@ def colourise_hand(
     else:
         sample_x, sample_y = projected[:, 0], projected[:, 1]
 
-    roi = landmark_roi(screen_landmarks, width, height)
+    if roi_mask is not None:
+        roi = np.asarray(roi_mask, dtype=bool)
+        if roi.shape[:2] != image_rgb.shape[:2]:
+            raise ValueError("roi mask does not match the image")
+    elif screen_landmarks is not None:
+        roi = landmark_roi(screen_landmarks, width, height)
+    else:
+        roi = np.ones(image_rgb.shape[:2], dtype=bool)
     image_injury = injury_mask(image_rgb, roi)
     # Nearest-neighbour lookup instead of cv2.remap: volumetric meshes can have
     # more than SHRT_MAX vertices, which remap rejects.

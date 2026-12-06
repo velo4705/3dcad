@@ -88,7 +88,7 @@ export function Hand3D() {
       <PageHeader
         eyebrow="Workspace · Hand reconstruction"
         title="Hand 3D"
-        description="Build a smooth textured 3D hand surface from a photo or sweep video. Local segmentation and landmarks — no paid API."
+        description="Build a smooth textured 3D hand or forearm surface from a photo or sweep video. Local segmentation and landmarks — no paid API."
       />
       <DemoBanner
         message="Photo-matched volumetric surface, not a dimensional or medical model. Only the photographed side is observed; the opposite side is estimated. Source pixels are the texture, and suspected spots are reported separately, never repainted."
@@ -133,7 +133,7 @@ export function Hand3D() {
                 className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60"
               >
                 <ImagePlus className="h-6 w-6 text-accent" />
-                <span className="text-sm text-ink">Choose hand photos</span>
+                <span className="text-sm text-ink">Choose hand or forearm photos</span>
                 <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 2–5 images</span>
               </button>
             ) : (
@@ -177,7 +177,7 @@ export function Hand3D() {
               </Select>
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Target hand length" hint="Millimetres from wrist to middle fingertip">
+              <Field label="Target length" hint="Hand length (wrist to middle fingertip); forearm length when only a forearm is shown">
                 <Input type="number" min="20" max="500" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
               </Field>
               <Field label="Max forearm length" hint="Read from the photo; 0 disables">
@@ -216,8 +216,8 @@ export function Hand3D() {
         </SectionCard>
 
         <SectionCard
-          title="3D hand"
-          description="Watertight surface matched to the photographed hand"
+          title="3D hand or forearm"
+          description="Watertight surface matched to the photographed hand or forearm"
           action={result ? <Badge tone="ok" dot>Preview ready</Badge> : undefined}
         >
           {result ? (
@@ -226,7 +226,11 @@ export function Hand3D() {
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
                 <span>Watertight: {String(result.watertight)}</span>
                 <span>Faces: {result.faces}</span>
-                <span>Hand: {result.hand.handedness}</span>
+                <span>
+                  {result.hand.subject === 'forearm'
+                    ? 'Forearm only (no hand detected)'
+                    : `Hand: ${result.hand.handedness}`}
+                </span>
                 {result.hand.sub ? <span>Sub: {result.hand.sub}</span> : null}
                 <span>Source: {result.hand.source ?? 'photo'}</span>
                 <span>
@@ -240,13 +244,17 @@ export function Hand3D() {
                 <span>
                   Spots flagged:{' '}
                   {result.hand.injury_flag === 'possible'
-                    ? `possible (${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of hand)`
+                    ? `possible (${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of region)`
                     : 'none'}
                 </span>
                 <span>
                   Forearm:{' '}
                   {result.hand.forearm_mm
-                    ? `${Math.round(result.hand.forearm_mm)} mm (${result.hand.forearm_source ?? 'photo'})`
+                    ? `${Math.round(result.hand.forearm_mm)} mm (${
+                        result.hand.subject === 'forearm'
+                          ? 'assumed scale'
+                          : result.hand.forearm_source ?? 'photo'
+                      })`
                     : 'not visible'}
                 </span>
                 <span>
@@ -261,8 +269,9 @@ export function Hand3D() {
                 </span>
               </div>
               <p className="mt-2 text-[11px] text-subtle">
-                {result.hand.landmarks} landmarks · {result.hand.detections} detection(s) ·{' '}
-                {result.hand.detail} detail.{' '}
+                {result.hand.subject === 'forearm'
+                  ? `Forearm-only input · ${result.hand.detail} detail. Scale assumed from the target length.`
+                  : `${result.hand.landmarks} landmarks · ${result.hand.detections} detection(s) · ${result.hand.detail} detail.`}{' '}
                 {result.hand.paired_views
                   ? 'Opposite side textured from the second view (assignment inferred).'
                   : 'Opposite side is estimated.'}{' '}
@@ -271,7 +280,7 @@ export function Hand3D() {
             </>
           ) : (
             <div className="flex h-[320px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
-              Upload hand photos and generate the mesh.
+              Upload hand or forearm photos and generate the mesh.
             </div>
           )}
         </SectionCard>

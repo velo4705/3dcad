@@ -14,8 +14,10 @@ import trimesh
 
 from app.convert.hand_service import MODEL_PATH, detect_hands, reconstruct_hand
 from app.convert.hand_silhouette import (
+    build_forearm_mesh,
     forearm_frame,
     measure_forearm,
+    segment_forearm,
     segment_hand,
     trim_forearm,
 )
@@ -177,6 +179,75 @@ def test_hand_without_forearm_measures_short() -> None:
     mask = np.zeros((300, 300), dtype=np.uint8)
     cv2.circle(mask, (100, 80), int(half), 1, -1)
     assert measure_forearm(mask, image, points) < 30.0
+
+
+def _forearm_photo(burn: bool = False) -> np.ndarray:
+    """A synthetic forearm-only photo: skin-toned limb on a plain background."""
+    image = np.full((600, 900, 3), (208, 208, 208), np.uint8)
+    start, end = (150, 500), (760, 130)
+    skin = (120, 150, 200)
+    cv2.line(image, start, end, skin, 120, cv2.LINE_AA)
+    cv2.circle(image, start, 60, skin, -1, cv2.LINE_AA)
+    cv2.circle(image, end, 60, skin, -1, cv2.LINE_AA)
+    if burn:
+        direction = (np.array(end, float) - start) / np.linalg.norm(np.array(end, float) - start)
+        perpendicular = np.array([-direction[1], direction[0]])
+        angle = float(np.degrees(np.arctan2(direction[1], direction[0])))
+        for fraction in (0.25, 0.45, 0.65):
+            centre = start + (np.array(end, float) - start) * fraction
+            cv2.ellipse(
+                image,
+                tuple((centre + perpendicular * 20).astype(int)),
+                (45, 25),
+                angle,
+                0,
+                360,
+                (60, 70, 130),
+                -1,
+                cv2.LINE_AA,
+            )
+    return image
+
+
+def test_forearm_only_photo_builds_a_volumetric_mesh() -> None:
+    image = _forearm_photo()
+    mask = segment_forearm(image)
+    assert mask.sum() > 0.05 * mask.size
+
+    mesh, meta, uv = build_forearm_mesh(
+        image, mask, detail="draft", target_length_mm=250.0
+    )
+    assert meta["subject"] == "forearm"
+    assert meta["forearm_source"] == "photo"
+    assert meta["scale_source"] == "target-length-assumed"
+    assert meta["forearm_mm"] == pytest.approx(250.0, abs=0.2)
+    assert mesh.is_watertight
+    assert len(mesh.faces) > 100
+    assert uv.shape == (len(mesh.vertices), 2)
+
+
+def test_non_limb_photo_is_not_treated_as_a_forearm() -> None:
+    image = np.full((300, 400, 3), 255, np.uint8)
+    cv2.rectangle(image, (140, 100), (260, 220), (200, 60, 30), -1)
+    with pytest.raises(ValueError):
+        segment_forearm(image)
+
+
+@pytest.mark.skipif(not MODEL_PATH.exists(), reason="landmark model not downloaded")
+def test_forearm_only_photo_reconstructs_without_a_hand() -> None:
+    image = _forearm_photo(burn=True)
+    mesh, meta = reconstruct_hand(
+        [image], detail="draft", target_length_mm=250.0
+    )
+    assert meta["subject"] == "forearm"
+    assert meta["landmarks"] == 0
+    assert meta["detections"] == 0
+    assert meta["handedness"] == "Unknown"
+    assert meta["forearm_source"] == "photo"
+    assert meta["textured"] is True
+    assert meta["texture_preserves_source_pixels"] is True
+    assert meta["forearm_cap_ignored"] is True
+    assert mesh.is_watertight
 
 
 @pytest.mark.skipif(not MODEL_PATH.exists(), reason="landmark model not downloaded")

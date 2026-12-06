@@ -512,6 +512,29 @@ says `not_visible`. The maximum length is a cap, not a guarantee. Colour alone
 cannot reliably separate burned skin from brown fabric, so a brown sleeve may be
 read as forearm; the mesh only contains what the photo shows.
 
+### Forearm-only input
+
+When no hand is detected, the worker segments the limb without landmarks,
+inflates it volumetrically and textures it from the same photo. A forearm-only
+photo has no anatomical scale reference, so the visible forearm is scaled to
+the requested target length and the result says the scale is assumed.
+
+Evidence:
+
+```text
+synthetic forearm-only photo (900×600, limb on a plain background):
+    subject = forearm · landmarks = 0 · detections = 0
+    engine = photo-volume · watertight = true · textured = source pixels
+    forearm_mm = 250.0 · scale_source = target-length-assumed
+    balanced detail: 87,560 faces
+non-limb photo (solid blue square): ValueError, not treated as a forearm
+blank video frame: rejected immediately (uniform image)
+video sweep without a hand: strongest forearm frame is reconstructed
+```
+
+The `forearm_mm` maximum is ignored in this mode because the forearm is the
+subject, not an attachment to a hand.
+
 ### Playwright visual verification (2026-12-05)
 
 A real Playwright/Firefox session drove the local Vite app and captured

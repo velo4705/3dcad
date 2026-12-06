@@ -48,6 +48,27 @@ def forearm_frame(points: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarra
     return wrist, direction, perpendicular, half_width
 
 
+def remove_border_background(binary: np.ndarray, image_bgr: np.ndarray) -> np.ndarray:
+    """Remove background-coloured regions connected to the image border.
+
+    GrabCut can accept the white/grey gaps between spread fingers, or the
+    scene around a limb, as foreground. Those regions are connected to the
+    border, so they can be removed by colour.
+    """
+    border = np.vstack((image_bgr[0], image_bgr[-1], image_bgr[:, 0], image_bgr[:, -1]))
+    background_colour = np.median(border, axis=0)
+    difference = np.linalg.norm(image_bgr.astype(float) - background_colour, axis=2)
+    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+    background_like = (difference < 24) & ((hsv[:, :, 1] < 50) | (hsv[:, :, 2] < 80))
+    count, labels, _, _ = cv2.connectedComponentsWithStats(background_like.astype(np.uint8), 8)
+    border_labels = np.unique(
+        np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1]))
+    )
+    border_labels = border_labels[border_labels != 0]
+    binary[np.isin(labels, border_labels)] = 0
+    return binary
+
+
 def segment_hand(
     image_bgr: np.ndarray,
     screen_landmarks: list[object],
@@ -120,26 +141,14 @@ def segment_hand(
     )
     binary &= hand_box
 
-    # Remove background-coloured regions that touch the image border. GrabCut
-    # can accept the white/grey gaps between spread fingers as foreground when
-    # they sit inside the hull; those gaps are connected to the scene border.
+    # Remove background-coloured regions that touch the image border. Landmark
+    # neighbourhoods are protected: they are certainly hand tissue.
     protected = np.zeros((height, width), dtype=np.uint8)
     for point in points:
         cv2.circle(protected, tuple(point.astype(int)), max(4, margin // 2), 1, -1)
-    border = np.vstack((image_bgr[0], image_bgr[-1], image_bgr[:, 0], image_bgr[:, -1]))
-    background_colour = np.median(border, axis=0)
-    difference = np.linalg.norm(image_bgr.astype(float) - background_colour, axis=2)
-    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
-    background_like = (difference < 24) & ((hsv[:, :, 1] < 50) | (hsv[:, :, 2] < 80))
-    count, labels, _, _ = cv2.connectedComponentsWithStats(
-        background_like.astype(np.uint8), 8
-    )
-    border_labels = np.unique(
-        np.concatenate((labels[0], labels[-1], labels[:, 0], labels[:, -1]))
-    )
-    border_labels = border_labels[border_labels != 0]
-    scene_background = np.isin(labels, border_labels) & ~protected.astype(bool)
-    binary[scene_background] = 0
+    foreground_before = binary.copy()
+    binary = remove_border_background(binary, image_bgr)
+    binary[protected.astype(bool) & (foreground_before > 0)] = 1
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, 8)
     if count <= 1:
@@ -166,6 +175,81 @@ def tissue_likeness(colour_bgr: np.ndarray) -> bool:
     pixel = np.uint8([[colour_bgr]])
     hue, saturation, _ = cv2.cvtColor(pixel, cv2.COLOR_BGR2HSV)[0, 0]
     return bool(saturation >= 40 and (hue <= 45 or hue >= 150))
+
+
+def segment_forearm(image_bgr: np.ndarray) -> np.ndarray:
+    """Segment a forearm-only photo without hand landmarks.
+
+    GrabCut is seeded with the image border as background and a central region
+    as probable foreground, then the largest object is kept and validated as an
+    elongated, skin-toned limb. Raises ``ValueError`` when the photo does not
+    contain a plausible forearm.
+    """
+    height, width = image_bgr.shape[:2]
+    if min(height, width) < 32:
+        raise ValueError("image is too small to contain a forearm")
+    if float(image_bgr.std()) < 4.0:
+        # Uniform images make GrabCut's colour models degenerate and very slow.
+        raise ValueError("image has no limb to segment")
+
+    # GrabCut is iterative; bound the working resolution for large photos.
+    scale = min(1.0, 768.0 / max(height, width))
+    small = (
+        image_bgr
+        if scale >= 1.0
+        else cv2.resize(image_bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    )
+    h, w = small.shape[:2]
+
+    mask = np.full((h, w), cv2.GC_PR_BGD, dtype=np.uint8)
+    border = max(2, int(0.02 * min(h, w)))
+    mask[:border, :] = cv2.GC_BGD
+    mask[-border:, :] = cv2.GC_BGD
+    mask[:, :border] = cv2.GC_BGD
+    mask[:, -border:] = cv2.GC_BGD
+    inset_x, inset_y = int(0.10 * w), int(0.10 * h)
+    mask[inset_y : h - inset_y, inset_x : w - inset_x] = cv2.GC_PR_FGD
+    cv2.ellipse(
+        mask,
+        (w // 2, h // 2),
+        (max(4, w // 4), max(4, h // 4)),
+        0,
+        0,
+        360,
+        cv2.GC_FGD,
+        -1,
+    )
+
+    background = np.zeros((1, 65), dtype=np.float64)
+    foreground = np.zeros((1, 65), dtype=np.float64)
+    cv2.grabCut(small, mask, None, background, foreground, 3, cv2.GC_INIT_WITH_MASK)
+    binary = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
+    binary = remove_border_background(binary, small)
+
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, 8)
+    if count <= 1:
+        raise ValueError("no forearm silhouette found")
+    largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    if int(stats[largest, cv2.CC_STAT_AREA]) < 0.02 * h * w:
+        raise ValueError("no forearm silhouette found")
+    result = (labels == largest).astype(np.uint8)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    result = cv2.morphologyEx(result, cv2.MORPH_CLOSE, kernel)
+
+    ys, xs = np.nonzero(result)
+    rectangle = cv2.minAreaRect(np.column_stack((xs, ys)).astype(np.float32))
+    side_a, side_b = rectangle[1]
+    long_side = max(side_a, side_b)
+    short_side = max(1.0, min(side_a, side_b))
+    if long_side / short_side < 2.2:
+        raise ValueError("region is not elongated like a forearm")
+    colour = np.median(small[ys, xs], axis=0).astype(np.uint8)
+    if not tissue_likeness(colour):
+        raise ValueError("region is not skin-toned like a forearm")
+
+    if scale < 1.0:
+        result = cv2.resize(result, (width, height), interpolation=cv2.INTER_NEAREST)
+    return result
 
 
 def measure_forearm(
@@ -387,6 +471,88 @@ def build_silhouette_mesh(
         "silhouette_area_px": int(crop.sum()),
         "volume_resolution": [target_w, target_h],
         "thickness_mm": round(float(2 * half_thickness * scale_mm), 2),
+    }
+    return mesh, meta, uv
+
+
+def build_forearm_mesh(
+    image_bgr: np.ndarray,
+    mask: np.ndarray,
+    *,
+    detail: str = "balanced",
+    target_length_mm: float = 180.0,
+) -> tuple[trimesh.Trimesh, dict, np.ndarray]:
+    """Build a smooth volumetric forearm surface from its photo silhouette.
+
+    With no hand landmarks there is no anatomical scale reference, so the
+    visible forearm's long axis is scaled to ``target_length_mm``. That scale
+    is reported as assumed, never as measured.
+    """
+    height, width = image_bgr.shape[:2]
+    settings = DETAIL_RESOLUTION.get(detail, DETAIL_RESOLUTION["balanced"])
+    ys, xs = np.nonzero(mask)
+    if len(xs) < 200:
+        raise ValueError("forearm silhouette is too small")
+    pad = 6
+    x0, x1 = max(0, xs.min() - pad), min(width, xs.max() + pad + 1)
+    y0, y1 = max(0, ys.min() - pad), min(height, ys.max() + pad + 1)
+    crop = mask[y0:y1, x0:x1]
+
+    points = np.column_stack((xs, ys)).astype(float)
+    centre = points.mean(axis=0)
+    sample = points
+    if len(sample) > 20000:
+        sample = sample[np.linspace(0, len(sample) - 1, 20000).astype(int)]
+    _, _, vectors = np.linalg.svd(sample - centre, full_matrices=False)
+    axis = vectors[0]
+    projected = (points - centre) @ axis
+    length_px = float(projected.max() - projected.min())
+    if length_px < 40:
+        raise ValueError("forearm silhouette is too short")
+    scale_mm = target_length_mm / length_px
+
+    resolution = float(settings["long_side"])
+    scale_xy = min(1.0, resolution / max(crop.shape))
+    target_w = max(8, int(round(crop.shape[1] * scale_xy)))
+    target_h = max(8, int(round(crop.shape[0] * scale_xy)))
+    resized = cv2.resize(crop, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+
+    # Limb depth is inferred from the apparent width; the hidden side is
+    # estimated, never observed.
+    average_width_px = float(crop.sum()) / max(length_px, 1e-6)
+    half_thickness = 0.55 * average_width_px * scale_xy
+    mesh = inflate_hand(resized, half_thickness, float(settings["z_scale"]))
+
+    mesh.vertices[:, 0] = mesh.vertices[:, 0] / scale_xy + x0
+    mesh.vertices[:, 1] = mesh.vertices[:, 1] / scale_xy + y0
+    mesh.vertices[:, 2] = mesh.vertices[:, 2] / scale_xy
+
+    uv = np.column_stack(
+        (mesh.vertices[:, 0] / width, 1.0 - mesh.vertices[:, 1] / height)
+    )
+
+    translate = np.eye(4)
+    translate[0, 3] = -centre[0]
+    translate[1, 3] = -centre[1]
+    scale_matrix = np.diag((scale_mm, -scale_mm, scale_mm, 1.0))
+    mesh.apply_transform(scale_matrix @ translate)
+    mesh.fix_normals()
+
+    meta = {
+        "engine": "photo-volume",
+        "subject": "forearm",
+        "detail": detail if detail in DETAIL_RESOLUTION else "balanced",
+        "landmarks": 0,
+        "watertight": bool(mesh.is_watertight),
+        "faces": int(len(mesh.faces)),
+        "vertices": int(len(mesh.vertices)),
+        "target_length_mm": target_length_mm,
+        "scale_source": "target-length-assumed",
+        "forearm_mm": round(length_px * scale_mm, 1),
+        "forearm_source": "photo",
+        "silhouette_area_px": int(crop.sum()),
+        "volume_resolution": [target_w, target_h],
+        "thickness_mm": round(float(2 * average_width_px * scale_mm), 2),
     }
     return mesh, meta, uv
 
