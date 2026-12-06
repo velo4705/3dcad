@@ -539,6 +539,23 @@ video sweep without a hand: strongest forearm frame is reconstructed
 The `forearm_mm` maximum is ignored in this mode because the forearm is the
 subject, not an attachment to a hand.
 
+### Hand surface detail (Ultra)
+
+Marching cubes is fed a sub-pixel signed distance field resampled from the
+full-resolution outline, and the hand uses the full volume resolution when it is
+the only subject. Ultra also subdivides the surface once and projects every new
+vertex back onto the implicit zero level set, so detail is no longer limited to
+the voxel grid.
+
+Evidence (`hand_back.jpg`, 500 mm forearm cap):
+
+```text
+draft     66,252 faces · 3.1 s
+balanced 148,248 faces · 2.6 s
+ultra    1,108,384 faces · refine 1 · watertight · 5.9 s
+GrabCut is seeded, so repeated runs produce the same mask (identical hashes).
+```
+
 ### Playwright visual verification (2026-12-05)
 
 A real Playwright/Firefox session drove the local Vite app and captured

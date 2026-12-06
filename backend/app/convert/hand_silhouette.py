@@ -12,6 +12,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 import trimesh
+from scipy.ndimage import map_coordinates
 from skimage.measure import marching_cubes
 
 FINGERTIPS = (4, 8, 12, 16, 20)
@@ -141,6 +142,9 @@ def segment_hand(
 
     background = np.zeros((1, 65), dtype=np.float64)
     foreground = np.zeros((1, 65), dtype=np.float64)
+    # GrabCut's GMM initialisation uses OpenCV's global RNG; seed it so the
+    # same photo always yields the same silhouette.
+    cv2.setRNGSeed(0)
     cv2.grabCut(
         image_bgr, mask, None, background, foreground, 5, cv2.GC_INIT_WITH_MASK
     )
@@ -243,6 +247,7 @@ def segment_forearm(image_bgr: np.ndarray) -> np.ndarray:
 
     background = np.zeros((1, 65), dtype=np.float64)
     foreground = np.zeros((1, 65), dtype=np.float64)
+    cv2.setRNGSeed(0)
     cv2.grabCut(small, mask, None, background, foreground, 3, cv2.GC_INIT_WITH_MASK)
     binary = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
     binary = remove_border_background(binary, small)
@@ -376,16 +381,76 @@ def trim_forearm(
     return mask
 
 
-def inflate_hand(mask: np.ndarray, half_thickness: float, z_scale: float) -> trimesh.Trimesh:
+def project_to_field(
+    mesh: trimesh.Trimesh,
+    signed: np.ndarray,
+    thickness: np.ndarray,
+    z_limit: float,
+    pad: int,
+    *,
+    rounds: int = 3,
+) -> trimesh.Trimesh:
+    """Snap vertices onto the implicit surface ``min(signed, thickness - |z|) = 0``.
+
+    Subdivision adds vertices between voxels; projecting them onto the true
+    zero level set recovers detail finer than the marching-cubes grid.
+    """
+    height, width = signed.shape
+    coords = np.column_stack(
+        (mesh.vertices[:, 0] + pad, mesh.vertices[:, 1] + pad, mesh.vertices[:, 2])
+    )
+
+    def evaluate(values: np.ndarray) -> np.ndarray:
+        row = np.clip(values[:, 1], 0, height - 1)
+        column = np.clip(values[:, 0], 0, width - 1)
+        z = np.clip(values[:, 2], -z_limit * 0.999, z_limit * 0.999)
+        surface = map_coordinates(signed, [row, column], order=1, mode="nearest")
+        depth = map_coordinates(thickness, [row, column], order=1, mode="nearest")
+        return np.minimum(surface, depth - np.abs(z))
+
+    epsilon = 0.5
+    for _ in range(rounds):
+        value = evaluate(coords)
+        gradient = np.zeros_like(coords)
+        for axis in range(3):
+            shift = np.zeros(3)
+            shift[axis] = epsilon
+            gradient[:, axis] = (
+                evaluate(coords + shift) - evaluate(coords - shift)
+            ) / (2 * epsilon)
+        denominator = np.maximum((gradient**2).sum(axis=1), 1e-9)
+        coords -= (value / denominator)[:, None] * gradient
+    mesh.vertices = np.column_stack(
+        (coords[:, 0] - pad, coords[:, 1] - pad, coords[:, 2])
+    )
+    return mesh
+
+
+def inflate_hand(
+    mask: np.ndarray | None,
+    half_thickness: float,
+    z_scale: float,
+    *,
+    signed: np.ndarray | None = None,
+    refine: int = 0,
+) -> trimesh.Trimesh:
     """Build a smooth closed surface from an outline and a thickness field.
 
     The implicit field is ``F(x, y, z) = t(x, y) - |z|`` where ``t`` grows with
     the distance to the outline. Marching cubes at ``F = 0`` yields rounded
     fingers, a full palm and a closed shell.
+
+    ``signed`` lets the caller pass a sub-pixel distance field computed on the
+    full-resolution outline instead of the down-scaled binary mask. ``refine``
+    subdivides the result and projects the new vertices back onto the implicit
+    surface, recovering detail finer than the voxel grid.
     """
-    inside = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
-    outside = cv2.distanceTransform(1 - mask, cv2.DIST_L2, 5)
-    signed = inside - outside
+    if signed is None:
+        if mask is None:
+            raise ValueError("an outline mask or a signed distance field is required")
+        inside = cv2.distanceTransform(mask, cv2.DIST_L2, 5)
+        outside = cv2.distanceTransform(1 - mask, cv2.DIST_L2, 5)
+        signed = inside - outside
     thickness = half_thickness * np.tanh(
         np.maximum(signed, 0.0) / max(half_thickness, 1e-3)
     )
@@ -422,6 +487,22 @@ def inflate_hand(mask: np.ndarray, half_thickness: float, z_scale: float) -> tri
     )
     mesh = trimesh.Trimesh(vertices=points, faces=faces, process=True)
     mesh.fix_normals()
+    if refine > 0:
+        refined = mesh.copy()
+        for _ in range(refine):
+            refined = refined.subdivide()
+            # Taubin smoothing removes the marching-cubes staircase without the
+            # volume loss of plain Laplacian smoothing; projection restores the
+            # exact implicit surface afterwards.
+            trimesh.smoothing.filter_taubin(
+                refined, lamb=0.5, nu=-0.53, iterations=6
+            )
+            project_to_field(refined, signed, thickness, z_limit, pad)
+        # Refinement is cosmetic: never let it downgrade a valid surface.
+        if refined.is_watertight:
+            mesh = refined
+    if not mesh.is_watertight:
+        mesh.fill_holes()
     if not mesh.is_watertight or len(mesh.faces) < 100:
         raise ValueError("volumetric hand surface was not watertight")
     return mesh
@@ -459,14 +540,35 @@ def build_silhouette_mesh(
     crop = mask[y0:y1, x0:x1]
 
     resolution = float(settings["long_side"])
-    # Keep hand detail independent of how much forearm is in frame.
-    scale_xy = min(1.0, (0.62 * resolution) / max(hand_pixels, 1e-6))
+    # Use the whole frame when the hand is the subject; keep hand detail when a
+    # long forearm shares the frame.
+    scale_xy = min(
+        1.0,
+        max(
+            resolution / max(crop.shape),
+            (0.62 * resolution) / max(hand_pixels, 1e-6),
+        ),
+    )
     target_w = max(8, int(round(crop.shape[1] * scale_xy)))
     target_h = max(8, int(round(crop.shape[0] * scale_xy)))
-    resized = cv2.resize(crop, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+
+    # Resample the signed distance field, not the binary mask: the outline keeps
+    # sub-pixel accuracy instead of nearest-neighbour stair steps.
+    inside = cv2.distanceTransform(crop, cv2.DIST_L2, 5)
+    outside = cv2.distanceTransform(1 - crop, cv2.DIST_L2, 5)
+    signed = cv2.resize(
+        inside - outside, (target_w, target_h), interpolation=cv2.INTER_AREA
+    )
 
     half_thickness = 0.09 * hand_pixels * scale_xy
-    mesh = inflate_hand(resized, half_thickness, float(settings["z_scale"]))
+    refine = 1 if detail == "ultra" else 0
+    mesh = inflate_hand(
+        None,
+        half_thickness,
+        float(settings["z_scale"]),
+        signed=signed,
+        refine=refine,
+    )
 
     # Back to original image pixels for UVs and for the millimetre transform.
     mesh.vertices[:, 0] = mesh.vertices[:, 0] / scale_xy + x0
@@ -508,6 +610,7 @@ def build_silhouette_mesh(
         "forearm_source": "photo" if forearm_visible_mm >= 10.0 else "not_visible",
         "silhouette_area_px": int(crop.sum()),
         "volume_resolution": [target_w, target_h],
+        "surface_refine": refine,
         "thickness_mm": round(float(2 * half_thickness * scale_mm), 2),
     }
     return mesh, meta, uv
@@ -553,13 +656,23 @@ def build_forearm_mesh(
     scale_xy = min(1.0, resolution / max(crop.shape))
     target_w = max(8, int(round(crop.shape[1] * scale_xy)))
     target_h = max(8, int(round(crop.shape[0] * scale_xy)))
-    resized = cv2.resize(crop, (target_w, target_h), interpolation=cv2.INTER_NEAREST)
+    inside = cv2.distanceTransform(crop, cv2.DIST_L2, 5)
+    outside = cv2.distanceTransform(1 - crop, cv2.DIST_L2, 5)
+    signed = cv2.resize(
+        inside - outside, (target_w, target_h), interpolation=cv2.INTER_AREA
+    )
 
     # Limb depth is inferred from the apparent width; the hidden side is
     # estimated, never observed.
     average_width_px = float(crop.sum()) / max(length_px, 1e-6)
     half_thickness = 0.55 * average_width_px * scale_xy
-    mesh = inflate_hand(resized, half_thickness, float(settings["z_scale"]))
+    mesh = inflate_hand(
+        None,
+        half_thickness,
+        float(settings["z_scale"]),
+        signed=signed,
+        refine=1 if detail == "ultra" else 0,
+    )
 
     mesh.vertices[:, 0] = mesh.vertices[:, 0] / scale_xy + x0
     mesh.vertices[:, 1] = mesh.vertices[:, 1] / scale_xy + y0
