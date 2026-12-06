@@ -69,6 +69,22 @@ def remove_border_background(binary: np.ndarray, image_bgr: np.ndarray) -> np.nd
     return binary
 
 
+def edge_distance(
+    origin: np.ndarray, direction: np.ndarray, width: int, height: int
+) -> float:
+    """Distance from an interior point to the image border along a direction."""
+    distances: list[float] = []
+    for value, delta, limit in (
+        (float(origin[0]), float(direction[0]), width - 1),
+        (float(origin[1]), float(direction[1]), height - 1),
+    ):
+        if delta > 1e-6:
+            distances.append((limit - value) / delta)
+        elif delta < -1e-6:
+            distances.append((0.0 - value) / delta)
+    return min(distances) if distances else 0.0
+
+
 def segment_hand(
     image_bgr: np.ndarray,
     screen_landmarks: list[object],
@@ -77,9 +93,9 @@ def segment_hand(
 ) -> np.ndarray:
     """GrabCut seeded by the detected landmarks; keep the largest component.
 
-    ``forearm_ratio`` extends the seed corridor beyond the wrist by that
-    fraction of the wrist-to-middle-fingertip length, so a visible forearm can
-    be segmented together with the hand.
+    ``forearm_ratio`` enables forearm segmentation beyond the wrist. The seed
+    corridor reaches the frame edge so the whole visible forearm is available;
+    the requested maximum is applied after measurement, as a cap.
     """
     height, width = image_bgr.shape[:2]
     points = landmark_pixels(screen_landmarks, width, height)
@@ -87,7 +103,10 @@ def segment_hand(
     wrist, direction, perpendicular, half_width = forearm_frame(points)
     corridor = None
     if forearm_ratio > 0 and hand_pixels > 1e-3:
-        length = forearm_ratio * hand_pixels
+        to_edge = edge_distance(wrist, direction, width, height) + half_width
+        length = min(
+            max(to_edge, forearm_ratio * hand_pixels), 6.0 * hand_pixels
+        )
         end = wrist + direction * length
         corridor = np.array(
             [
@@ -158,7 +177,9 @@ def segment_hand(
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     result = cv2.morphologyEx(result, cv2.MORPH_CLOSE, kernel)
     if forearm_ratio > 0:
-        result = trim_forearm(result, image_bgr, points)
+        result = trim_forearm(
+            result, image_bgr, points, max_px=forearm_ratio * hand_pixels
+        )
     return result
 
 
@@ -329,10 +350,20 @@ def measure_forearm(
 
 
 def trim_forearm(
-    mask: np.ndarray, image_bgr: np.ndarray, points: np.ndarray
+    mask: np.ndarray,
+    image_bgr: np.ndarray,
+    points: np.ndarray,
+    *,
+    max_px: float | None = None,
 ) -> np.ndarray:
-    """Cut the mask where the forearm stops being supported by skin colour."""
+    """Cut the mask where the forearm stops being supported by skin colour.
+
+    ``max_px`` is an optional cap on the kept length; it never extends the
+    forearm beyond what the photo supports.
+    """
     measured = measure_forearm(mask, image_bgr, points)
+    if max_px is not None and max_px > 0:
+        measured = min(measured, float(max_px))
     wrist, direction, perpendicular, half_width = forearm_frame(points)
     ys, xs = np.nonzero(mask)
     offsets = np.column_stack((xs - wrist[0], ys - wrist[1])).astype(float)
@@ -457,6 +488,12 @@ def build_silhouette_mesh(
 
     forearm_px = measure_forearm(mask, image_bgr, points)
     forearm_visible_mm = forearm_px * target_length_mm / max(hand_pixels, 1e-6)
+    cap_px = (
+        forearm_mm / max(target_length_mm, 1e-6) * hand_pixels if forearm_mm > 0 else 0.0
+    )
+    capped = bool(cap_px > 0 and forearm_px >= cap_px - 1.0)
+    if forearm_mm > 0:
+        forearm_visible_mm = min(forearm_visible_mm, forearm_mm)
     meta = {
         "engine": "photo-volume",
         "detail": detail if detail in DETAIL_RESOLUTION else "balanced",
@@ -467,6 +504,7 @@ def build_silhouette_mesh(
         "target_length_mm": target_length_mm,
         "forearm_mm": round(forearm_visible_mm, 1),
         "forearm_max_mm": forearm_mm,
+        "forearm_capped": capped,
         "forearm_source": "photo" if forearm_visible_mm >= 10.0 else "not_visible",
         "silhouette_area_px": int(crop.sum()),
         "volume_resolution": [target_w, target_h],

@@ -501,6 +501,10 @@ real samples with a visible forearm (max 500 mm):
 synthetic burned-forearm composite (mottled burn, max 500 mm):
     before the burn-aware support: 61.2 mm (cut at the burn tissue)
     after:                         75.6 mm (read to the end of the forearm)
+corridor/cap behaviour (hand + painted forearm composite):
+    the corridor reaches the frame edge; the cap is applied after reading
+    cap 500 mm → 72.0 mm (not capped) · cap 120 mm → 72.0 mm (not capped)
+    cap 40 mm  → 40.0 mm (capped = true)
 sleeve unit test:
     measured length trimmed to the skin-supported range (100–155 px)
 burned-forearm unit test:
