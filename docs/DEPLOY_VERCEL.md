@@ -49,7 +49,7 @@ without SQLite.
 
 Verified with `npx vercel@latest dev --local --listen 4326` (no auth): Vercel
 detected all three services. `/` returned 200 with the promo title
-"3dcad. Draw it flat, hold it in 3D."; `/app` redirected 307 to `/app/`;
+"3DSculpt. Draw it flat, hold it in 3D."; `/app` redirected 307 to `/app/`;
 `/app/` and `/app/cad-converter` returned 200 with the app title;
 `/api/v1/health` returned 200 from FastAPI. A raster WEBP upload with a spec
 posted to `/api/v1/conversion/convert/download` returned a ZIP with
@@ -72,10 +72,10 @@ to `/app`.
 ## From this workspace to vercel.app, step by step
 
 The local repo is on branch `main` with remote
-`https://github.com/velo4705/3dcad.git`, but that GitHub repository does not
+`https://github.com/velo4705/3DSculpt.git`, but that GitHub repository does not
 exist yet (HTTP 404) and no GitHub credentials are available in this session.
 
-1. Create an **empty** GitHub repository named `3dcad` under `velo4705` (do not
+1. Create an **empty** GitHub repository named `3DSculpt` under `velo4705` (do not
    add a README or license, so the first push is clean).
 2. Push this workspace:
 
@@ -84,7 +84,7 @@ exist yet (HTTP 404) and no GitHub credentials are available in this session.
    git push -u origin main
    ```
 
-3. In vercel.com → **Add New → Project** → import `velo4705/3dcad`.
+3. In vercel.com → **Add New → Project** → import `velo4705/3DSculpt`.
 4. Keep **Root Directory** at the repository root (`./`). The root `vercel.json`
    declares both services; do **not** pick `frontend` or `backend`.
 5. Leave Framework/Build/Output at the defaults detected from `vercel.json`.

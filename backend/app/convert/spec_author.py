@@ -2,7 +2,7 @@
 
 The spec is the honest bridge from a raster picture to a metric model: it holds
 the dimensions read from the drawing (or supplied by the user), never guessed
-from pixels. Shared by the 3dcad skill and the dataset batch pipeline.
+from pixels. Shared by the 3DSculpt skill and the dataset batch pipeline.
 """
 
 from __future__ import annotations

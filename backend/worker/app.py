@@ -281,7 +281,7 @@ def _apply_crop_to_mask(mask: np.ndarray, crop: tuple[float, float, float, float
     return masked
 
 
-app = FastAPI(title="3dcad photogrammetry worker")
+app = FastAPI(title="3DSculpt photogrammetry worker")
 
 
 @app.get("/health")

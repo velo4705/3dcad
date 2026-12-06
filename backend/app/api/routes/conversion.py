@@ -894,7 +894,7 @@ async def convert_download(
     return Response(
         content=buffer.getvalue(),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{safe_name}_3dcad.zip"'},
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_3DSculpt.zip"'},
     )
 
 

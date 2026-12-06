@@ -1,4 +1,4 @@
-# 3dcad website
+# 3DSculpt website
 
 A standalone, no-build landing page for the project. It opens in any browser
 and needs no install step.

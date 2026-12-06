@@ -241,7 +241,7 @@ and passing.
 
 ## OpenCode skill verification
 
-The native skill at `.opencode/skills/3dcad/` was loaded with the OpenCode
+The native skill at `.opencode/skills/3dsculpt/` was loaded with the OpenCode
 `skill` tool (body, base directory and four supporting files listed). Its
 headless workflow was executed from an unrelated working directory:
 
@@ -270,7 +270,7 @@ keeps the model coherent (face stride-sampling was replaced after testing).
 A picture of a dimensioned bracket (60 mm wide, 20 + 30 left vertical chain,
 30 mm to the upper hole, 25 mm right ledge, 10 mm lower-hole centre height,
 R10 fillets) was reconstructed into a DXF with sampled R10 arcs and two holes,
-then converted through the `3dcad` skill:
+then converted through the `3DSculpt` skill:
 
 ```
 bbox: [60.0, 60.0, 10.0]  watertight: True  holes: 2  faces: 8608
@@ -292,9 +292,9 @@ upper hole centre y = 50 and radius 6, lower hole centre x = 45 and radius 8)
 were estimated from the drawing and reported to the user. All annotated
 dimensions were honoured exactly.
 
-## 3dcad skill and picture-input workflow
+## 3DSculpt skill and picture-input workflow
 
-The skill was renamed from `cad-2d-to-3d` to **`3dcad`** (both OpenCode-native
+The skill was renamed from `cad-2d-to-3d` to **`3DSculpt`** (both OpenCode-native
 and Claude mirror). A realistic end-to-end scenario was tested: a rendered
 **picture** of a 100 × 60 mm plate with a Ø10 hole and dimension labels was
 read, its dimensions authored into a measured DXF with
@@ -315,7 +315,7 @@ The web dashboard was restyled with the same Rim design language as the promo
 site: warm black paper (`#141210`), off-white ink, orange signal, square corners
 on every radius token, hairline surfaces, Switzer/Geist Mono fonts, and no
 shadows or glows. Chart series, 3D viewer lighting and the brand strings were
-aligned to `3dcad`.
+aligned to `3DSculpt`.
 
 Verified: `npm run typecheck` exit 0, `npm run lint` 0 errors,
 `npm run build` succeeded, and the `/cad-converter` page rendered in a browser

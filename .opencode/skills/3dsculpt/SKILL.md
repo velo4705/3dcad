@@ -1,9 +1,9 @@
 ---
-name: 3dcad
+name: 3dsculpt
 description: Convert 2D CAD drawings, SVG files, or pictures of drawings that contain dimension annotations into dimensionally-correct 3D meshes (OBJ/GLB/STL). Use when asked to turn a 2D diagram, part drawing, floor plan, photo of a drawing, or schematic into a 3D model, or to verify that generated geometry matches drawing dimensions. Headless by default; browser preview optional.
 ---
 
-# 3dcad — 2D → 3D conversion
+# 3DSculpt — 2D → 3D conversion
 
 **Measurements come from vector coordinates or explicit annotations — never
 from pixels alone.** Agents have no native canvas: conversion is headless

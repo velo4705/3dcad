@@ -1,4 +1,4 @@
-"""Regression tests for the 3dcad skill's picture -> measured DXF workflow."""
+"""Regression tests for the 3DSculpt skill's picture -> measured DXF workflow."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 from app.convert.converter import convert_file
 
 ROOT = Path(__file__).resolve().parents[2]
-AUTHOR = ROOT / ".opencode/skills/3dcad/scripts/author_dxf.py"
+AUTHOR = ROOT / ".opencode/skills/3dsculpt/scripts/author_dxf.py"
 
 
 def author(spec: dict, tmp_path: Path, name: str) -> tuple[Path, dict]:
