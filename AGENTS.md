@@ -71,6 +71,12 @@ npm run typecheck
 npm run lint
 ```
 
+Whole local stack (worker + backend + frontend) in the background:
+
+```bash
+./scripts/dev.sh start              # stop | restart | status | logs
+```
+
 On this Nix machine, PDF extraction needs
 `LD_LIBRARY_PATH` pointing at a GCC lib directory containing `libstdc++.so.6`.
 

@@ -126,6 +126,26 @@ Open <http://localhost:5173>.
 
 To point the frontend at a different API, set `VITE_API_URL` in `frontend/.env`.
 
+### Run everything with one command
+
+`scripts/dev.sh` starts the worker, backend and frontend in the background and
+tracks them with PID files:
+
+```bash
+./scripts/dev.sh start      # worker :8010 · backend :8000 · frontend :5173
+./scripts/dev.sh status
+./scripts/dev.sh logs backend
+./scripts/dev.sh restart
+./scripts/dev.sh stop
+```
+
+Ports can be overridden (`WORKER_PORT=8011 BACKEND_PORT=8001 FRONTEND_PORT=5174`);
+the Vite proxy follows `BACKEND_PORT`. Logs and PID files live in
+`/tmp/opencode/visualiq-dev` (override with `VISUALIQ_RUN_DIR`). On Nix, if
+`LD_LIBRARY_PATH` is unset the script discovers the 64-bit loader libraries
+itself. If a port is already held by a process the script did not start, it
+reports that instead of killing it.
+
 ### Optional: Azure OpenAI mode
 
 Local mode is the default. To enable grounded synthesis with Azure OpenAI, set
