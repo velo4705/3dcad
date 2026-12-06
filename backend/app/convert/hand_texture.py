@@ -18,10 +18,11 @@ from trimesh.visual.material import PBRMaterial
 from trimesh.visual.texture import TextureVisuals
 
 FALLBACK_SKIN = np.array([205, 168, 145], dtype=np.uint8)
-# Clinical tables disagree on the hand's share of body surface (rule of palms
-# ≈1%, some tables 1.25%, 1.5% per side). The value is a convention applied to
-# a measured fraction, never a clinical measurement.
-HAND_TBSA_REFERENCE_PERCENT = 1.5
+# Lund-Browder assigns the whole hand 2.5% of body surface: 1.25% palmar and
+# 1.25% dorsal. The palmar method instead treats palm + fingers as ~1%. These
+# are clinical conventions applied to a measured fraction, never a clinical
+# measurement by this tool.
+HAND_TBSA_REFERENCE_PERCENT = 1.25
 
 
 def injury_area_metrics(
@@ -47,16 +48,21 @@ def injury_area_metrics(
     visible_area = float(areas[face_visible].sum())
     flagged_area = float((areas * face_fraction * face_visible).sum())
     ratio = flagged_area / max(visible_area, 1e-9)
+    total_area = float(areas.sum())
+    observed_fraction = visible_area / max(total_area, 1e-9)
     meta = {
         "injury_area_cm2": round(flagged_area / 100.0, 2),
         "injury_visible_area_cm2": round(visible_area / 100.0, 2),
         "injury_surface_ratio": round(ratio, 4),
+        "observed_surface_fraction": round(observed_fraction, 4),
+        "estimated_surface_fraction": round(1.0 - observed_fraction, 4),
     }
     if hand_reference_percent is not None:
         meta["tbsa_illustrative_percent"] = round(ratio * hand_reference_percent, 3)
         meta["tbsa_note"] = (
-            f"illustrative only: measured fraction × hand = {hand_reference_percent}% "
-            "convention; not a clinical TBSA estimate"
+            f"illustrative only: measured surface fraction × {hand_reference_percent}% "
+            "(Lund-Browder hand = 2.5% total, 1.25% per surface); "
+            "not a clinical TBSA estimate"
         )
     return meta
 
@@ -270,6 +276,11 @@ def colourise_hand(
         & (sample_y >= 0) & (sample_y < height)
     )
     injury_vertices = sampled_injury & inside
+    if source_mask is not None and source_mask.shape[:2] == image_rgb.shape[:2]:
+        in_subject = source_mask[sample_yi, sample_xi].astype(bool)
+    else:
+        in_subject = np.ones(len(sample_xi), dtype=bool)
+    texture_coverage = float((inside & in_subject).mean())
 
     hsv = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2HSV)
     valid_skin = roi & (hsv[:, :, 2] > 30) & (hsv[:, :, 1] > 15)
@@ -334,6 +345,8 @@ def colourise_hand(
         "injury_roi_ratio": round(roi_ratio, 4),
         "injury_flag": "possible" if max(vertex_ratio, roi_ratio) >= 0.02 else "none",
         "injury_basis": "adaptive red contrast vs local skin; not a medical diagnosis",
+        "injury_confidence": "heuristic-not-validated",
+        "texture_coverage": round(texture_coverage, 4),
         **injury_area_metrics(
             mesh,
             injury_vertices,

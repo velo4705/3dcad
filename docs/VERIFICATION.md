@@ -583,17 +583,26 @@ blank image: rejected
 
 The flagged texture region is accumulated over mesh faces (fractionally per
 face) into a surface area in cm², restricted to the photographed side. For
-hand input only, the measured fraction is multiplied by the hand = 1.5% per
-side convention and labelled illustrative; it is **not** a clinical TBSA
-estimate. Forearm-only input has no hand reference, so no TBSA line is shown.
+hand input only, the measured fraction is multiplied by the Lund-Browder hand =
+2.5% total (1.25% per surface) convention and labelled illustrative; it is
+**not** a clinical TBSA estimate. Forearm-only input has no hand reference, so
+no TBSA line is shown.
+
+Reliability is reported as real, separable numbers rather than one invented
+accuracy score: the MediaPipe hand-detection score, the share of the surface
+that is observed versus estimated, and the share of vertices that sample valid
+in-mask source pixels. The burn flag has **no** accuracy percentage: it is a
+colour heuristic with no ground truth to validate against.
 
 Evidence (draft detail, committed samples):
 
 ```text
-burn_2nd:  possible · 21.17 cm² of 366.8 cm² visible · ratio 0.0577 · illustrative 0.087%
-hand_back: none     ·  1.72 cm² of 298.42 cm² visible · ratio 0.0058
-unit test: 100 mm cube, all vertices flagged → 600.0 cm² · ratio 1.0 · illustrative 1.5%
-           top face only                  → 300.0 cm² · ratio 0.5 · illustrative 0.75%
+burn_2nd:  possible · 21.17 cm² of 366.8 cm² visible · ratio 0.0577 · illustrative 0.072%
+           detection 62% · texture coverage 98.6% · observed surface 49.2%
+hand_back: none     ·  1.72 cm² of 298.42 cm² visible · ratio 0.0058 · illustrative 0.007%
+           detection 98% · texture coverage 89.7% · observed surface 47.3%
+unit test: 100 mm cube, all vertices flagged → 600.0 cm² · ratio 1.0 · illustrative 1.25%
+           top face only                  → 300.0 cm² · ratio 0.5 · illustrative 0.625%
 ```
 
 The area inherits the scale assumption (hand length is user-supplied;

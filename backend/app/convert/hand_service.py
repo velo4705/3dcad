@@ -80,11 +80,17 @@ def detect_hands(image: np.ndarray) -> list[dict]:
             if result.handedness and result.handedness[index]
             else "Unknown"
         )
+        handedness_score = (
+            float(result.handedness[index][0].score)
+            if result.handedness and result.handedness[index]
+            else 0.0
+        )
         hands.append({
             "world": list(world),
             "screen": list(screen),
             "bbox_area": bbox_area,
             "handedness": handedness,
+            "score": handedness_score,
             "landmarks": len(world),
         })
     return sorted(hands, key=lambda item: item["bbox_area"], reverse=True)
@@ -248,6 +254,7 @@ def reconstruct_hand(
     meta.update({
         "subject": "hand",
         "handedness": best["handedness"],
+        "hand_detection_score": round(float(best.get("score", 0.0)), 4),
         "detections": len(candidates),
         "input_images": len(images),
         "source_image": best["image_index"],

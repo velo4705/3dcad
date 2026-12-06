@@ -49,6 +49,9 @@ def test_reconstruct_object_is_textured_without_tbsa() -> None:
     assert meta["texture_preserves_source_pixels"] is True
     assert meta["input_images"] == 1
     assert meta["source_image"] == 0
+    assert 0.0 <= meta["texture_coverage"] <= 1.0
+    assert meta["observed_surface_fraction"] + meta["estimated_surface_fraction"] == pytest.approx(1.0)
+    assert meta["injury_confidence"] == "heuristic-not-validated"
     assert "tbsa_illustrative_percent" not in meta
 
 

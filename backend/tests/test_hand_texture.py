@@ -254,22 +254,24 @@ def test_injury_area_metrics_are_measured_not_claimed() -> None:
     box = trimesh.creation.box(extents=[100.0, 100.0, 100.0])  # mm
     flagged = np.ones(len(box.vertices), dtype=bool)
 
-    metrics = injury_area_metrics(box, flagged, hand_reference_percent=1.5)
+    metrics = injury_area_metrics(box, flagged, hand_reference_percent=1.25)
     assert metrics["injury_area_cm2"] == pytest.approx(600.0, abs=0.01)
     assert metrics["injury_visible_area_cm2"] == pytest.approx(600.0, abs=0.01)
     assert metrics["injury_surface_ratio"] == pytest.approx(1.0)
-    assert metrics["tbsa_illustrative_percent"] == pytest.approx(1.5)
+    assert metrics["tbsa_illustrative_percent"] == pytest.approx(1.25)
     assert "not a clinical TBSA" in metrics["tbsa_note"]
+    assert metrics["observed_surface_fraction"] == pytest.approx(1.0)
+    assert metrics["estimated_surface_fraction"] == pytest.approx(0.0)
 
     top_only = box.vertices[:, 2] > 0
-    half = injury_area_metrics(box, top_only, hand_reference_percent=1.5)
+    half = injury_area_metrics(box, top_only, hand_reference_percent=1.25)
     # Top face fully flagged (10,000 mm²) + half of each side face (20,000 mm²).
     assert half["injury_area_cm2"] == pytest.approx(300.0, abs=0.01)
     assert half["injury_surface_ratio"] == pytest.approx(0.5, abs=1e-3)
-    assert half["tbsa_illustrative_percent"] == pytest.approx(0.75, abs=1e-3)
+    assert half["tbsa_illustrative_percent"] == pytest.approx(0.625, abs=1e-3)
 
     none = injury_area_metrics(
-        box, np.zeros(len(box.vertices), dtype=bool), hand_reference_percent=1.5
+        box, np.zeros(len(box.vertices), dtype=bool), hand_reference_percent=1.25
     )
     assert none["injury_area_cm2"] == 0.0
     assert none["tbsa_illustrative_percent"] == 0.0
@@ -280,7 +282,7 @@ def test_injury_area_metrics_are_measured_not_claimed() -> None:
         box,
         bottom_only,
         visible=box.vertices[:, 2] >= 0,
-        hand_reference_percent=1.5,
+        hand_reference_percent=1.25,
     )
     assert hidden["injury_area_cm2"] == 0.0
 

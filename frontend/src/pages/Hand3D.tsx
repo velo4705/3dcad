@@ -242,6 +242,19 @@ export function Hand3D() {
                       : 'plain'}
                 </span>
                 <span>
+                  Texture coverage: {Math.round((result.hand.texture_coverage ?? 0) * 100)}%
+                </span>
+                {result.hand.subject === 'hand' ? (
+                  <span>
+                    Hand detection: {Math.round((result.hand.hand_detection_score ?? 0) * 100)}%
+                  </span>
+                ) : null}
+                <span>
+                  Surface: {Math.round((result.hand.observed_surface_fraction ?? 0) * 100)}%
+                  {' observed · '}
+                  {Math.round((result.hand.estimated_surface_fraction ?? 0) * 100)}% estimated
+                </span>
+                <span>
                   Spots flagged:{' '}
                   {result.hand.injury_flag === 'possible'
                     ? `possible (${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of region)`
@@ -277,9 +290,9 @@ export function Hand3D() {
               {result.hand.tbsa_illustrative_percent !== undefined &&
               result.hand.injury_flag === 'possible' ? (
                 <p className="mt-1 text-[11px] text-subtle">
-                  ≈ {result.hand.tbsa_illustrative_percent}% TBSA if the photographed hand side is
-                  taken as 1.5% — an illustrative convention applied to the measured fraction, not a
-                  clinical TBSA estimate.
+                  ≈ {result.hand.tbsa_illustrative_percent}% TBSA (Lund-Browder hand = 2.5% total,
+                  1.25% per surface) — an illustrative convention applied to the measured fraction,
+                  not a clinical TBSA estimate.
                 </p>
               ) : null}
               <p className="mt-2 text-[11px] text-subtle">
@@ -289,7 +302,8 @@ export function Hand3D() {
                 {result.hand.paired_views
                   ? 'Opposite side textured from the second view (assignment inferred).'
                   : 'Opposite side is estimated.'}{' '}
-                Colour flags are visual triage only, not a medical finding.
+                Colour flags are visual triage only (heuristic, no validated accuracy score), not a
+                medical finding.
               </p>
             </>
           ) : (
