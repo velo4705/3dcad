@@ -18,7 +18,11 @@ from app.convert.hand_silhouette import (
     segment_forearm,
     segment_hand,
 )
-from app.convert.hand_texture import colourise_hand, primary_uv_bbox
+from app.convert.hand_texture import (
+    HAND_TBSA_REFERENCE_PERCENT,
+    colourise_hand,
+    primary_uv_bbox,
+)
 
 MODEL_URL = (
     "https://huggingface.co/litert-community/MediaPipe-HandLandmarker-Full/"
@@ -229,6 +233,7 @@ def reconstruct_hand(
         vertex_uv=vertex_uv,
         secondary_uv_bbox=secondary_bbox,
         source_mask=hand_mask,
+        hand_reference_percent=HAND_TBSA_REFERENCE_PERCENT,
     )
     side = classify_visible_side(source_rgb, best["screen"])
     if secondary_bbox is not None:

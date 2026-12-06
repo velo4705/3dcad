@@ -248,6 +248,12 @@ export function Hand3D() {
                     : 'none'}
                 </span>
                 <span>
+                  Flagged area:{' '}
+                  {result.hand.injury_area_cm2 !== undefined
+                    ? `${result.hand.injury_area_cm2} cm² of ${result.hand.injury_visible_area_cm2 ?? 0} cm² visible`
+                    : 'n/a'}
+                </span>
+                <span>
                   Forearm:{' '}
                   {result.hand.forearm_mm
                     ? `${Math.round(result.hand.forearm_mm)} mm (${
@@ -268,6 +274,14 @@ export function Hand3D() {
                         : 'not determined'}
                 </span>
               </div>
+              {result.hand.tbsa_illustrative_percent !== undefined &&
+              result.hand.injury_flag === 'possible' ? (
+                <p className="mt-1 text-[11px] text-subtle">
+                  ≈ {result.hand.tbsa_illustrative_percent}% TBSA if the photographed hand side is
+                  taken as 1.5% — an illustrative convention applied to the measured fraction, not a
+                  clinical TBSA estimate.
+                </p>
+              ) : null}
               <p className="mt-2 text-[11px] text-subtle">
                 {result.hand.subject === 'forearm'
                   ? `Forearm-only input · ${result.hand.detail} detail. Scale assumed from the target length.`

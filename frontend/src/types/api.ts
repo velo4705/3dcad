@@ -317,6 +317,11 @@ export interface HandReconstructionResult {
     injury_roi_ratio?: number
     injury_flag?: 'none' | 'possible'
     injury_basis?: string
+    injury_area_cm2?: number
+    injury_visible_area_cm2?: number
+    injury_surface_ratio?: number
+    tbsa_illustrative_percent?: number
+    tbsa_note?: string
     source_image?: number
     source?: string
     video_frames_analysed?: number

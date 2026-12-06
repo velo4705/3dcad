@@ -558,6 +558,27 @@ ultra    1,108,384 faces · refine 1 · watertight · 5.9 s
 GrabCut is seeded, so repeated runs produce the same mask (identical hashes).
 ```
 
+### Injury area and illustrative TBSA
+
+The flagged texture region is accumulated over mesh faces (fractionally per
+face) into a surface area in cm², restricted to the photographed side. For
+hand input only, the measured fraction is multiplied by the hand = 1.5% per
+side convention and labelled illustrative; it is **not** a clinical TBSA
+estimate. Forearm-only input has no hand reference, so no TBSA line is shown.
+
+Evidence (draft detail, committed samples):
+
+```text
+burn_2nd:  possible · 21.17 cm² of 366.8 cm² visible · ratio 0.0577 · illustrative 0.087%
+hand_back: none     ·  1.72 cm² of 298.42 cm² visible · ratio 0.0058
+unit test: 100 mm cube, all vertices flagged → 600.0 cm² · ratio 1.0 · illustrative 1.5%
+           top face only                  → 300.0 cm² · ratio 0.5 · illustrative 0.75%
+```
+
+The area inherits the scale assumption (hand length is user-supplied;
+forearm-only scale is assumed), and the surface is an inflated estimate, so
+this is illustrative rather than a clinical measurement.
+
 ### Playwright visual verification (2026-12-05)
 
 A real Playwright/Firefox session drove the local Vite app and captured

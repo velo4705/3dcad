@@ -18,6 +18,47 @@ from trimesh.visual.material import PBRMaterial
 from trimesh.visual.texture import TextureVisuals
 
 FALLBACK_SKIN = np.array([205, 168, 145], dtype=np.uint8)
+# Clinical tables disagree on the hand's share of body surface (rule of palms
+# ≈1%, some tables 1.25%, 1.5% per side). The value is a convention applied to
+# a measured fraction, never a clinical measurement.
+HAND_TBSA_REFERENCE_PERCENT = 1.5
+
+
+def injury_area_metrics(
+    mesh: trimesh.Trimesh,
+    flagged: np.ndarray,
+    *,
+    visible: np.ndarray | None = None,
+    hand_reference_percent: float | None = None,
+) -> dict:
+    """Flagged surface area and an explicitly illustrative TBSA fraction.
+
+    Areas come from the reconstructed mesh in millimetres, so they are real
+    measurements of the photographed surface. The TBSA number is only the
+    measured fraction multiplied by a hand-size convention; it is not a
+    clinical estimate.
+    """
+    face_fraction = flagged.astype(float)[mesh.faces].mean(axis=1)
+    areas = mesh.area_faces
+    if visible is not None:
+        face_visible = visible[mesh.faces].all(axis=1)
+    else:
+        face_visible = np.ones(len(mesh.faces), dtype=bool)
+    visible_area = float(areas[face_visible].sum())
+    flagged_area = float((areas * face_fraction * face_visible).sum())
+    ratio = flagged_area / max(visible_area, 1e-9)
+    meta = {
+        "injury_area_cm2": round(flagged_area / 100.0, 2),
+        "injury_visible_area_cm2": round(visible_area / 100.0, 2),
+        "injury_surface_ratio": round(ratio, 4),
+    }
+    if hand_reference_percent is not None:
+        meta["tbsa_illustrative_percent"] = round(ratio * hand_reference_percent, 3)
+        meta["tbsa_note"] = (
+            f"illustrative only: measured fraction × hand = {hand_reference_percent}% "
+            "convention; not a clinical TBSA estimate"
+        )
+    return meta
 
 
 def fit_image_projection(
@@ -158,6 +199,7 @@ def colourise_hand(
     secondary_uv_bbox: tuple[float, float, float, float] | None = None,
     source_mask: np.ndarray | None = None,
     roi_mask: np.ndarray | None = None,
+    hand_reference_percent: float | None = None,
 ) -> tuple[trimesh.Trimesh, dict]:
     """Embed the source photo as a UV base-colour texture on the hand mesh.
 
@@ -292,5 +334,11 @@ def colourise_hand(
         "injury_roi_ratio": round(roi_ratio, 4),
         "injury_flag": "possible" if max(vertex_ratio, roi_ratio) >= 0.02 else "none",
         "injury_basis": "adaptive red contrast vs local skin; not a medical diagnosis",
+        **injury_area_metrics(
+            mesh,
+            injury_vertices,
+            visible=mesh.vertices[:, 2] >= 0,
+            hand_reference_percent=hand_reference_percent,
+        ),
     }
     return mesh, meta
