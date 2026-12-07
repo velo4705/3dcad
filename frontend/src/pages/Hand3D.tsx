@@ -324,7 +324,9 @@ export function Hand3D() {
                 <span>
                   {result.hand.subject === 'forearm'
                     ? 'Forearm only (no hand detected)'
-                    : `Hand: ${result.hand.handedness}`}
+                    : result.hand.landmarks === 0
+                      ? 'Hand (silhouette only, no landmarks)'
+                      : `Hand: ${result.hand.handedness}`}
                 </span>
                 {result.hand.sub ? <span>Sub: {result.hand.sub}</span> : null}
                 <span>Source: {result.hand.source ?? 'photo'}</span>

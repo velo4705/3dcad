@@ -286,6 +286,124 @@ def segment_forearm(image_bgr: np.ndarray) -> np.ndarray:
     return result
 
 
+def hand_tissue_seed(image_bgr: np.ndarray) -> np.ndarray:
+    """Coarse skin/burn-tissue seed that needs no hand landmarks.
+
+    YCrCb chrominance accepts light and dark skin alike; saturated red-orange
+    adds burn tissue that has left the healthy-skin chroma range.
+    """
+    ycrcb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2YCrCb)
+    luminance = ycrcb[:, :, 0].astype(float)
+    cr = ycrcb[:, :, 1].astype(float)
+    cb = ycrcb[:, :, 2].astype(float)
+    # A chroma magnitude floor keeps neutral warm greys (desks, shadows) out
+    # even when their Cr/Cb happen to fall inside the broad skin ranges.
+    chroma = np.hypot(cr - 128.0, cb - 128.0)
+    skin = (
+        (cr >= 133) & (cr <= 180) & (cb >= 77) & (cb <= 130)
+        & (luminance > 30) & (chroma >= 18.0)
+    )
+    hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
+    hue = hsv[:, :, 0].astype(float)
+    saturation = hsv[:, :, 1].astype(float)
+    value = hsv[:, :, 2].astype(float)
+    burn = ((hue <= 25) | (hue >= 165)) & (saturation >= 90) & (value > 40)
+    return skin | burn
+
+
+def fill_enclosed_holes(mask: np.ndarray) -> np.ndarray:
+    """Fill background holes fully enclosed by the subject (blisters, shading)."""
+    inverse = (mask == 0).astype(np.uint8)
+    count, labels = cv2.connectedComponents(inverse, 4)
+    if count <= 1:
+        return mask
+    border = np.unique(
+        np.concatenate((labels[0, :], labels[-1, :], labels[:, 0], labels[:, -1]))
+    )
+    filled = mask.copy()
+    for index in range(1, count):
+        if index not in border:
+            filled[labels == index] = 1
+    return filled
+
+
+def segment_hand_silhouette(image_bgr: np.ndarray) -> np.ndarray:
+    """Segment a hand photo without landmarks, including side-on poses.
+
+    A hand seen edge-on may not be detected by the landmark model, yet its
+    outline still carries curvature. GrabCut is seeded from skin/burn-tissue
+    colour instead of landmarks, so the silhouette alone can drive the
+    volumetric reconstruction. Close-up skin photos (most of the frame, or
+    three or more frame edges) are rejected: they are not a whole hand.
+    """
+    height, width = image_bgr.shape[:2]
+    if min(height, width) < 32:
+        raise ValueError("image is too small to contain a hand")
+    if float(image_bgr.std()) < 4.0:
+        raise ValueError("image has no hand to segment")
+
+    scale = min(1.0, 768.0 / max(height, width))
+    small = (
+        image_bgr
+        if scale >= 1.0
+        else cv2.resize(image_bgr, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    )
+    h, w = small.shape[:2]
+    seed = hand_tissue_seed(small)
+    if seed.sum() < max(64, int(0.002 * h * w)):
+        raise ValueError("no skin-toned hand region found")
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))
+    seed_u8 = cv2.dilate(seed.astype(np.uint8), kernel, iterations=1)
+    core = cv2.erode(seed_u8, kernel, iterations=1).astype(bool)
+
+    mask = np.full((h, w), cv2.GC_PR_BGD, dtype=np.uint8)
+    border = max(2, int(0.02 * min(h, w)))
+    mask[:border, :] = cv2.GC_BGD
+    mask[-border:, :] = cv2.GC_BGD
+    mask[:, :border] = cv2.GC_BGD
+    mask[:, -border:] = cv2.GC_BGD
+    mask[seed_u8.astype(bool)] = cv2.GC_PR_FGD
+    mask[core] = cv2.GC_FGD
+
+    background = np.zeros((1, 65), dtype=np.float64)
+    foreground = np.zeros((1, 65), dtype=np.float64)
+    cv2.setRNGSeed(0)
+    cv2.grabCut(small, mask, None, background, foreground, 3, cv2.GC_INIT_WITH_MASK)
+    binary = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
+
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, 8)
+    if count <= 1:
+        raise ValueError("no hand silhouette found")
+    largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    if int(stats[largest, cv2.CC_STAT_AREA]) < 0.01 * h * w:
+        raise ValueError("no hand silhouette found")
+    result = (labels == largest).astype(np.uint8)
+    result = cv2.morphologyEx(result, cv2.MORPH_CLOSE, kernel)
+    result = fill_enclosed_holes(result)
+
+    area = int(result.sum())
+    if area > 0.70 * h * w:
+        raise ValueError("image is a close-up, not a whole hand")
+    touches = (
+        bool(result[0, :].any()),
+        bool(result[-1, :].any()),
+        bool(result[:, 0].any()),
+        bool(result[:, -1].any()),
+    )
+    if sum(touches) >= 3:
+        raise ValueError("image is a close-up, not a whole hand")
+
+    ys, xs = np.nonzero(result)
+    colour = np.median(small[ys, xs], axis=0).astype(np.uint8)
+    if not tissue_likeness(colour):
+        raise ValueError("region is not skin-toned like a hand")
+
+    if scale < 1.0:
+        result = cv2.resize(result, (width, height), interpolation=cv2.INTER_NEAREST)
+    return result
+
+
 def measure_forearm(
     mask: np.ndarray, image_bgr: np.ndarray, points: np.ndarray
 ) -> float:

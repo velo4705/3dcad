@@ -535,6 +535,10 @@ sleeve unit test:
 fallback test (forced silhouette failure):
     landmark hand only · forearm_mm = 0 · forearm_source = not_visible
     forearm_max_mm kept so the request is still reported
+side-on hand (synthetic, no landmarks detected):
+    subject hand · engine photo-volume · landmarks 0 · scale target-length-assumed
+    watertight · extents [169.9, 130.3, 60.5] mm → curved volume, not a flat extrusion
+close-up skin (full frame): rejected as "close-up, not a whole hand"
 burned-forearm unit test:
     mottled burn along a 260 px forearm measured over 80% of its length
 ```

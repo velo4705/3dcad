@@ -17,6 +17,7 @@ from app.convert.hand_silhouette import (
     classify_visible_side,
     segment_forearm,
     segment_hand,
+    segment_hand_silhouette,
 )
 from app.convert.hand_texture import (
     HAND_TBSA_REFERENCE_PERCENT,
@@ -112,57 +113,80 @@ def reconstruct_forearm(
     target_length_mm: float = 180.0,
     forearm_mm: float = 0.0,
 ) -> tuple[trimesh.Trimesh, dict]:
-    """Build a 3D forearm when no hand is detected in the photos.
+    """Build a 3D forearm or hand silhouette when no hand is detected.
 
     Without hand landmarks there is no anatomical scale reference, so the
-    visible forearm is scaled to ``target_length_mm`` and the result reports
-    that the scale is assumed.
+    visible subject is scaled to ``target_length_mm`` and the result reports
+    that the scale is assumed. A side-on hand that the landmark model misses is
+    still reconstructed from its outline, which carries the curvature.
     """
     for image_index, image in enumerate(images):
         source = _as_bgr(image)
-        try:
-            mask = segment_forearm(source)
-            mesh, meta, vertex_uv = build_forearm_mesh(
-                source,
-                mask,
-                detail=detail,
+        for subject, segment in (
+            ("forearm", segment_forearm),
+            ("hand", segment_hand_silhouette),
+        ):
+            try:
+                mask = segment(source)
+                mesh, meta, vertex_uv = build_forearm_mesh(
+                    source,
+                    mask,
+                    detail=detail,
+                    target_length_mm=target_length_mm,
+                )
+            except (ValueError, RuntimeError):
+                continue
+            source_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
+            mesh, texture_meta = colourise_hand(
+                mesh,
+                image_rgb=source_rgb,
                 target_length_mm=target_length_mm,
+                vertex_uv=vertex_uv,
+                source_mask=mask,
+                roi_mask=mask,
             )
-        except (ValueError, RuntimeError):
-            continue
-        source_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
-        mesh, texture_meta = colourise_hand(
-            mesh,
-            image_rgb=source_rgb,
-            target_length_mm=target_length_mm,
-            vertex_uv=vertex_uv,
-            source_mask=mask,
-            roi_mask=mask,
-        )
-        meta.update({
-            "handedness": "Unknown",
-            "detections": 0,
-            "input_images": len(images),
-            "source_image": image_index,
-            "forearm_max_mm": forearm_mm,
-            "forearm_cap_ignored": True,
-            "geometry_fallback": None,
-            "visible_side": "unknown",
-            "side_confidence": "no-hand-landmarks",
-            "opposite_side": "estimated",
-            "side_note": (
-                "Forearm-only input: no hand was detected. Only the photographed "
-                "surface is observed; the hidden surface is estimated."
-            ),
-            "accuracy_percent": round(
-                100.0 * float(texture_meta.get("texture_coverage", 0.0)), 1
-            ),
-            "accuracy_basis": (
-                "texture coverage; heuristic, not a validated 3D accuracy metric"
-            ),
-            **texture_meta,
-        })
-        return mesh, meta
+            subject_fields = (
+                {
+                    "forearm_max_mm": forearm_mm,
+                    "forearm_cap_ignored": True,
+                    "side_note": (
+                        "Forearm-only input: no hand was detected. Only the photographed "
+                        "surface is observed; the hidden surface is estimated."
+                    ),
+                }
+                if subject == "forearm"
+                else {
+                    "subject": "hand",
+                    "forearm_mm": 0.0,
+                    "forearm_max_mm": forearm_mm,
+                    "forearm_source": "not_visible",
+                    "forearm_cap_ignored": True,
+                    "side_note": (
+                        "Silhouette-only hand: no landmarks were detected (side or "
+                        "unusual pose). Scale is assumed from the target length; the "
+                        "hidden surface is estimated."
+                    ),
+                }
+            )
+            meta.update({
+                "handedness": "Unknown",
+                "detections": 0,
+                "input_images": len(images),
+                "source_image": image_index,
+                "geometry_fallback": None,
+                "visible_side": "unknown",
+                "side_confidence": "no-hand-landmarks",
+                "opposite_side": "estimated",
+                **subject_fields,
+                "accuracy_percent": round(
+                    100.0 * float(texture_meta.get("texture_coverage", 0.0)), 1
+                ),
+                "accuracy_basis": (
+                    "texture coverage; heuristic, not a validated 3D accuracy metric"
+                ),
+                **texture_meta,
+            })
+            return mesh, meta
     raise ValueError("no hand or forearm found in the uploaded photos")
 
 

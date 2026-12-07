@@ -19,6 +19,7 @@ from app.convert.hand_silhouette import (
     measure_forearm,
     segment_forearm,
     segment_hand,
+    segment_hand_silhouette,
     trim_forearm,
 )
 from app.convert.hand_texture import (
@@ -236,6 +237,45 @@ def test_non_limb_photo_is_not_treated_as_a_forearm() -> None:
     cv2.rectangle(image, (140, 100), (260, 220), (200, 60, 30), -1)
     with pytest.raises(ValueError):
         segment_forearm(image)
+
+
+def _side_hand_photo() -> np.ndarray:
+    """Synthetic side-on hand: palm blob, drooping fingers, thumb, no landmarks."""
+    image = np.full((480, 640, 3), (90, 105, 120), np.uint8)
+    skin = (140, 170, 205)
+    cv2.ellipse(image, (300, 250), (150, 80), -12, 0, 360, skin, -1, cv2.LINE_AA)
+    for x, y, dx, dy in [(380, 310, 35, 105), (415, 330, 30, 115), (450, 345, 20, 120), (480, 355, 5, 118)]:
+        cv2.line(image, (x, y), (x + dx, y + dy), skin, 34, cv2.LINE_AA)
+        cv2.circle(image, (x + dx, y + dy), 17, skin, -1, cv2.LINE_AA)
+    cv2.line(image, (195, 240), (115, 330), skin, 40, cv2.LINE_AA)
+    cv2.circle(image, (115, 330), 20, skin, -1, cv2.LINE_AA)
+    return image
+
+
+def test_side_hand_without_landmarks_reconstructs() -> None:
+    mesh, meta = reconstruct_hand([_side_hand_photo()], detail="draft", target_length_mm=180.0)
+    assert meta["subject"] == "hand"
+    assert meta["engine"] == "photo-volume"
+    assert meta["landmarks"] == 0
+    assert meta["detections"] == 0
+    assert meta["scale_source"] == "target-length-assumed"
+    assert meta["forearm_mm"] == 0.0
+    assert meta["forearm_source"] == "not_visible"
+    assert meta["textured"] is True
+    assert meta["geometry_fallback"] is None
+    assert "Silhouette-only hand" in meta["side_note"]
+    assert mesh.is_watertight
+    # Curvature: the inflated surface has real depth, not a flat extrusion.
+    assert float(mesh.extents[2]) > 10.0
+
+
+def test_closeup_skin_photo_is_not_a_hand() -> None:
+    rng = np.random.default_rng(0)
+    image = np.clip(
+        rng.normal([190, 150, 130], 12, size=(300, 320, 3)), 0, 255
+    ).astype(np.uint8)
+    with pytest.raises(ValueError):
+        segment_hand_silhouette(image)
 
 
 def test_hidden_side_is_white_not_mirrored() -> None:

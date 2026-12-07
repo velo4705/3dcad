@@ -38,8 +38,18 @@ def test_external_hand_sample(case: dict) -> None:
 
     if not case["expect_hand"]:
         assert hands == []
-        with pytest.raises(ValueError, match="no hand"):
-            reconstruct_hand([image], detail="draft")
+        # No landmarks: the photo may be rejected, or reconstructed as an
+        # explicitly labelled silhouette-only surface with an assumed scale.
+        # It must never be reported as a detected hand.
+        try:
+            _, meta = reconstruct_hand([image], detail="draft")
+        except ValueError as exc:
+            assert "no hand" in str(exc)
+        else:
+            assert meta["landmarks"] == 0
+            assert meta["detections"] == 0
+            assert meta["scale_source"] == "target-length-assumed"
+            assert "Silhouette-only hand" in meta["side_note"] or meta["subject"] == "forearm"
         return
 
     assert len(hands) >= 1
