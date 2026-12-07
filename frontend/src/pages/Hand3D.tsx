@@ -18,6 +18,23 @@ function percent(value?: number): string {
   return value === undefined ? 'n/a' : `${Math.round(value * 100)}%`
 }
 
+function rgbCss(values?: number[]): string {
+  return values?.length === 3 ? `rgb(${values.map((v) => Math.round(v)).join(' ')})` : 'transparent'
+}
+
+function severityTone(severity?: string): 'ok' | 'neutral' | 'warn' | 'danger' {
+  if (severity === 'severe') return 'danger'
+  if (severity === 'moderate') return 'warn'
+  if (severity === 'mild') return 'neutral'
+  return 'ok'
+}
+
+function severityPanel(severity?: string): string {
+  if (severity === 'severe') return 'border-danger/25 bg-danger/[0.06] text-danger'
+  if (severity === 'moderate') return 'border-warn/25 bg-warn/[0.06] text-warn'
+  return 'border-line bg-surface/40 text-muted'
+}
+
 export function Hand3D() {
   const [mode, setMode] = useState<'photos' | 'video'>('photos')
   const [photos, setPhotos] = useState<Array<{ file: File; url: string }>>([])
@@ -99,7 +116,7 @@ export function Hand3D() {
       <PageHeader
         eyebrow="Workspace · Hand reconstruction"
         title="Hand 3D"
-        description="Build a smooth textured 3D hand or forearm surface from a photo or sweep video. Local segmentation and landmarks — no paid API."
+        description="Build a smooth textured 3D hand or forearm surface from a photo or sweep video. A forensic triage aid for burn-like colour on the photographed surface. Local segmentation and landmarks — no paid API."
       />
       <DemoBanner
         message="Photo-matched volumetric surface, not a dimensional or medical model. Only the photographed side is observed; the opposite side is estimated. Source pixels are the texture, and suspected spots are reported separately, never repainted."
@@ -269,6 +286,56 @@ export function Hand3D() {
           {result ? (
             <>
               <GeneratedModel url={modelUrl} />
+              {result.hand.burn_colour ? (
+                <div
+                  className={`mt-3 rounded-lg border px-3 py-2.5 ${severityPanel(result.hand.burn_colour.severity)}`}
+                  role="note"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">
+                      Burn triage aid:{' '}
+                      {result.hand.burn_colour.severity === 'none'
+                        ? 'no burn-like colour above the floor'
+                        : result.hand.burn_colour.severity}
+                    </span>
+                    <Badge tone={severityTone(result.hand.burn_colour.severity)}>
+                      colour heuristic
+                    </Badge>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed opacity-90">
+                    {result.hand.injury_flag === 'possible'
+                      ? `${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of the hand region shows burn-like colour · ${result.hand.injury_area_cm2 ?? 0} cm² on the surface${
+                          result.hand.tbsa_illustrative_percent !== undefined
+                            ? ` · ≈${result.hand.tbsa_illustrative_percent}% illustrative TBSA`
+                            : ''
+                        }.`
+                      : 'No coherent burn-like colour region passed the 2% reporting floor.'}{' '}
+                    Aid for visual triage, not a diagnosis: confirm clinically.
+                  </p>
+                  {result.hand.burn_colour.flagged_rgb ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          className="h-3 w-3 rounded-sm border border-black/20"
+                          style={{ background: rgbCss(result.hand.burn_colour.skin_rgb) }}
+                        />
+                        skin
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span
+                          className="h-3 w-3 rounded-sm border border-black/20"
+                          style={{ background: rgbCss(result.hand.burn_colour.flagged_rgb) }}
+                        />
+                        flagged
+                      </span>
+                      <span>
+                        redness {result.hand.burn_colour.redness_delta !== undefined && result.hand.burn_colour.redness_delta > 0 ? '+' : ''}
+                        {result.hand.burn_colour.redness_delta} · brightness {result.hand.burn_colour.value_ratio}×
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
                 <span>Watertight: {String(result.watertight)}</span>
                 <span>Faces: {result.faces}</span>
@@ -313,9 +380,6 @@ export function Hand3D() {
                 </span>
                 {result.hand.burn_colour ? (
                   <>
-                    <span>
-                      Burn severity: {result.hand.burn_colour.severity} (colour heuristic, not clinical)
-                    </span>
                     {result.hand.burn_colour.skin_rgb ? (
                       <span>
                         Skin pixels: RGB {result.hand.burn_colour.skin_rgb.join(', ')} · HSV{' '}
@@ -326,13 +390,6 @@ export function Hand3D() {
                       <span>
                         Flagged pixels: RGB {result.hand.burn_colour.flagged_rgb.join(', ')} · HSV{' '}
                         {result.hand.burn_colour.flagged_hsv?.join(', ')}
-                      </span>
-                    ) : null}
-                    {result.hand.burn_colour.redness_delta !== undefined ? (
-                      <span>
-                        Redness: {result.hand.burn_colour.redness_delta > 0 ? '+' : ''}
-                        {result.hand.burn_colour.redness_delta} vs skin · brightness{' '}
-                        {result.hand.burn_colour.value_ratio}×
                       </span>
                     ) : null}
                   </>
