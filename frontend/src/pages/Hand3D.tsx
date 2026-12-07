@@ -38,6 +38,13 @@ export function Hand3D() {
     staleTime: 30_000,
     retry: false,
   })
+  const workerState = status.isPending
+    ? 'checking'
+    : status.isError
+      ? 'unreachable'
+      : status.data?.status === 'ok'
+        ? 'ready'
+        : 'model-missing'
 
   const addPhotos = (incoming: FileList | null) => {
     if (!incoming) return
@@ -102,8 +109,33 @@ export function Hand3D() {
         <SectionCard
           title="Hand capture"
           description="Upload 2–5 photos or one sweep video of the hand and forearm"
-          action={status.data?.status === 'ok' ? <Badge tone="ok" dot>Landmarker ready</Badge> : <Badge tone="warn" dot>Landmarker offline</Badge>}
+          action={
+            workerState === 'ready' ? (
+              <Badge tone="ok" dot>Landmarker ready</Badge>
+            ) : workerState === 'checking' ? (
+              <Badge tone="neutral" dot>Checking worker…</Badge>
+            ) : workerState === 'model-missing' ? (
+              <Badge tone="warn" dot>Model not downloaded</Badge>
+            ) : (
+              <Badge tone="warn" dot>Worker not reachable</Badge>
+            )
+          }
         >
+          {workerState === 'unreachable' ? (
+            <div className="mb-4 rounded-lg border border-warn/25 bg-warn/[0.06] px-3 py-2 text-[11px] leading-relaxed text-warn" role="note">
+              Hand 3D runs on the local photogrammetry worker, and it is not reachable from this
+              page. Start the stack with <code className="font-mono">./scripts/dev.sh start</code>{' '}
+              (worker on port 8010). A hosted deployment can only use it when{' '}
+              <code className="font-mono">PHOTOGRAMMETRY_WORKER_URL</code> points at a reachable
+              worker.
+            </div>
+          ) : null}
+          {workerState === 'model-missing' ? (
+            <div className="mb-4 rounded-lg border border-warn/25 bg-warn/[0.06] px-3 py-2 text-[11px] leading-relaxed text-warn" role="note">
+              The worker is up, but the hand landmark model has not been downloaded yet. It
+              downloads on first use; check the worker logs if this persists.
+            </div>
+          ) : null}
           <form onSubmit={submit} className="space-y-4">
             <div className="grid grid-cols-2 gap-2">
               <Button

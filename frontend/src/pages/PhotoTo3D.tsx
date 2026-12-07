@@ -50,6 +50,7 @@ export function PhotoTo3D() {
     staleTime: 30_000,
     retry: false,
   })
+  const workerReachable = !status.isPending && !status.isError && status.data?.status === 'ok'
 
   const addPhotos = (incoming: FileList | null) => {
     if (!incoming) return
@@ -161,10 +162,12 @@ export function PhotoTo3D() {
           title="Photo set"
           description="Upload one or more photos of the same stationary object"
           action={
-            status.data?.status === 'ok' ? (
+            status.isPending ? (
+              <Badge tone="neutral" dot>Checking worker…</Badge>
+            ) : workerReachable ? (
               <Badge tone="ok" dot>Worker online</Badge>
             ) : (
-              <Badge tone="warn" dot>Worker offline</Badge>
+              <Badge tone="warn" dot>Worker not reachable</Badge>
             )
           }
         >
@@ -335,8 +338,11 @@ export function PhotoTo3D() {
             </Button>
             {status.isError ? (
               <p className="text-[11px] text-danger">
-                Start the local worker before using this section:
-                <code className="ml-1 font-mono">uvicorn worker.app:app --host 127.0.0.1 --port 8010</code>
+                The photogrammetry worker is not reachable. Start the stack with
+                <code className="ml-1 font-mono">./scripts/dev.sh start</code>
+                (worker on port 8010). A hosted deployment needs
+                <code className="ml-1 font-mono">PHOTOGRAMMETRY_WORKER_URL</code>
+                to point at a reachable worker.
               </p>
             ) : null}
           </form>

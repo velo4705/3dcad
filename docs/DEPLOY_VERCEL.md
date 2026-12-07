@@ -64,6 +64,18 @@ rewrite sends them to the backend service. A leftover placeholder such as
 ignores known placeholders, but the variable should be deleted from the Vercel
 project's Environment Variables and the project redeployed.
 
+**Worker-dependent pages are unavailable on the Vercel deployment.** Hand 3D
+(photos and video sweep) and Photo to 3D call the separate photogrammetry
+worker, which is not one of the deployed services. The backend proxies to
+`PHOTOGRAMMETRY_WORKER_URL` (default `http://127.0.0.1:8010`), which does not
+exist inside a serverless function, so those pages report the worker as not
+reachable and disable generation. The worker itself cannot run on Vercel: it
+needs OpenCV, scikit-image and MediaPipe (excluded from the backend bundle for
+the 500 MB limit) plus native libraries such as `libEGL`/`libGL`. To use those
+pages from a hosted frontend, run the worker on a reachable host and set
+`PHOTOGRAMMETRY_WORKER_URL` on the backend service. The CAD converter, Knowledge
+Hub, Copilot and the rest of the workspace do not need the worker.
+
 **Previously confirmed:** service names `backend` and `frontend`, and the
 `frontend → backend` binding as `BACKEND_URL`. **New request:** the promo site
 comes first, so `website` was added as a third service at `/` and the app moved
