@@ -472,15 +472,17 @@ stays below 1%.
 
 The injury report now uses the hand region, not the whole frame, and has a
 reporting floor. Detected tissue departs from the hand's own skin in any burn
-colour family: red/deep red, pale/white, charred/neutral-dark or purple. Mottled
+colour family: red/deep red (redness contrast, not a hue drop - a badly burned
+hand is already red), pale/white, charred/neutral-dark or purple. Mottled
 patches are bridged and thin structures (creases, finger edges, highlights) are
 dropped by shape coherence, and darker skin is the baseline rather than
 evidence of injury:
 
 ```text
-hand_back.jpg     0.6% of hand  → Spots flagged: none
-palm_fingers.jpg  0.3% of hand  → Spots flagged: none
-burn_2nd.jpg      4.9% of hand  → Spots flagged: possible (5% of hand)
+hand_back.jpg     0.7% of hand  → Spots flagged: none
+palm_fingers.jpg  0.0% of hand  → Spots flagged: none
+burn_2nd.jpg      1.9% of hand  → Spots flagged: possible
+severe local burn sample        → Spots flagged: possible (11.3% of hand)
 ```
 
 Dark skin and normal creases stay below the 2% floor; the red burn photo is
@@ -499,10 +501,13 @@ samples the photo.
 Manual analysis exposes the pixels behind the flag:
 
 ```text
-burn_2nd.jpg  skin    RGB 170.2,119.8,91.5  · HSV 22.2°,123.3,170.2
-              flagged RGB 216.3,130.5,118.3 · HSV  7.4°,115.8,216.3
-              redness +27.4 vs skin · brightness 1.27× · saturation 0.94×
-              hue shift 7.4° → severity moderate
+burn_2nd.jpg  skin    RGB 171.9,120.5,92.9  · HSV 21.6°,122.7,171.9
+              flagged RGB 221.1,121.4,108.3 · HSV  7.0°,130.4,221.1
+              redness +40.9 vs skin · brightness 1.29× · saturation 1.06×
+              hue shift 7.3° → severity moderate
+severe local burn sample:
+              skin    RGB 199.3,128.4,112.3
+              flagged RGB 217.4,101.6,91.2 · redness +42.0 → severity moderate
 unit test     skin [180,124,96] + red patch [225,85,70] → moderate/severe
               neutral dark patch [40,28,24] → severe (brightness ratio < 0.55)
               white, charred and purple patches are all flagged
@@ -639,9 +644,9 @@ heuristic with no ground truth to validate against.
 Evidence (draft detail, committed samples):
 
 ```text
-burn_2nd:  possible · 17.98 cm² of 366.8 cm² visible · ratio 0.049 · illustrative 0.061%
+burn_2nd:  possible · 6.98 cm² of 366.8 cm² visible · ratio 0.019 · illustrative 0.024%
            detection 62% · texture coverage 98.6% · observed surface 49.2% · accuracy 61.3
-hand_back: none     ·  1.82 cm² of 300.82 cm² visible · ratio 0.006 · illustrative 0.008%
+hand_back: none     ·  2.12 cm² of 300.82 cm² visible · ratio 0.0071 · illustrative 0.009%
            detection 98% · texture coverage 91.7% · observed surface 47.3% · accuracy 90.1
 unit test: 100 mm cube, all vertices flagged → 600.0 cm² · ratio 1.0 · illustrative 1.25%
            top face only                  → 300.0 cm² · ratio 0.5 · illustrative 0.625%

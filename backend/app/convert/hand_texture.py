@@ -163,20 +163,18 @@ def injury_mask(image_rgb: np.ndarray, roi: np.ndarray | None = None) -> np.ndar
     if not valid.any():
         return np.zeros(image_rgb.shape[:2], dtype=bool)
 
-    baseline_hue = float(np.median(hue[valid]))
     baseline_redness = float(np.median(redness[valid]))
     baseline_value = float(np.median(value[valid]))
     baseline_saturation = float(np.median(saturation[valid]))
-    hue_drop = (baseline_hue - hue + 180) % 180
 
-    # Red / deep-red tissue. The value floor is low on purpose: deep burns are
-    # often darker than healthy skin, and the redness/hue terms already keep
-    # ordinary shadows out.
+    # Red / deep-red tissue. Deep burns can share the baseline hue (the hand is
+    # already red), so redness contrast - not a hue drop - is the criterion.
+    # The value floor is low on purpose: deep burns are often darker than
+    # healthy skin.
     red = (
-        (hue_drop >= 8)
-        & (redness >= baseline_redness + 12)
-        & (value >= baseline_value * 0.35)
+        (redness >= baseline_redness + 30)
         & (saturation >= 40)
+        & (value >= baseline_value * 0.35)
     )
     # Charred / necrotic tissue: much darker than this hand's own skin, and
     # neutral. Plain darkness is not evidence - it would flag shadows and
