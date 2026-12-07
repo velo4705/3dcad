@@ -278,6 +278,13 @@ def test_closeup_skin_photo_is_not_a_hand() -> None:
         segment_hand_silhouette(image)
 
 
+def test_unsegmentable_photo_reports_the_reasons() -> None:
+    image = np.full((300, 400, 3), 255, np.uint8)
+    cv2.rectangle(image, (140, 100), (260, 220), (200, 60, 30), -1)
+    with pytest.raises(ValueError, match="forearm:.*hand:"):
+        reconstruct_hand([image], detail="draft")
+
+
 def test_hidden_side_is_white_not_mirrored() -> None:
     image = _forearm_photo()
     mask = segment_forearm(image)

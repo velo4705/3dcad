@@ -808,26 +808,40 @@ def build_forearm_mesh(
     scale_mm = target_length_mm / length_px
 
     resolution = float(settings["long_side"])
-    scale_xy = min(1.0, resolution / max(crop.shape))
-    target_w = max(8, int(round(crop.shape[1] * scale_xy)))
-    target_h = max(8, int(round(crop.shape[0] * scale_xy)))
+    base_scale = min(1.0, resolution / max(crop.shape))
     inside = cv2.distanceTransform(crop, cv2.DIST_L2, 5)
     outside = cv2.distanceTransform(1 - crop, cv2.DIST_L2, 5)
-    signed = cv2.resize(
-        inside - outside, (target_w, target_h), interpolation=cv2.INTER_AREA
-    )
+    distance_field = inside - outside
 
     # Limb depth is inferred from the apparent width; the hidden side is
     # estimated, never observed.
     average_width_px = float(crop.sum()) / max(length_px, 1e-6)
-    half_thickness = 0.55 * average_width_px * scale_xy
-    mesh = inflate_hand(
-        None,
-        half_thickness,
-        float(settings["z_scale"]),
-        signed=signed,
-        refine=1 if detail == "ultra" else 0,
-    )
+    refine = 1 if detail == "ultra" else 0
+    mesh = None
+    scale_xy = base_scale
+    # Marching cubes can leave an open surface at one resolution while closing
+    # at a nearby one, so retry at other scales before failing the photo.
+    for factor in (1.0, 0.75, 0.5, 1.5, 2.0):
+        scale_xy = min(1.0, factor * base_scale)
+        target_w = max(8, int(round(crop.shape[1] * scale_xy)))
+        target_h = max(8, int(round(crop.shape[0] * scale_xy)))
+        signed = cv2.resize(
+            distance_field, (target_w, target_h), interpolation=cv2.INTER_AREA
+        )
+        half_thickness = 0.55 * average_width_px * scale_xy
+        try:
+            mesh = inflate_hand(
+                None,
+                half_thickness,
+                float(settings["z_scale"]),
+                signed=signed,
+                refine=refine,
+            )
+        except ValueError:
+            continue
+        break
+    if mesh is None:
+        raise ValueError("volumetric hand surface was not watertight")
 
     mesh.vertices[:, 0] = mesh.vertices[:, 0] / scale_xy + x0
     mesh.vertices[:, 1] = mesh.vertices[:, 1] / scale_xy + y0

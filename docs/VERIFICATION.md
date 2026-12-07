@@ -539,6 +539,8 @@ side-on hand (synthetic, no landmarks detected):
     subject hand · engine photo-volume · landmarks 0 · scale target-length-assumed
     watertight · extents [169.9, 130.3, 60.5] mm → curved volume, not a flat extrusion
 close-up skin (full frame): rejected as "close-up, not a whole hand"
+open surface at one resolution: the builder retries nearby resolutions and keeps
+    the first watertight result (verified on a photo that failed at long_side 160)
 burned-forearm unit test:
     mottled burn along a 260 px forearm measured over 80% of its length
 ```

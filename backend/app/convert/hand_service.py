@@ -120,8 +120,10 @@ def reconstruct_forearm(
     that the scale is assumed. A side-on hand that the landmark model misses is
     still reconstructed from its outline, which carries the curvature.
     """
+    last_reasons: list[str] = []
     for image_index, image in enumerate(images):
         source = _as_bgr(image)
+        reasons: list[str] = []
         for subject, segment in (
             ("forearm", segment_forearm),
             ("hand", segment_hand_silhouette),
@@ -134,7 +136,8 @@ def reconstruct_forearm(
                     detail=detail,
                     target_length_mm=target_length_mm,
                 )
-            except (ValueError, RuntimeError):
+            except (ValueError, RuntimeError) as exc:
+                reasons.append(f"{subject}: {exc}")
                 continue
             source_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
             mesh, texture_meta = colourise_hand(
@@ -187,7 +190,11 @@ def reconstruct_forearm(
                 **texture_meta,
             })
             return mesh, meta
-    raise ValueError("no hand or forearm found in the uploaded photos")
+        last_reasons = reasons
+    raise ValueError(
+        "no hand or forearm found in the uploaded photos"
+        + (f" ({'; '.join(last_reasons[:4])})" if last_reasons else "")
+    )
 
 
 def reconstruct_hand(
