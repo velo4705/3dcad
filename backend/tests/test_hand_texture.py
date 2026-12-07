@@ -43,9 +43,21 @@ def test_local_red_patch_is_flagged() -> None:
     image = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
     image[40:60, 40:60] = [220, 90, 80]
     mask = injury_mask(image, np.ones((100, 100), dtype=bool))
-    assert bool(mask[40:60, 40:60].all())
+    # Shape coherence erodes the patch corners, so check its interior.
+    assert bool(mask[43:57, 43:57].all())
     assert not bool(mask[:40].any())
     assert not bool(mask[60:].any())
+
+
+def test_white_black_and_purple_patches_are_flagged() -> None:
+    image = np.full((160, 160, 3), [180, 124, 96], dtype=np.uint8)
+    image[20:60, 20:60] = [245, 240, 235]   # pale / white
+    image[20:60, 90:130] = [35, 25, 20]     # charred / black
+    image[90:130, 20:60] = [110, 60, 120]   # purple
+    mask = injury_mask(image, np.ones((160, 160), dtype=bool))
+    assert bool(mask[30:50, 30:50].all())
+    assert bool(mask[30:50, 100:120].all())
+    assert bool(mask[100:120, 30:50].all())
 
 
 def test_mask_is_limited_to_supplied_roi() -> None:

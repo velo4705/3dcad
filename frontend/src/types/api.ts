@@ -320,6 +320,8 @@ export interface HandReconstructionResult {
       flagged_hsv?: number[]
       redness_delta?: number
       value_ratio?: number
+      saturation_ratio?: number
+      hue_shift?: number
       flagged_pixels?: number
     }
     textured?: boolean

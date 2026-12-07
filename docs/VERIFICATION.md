@@ -471,12 +471,16 @@ With the hand composited onto a pure white background, only 11 near-white pixels
 stays below 1%.
 
 The injury report now uses the hand region, not the whole frame, and has a
-reporting floor:
+reporting floor. Detected tissue departs from the hand's own skin in any burn
+colour family: red/deep red, pale/white, charred/neutral-dark or purple. Mottled
+patches are bridged and thin structures (creases, finger edges, highlights) are
+dropped by shape coherence, and darker skin is the baseline rather than
+evidence of injury:
 
 ```text
-hand_back.jpg     red region 0.8% of hand  → Spots flagged: none
-palm_fingers.jpg  red region 0.0% of hand  → Spots flagged: none
-burn_2nd.jpg      red region 6.5% of hand  → Spots flagged: possible (7% of hand)
+hand_back.jpg     0.6% of hand  → Spots flagged: none
+palm_fingers.jpg  0.3% of hand  → Spots flagged: none
+burn_2nd.jpg      4.9% of hand  → Spots flagged: possible (5% of hand)
 ```
 
 Dark skin and normal creases stay below the 2% floor; the red burn photo is
@@ -493,17 +497,18 @@ side still samples the photo.
 Manual analysis exposes the pixels behind the flag:
 
 ```text
-burn_2nd.jpg  skin    RGB 160.6,113.1,85.5  · HSV 23.4°,125.9,160.6
-              flagged RGB 216.5,132.0,120.0 · HSV  7.3°,114.0,216.5
-              redness +29.2 vs skin · brightness 1.35× → severity moderate
-hand_back.jpg below the 2% floor → severity none, skin baseline kept for the pointer readout
+burn_2nd.jpg  skin    RGB 170.2,119.8,91.5  · HSV 22.2°,123.3,170.2
+              flagged RGB 216.3,130.5,118.3 · HSV  7.4°,115.8,216.3
+              redness +27.4 vs skin · brightness 1.27× · saturation 0.94×
+              hue shift 7.4° → severity moderate
 unit test     skin [180,124,96] + red patch [225,85,70] → moderate/severe
-              dark patch [40,28,24] → severe (brightness ratio < 0.55)
+              neutral dark patch [40,28,24] → severe (brightness ratio < 0.55)
+              white, charred and purple patches are all flagged
 ```
 
-The severity band is a documented colour heuristic (redness increase and
-darkening); colour cannot establish burn depth or clinical severity, and the
-AI-mode option is not configured.
+The severity band is a documented colour heuristic (redness, darkness, pallor
+and hue deviation combined); colour cannot establish burn depth or clinical
+severity, and the AI-mode option is not configured.
 
 ### Forearm read from the photo
 
@@ -632,9 +637,9 @@ heuristic with no ground truth to validate against.
 Evidence (draft detail, committed samples):
 
 ```text
-burn_2nd:  possible · 21.17 cm² of 366.8 cm² visible · ratio 0.0577 · illustrative 0.072%
+burn_2nd:  possible · 17.98 cm² of 366.8 cm² visible · ratio 0.049 · illustrative 0.061%
            detection 62% · texture coverage 98.6% · observed surface 49.2% · accuracy 61.3
-hand_back: none     ·  1.72 cm² of 298.42 cm² visible · ratio 0.0058 · illustrative 0.007%
+hand_back: none     ·  1.82 cm² of 300.82 cm² visible · ratio 0.006 · illustrative 0.008%
            detection 98% · texture coverage 91.7% · observed surface 47.3% · accuracy 90.1
 unit test: 100 mm cube, all vertices flagged → 600.0 cm² · ratio 1.0 · illustrative 1.25%
            top face only                  → 300.0 cm² · ratio 0.5 · illustrative 0.625%

@@ -26,8 +26,8 @@ HAND_TBSA_REFERENCE_PERCENT = 1.25
 # Colour alone cannot establish burn depth or clinical severity, so the band
 # below is only a documented summary of redness and darkening.
 BURN_SEVERITY_BASIS = (
-    "colour heuristic: redness increase and darkening versus the hand's own skin; "
-    "burn depth and clinical severity cannot be determined from colour"
+    "colour heuristic: deviation from the hand's own skin (redness, darkness, "
+    "pallor, hue); burn depth and clinical severity cannot be determined from colour"
 )
 
 
@@ -141,12 +141,14 @@ def _map_underside_to_second_view(
 
 
 def injury_mask(image_rgb: np.ndarray, roi: np.ndarray | None = None) -> np.ndarray:
-    """Flag redder-than-local-skin regions inside the hand ROI.
+    """Flag regions whose colour departs from the hand's own skin.
 
-    Uses the detected hand itself as the colour baseline so dark skin tones,
-    creases and ordinary shadows are not mislabelled as injuries. Do not use
-    absolute darkness as evidence — it unfairly flags darker skin and is not a
-    reliable visual sign of injury. This remains a colour heuristic only.
+    Uses the detected hand itself as the colour baseline so dark skin tones
+    and ordinary shadows are not mislabelled as injuries. Do not use absolute
+    darkness as evidence - it unfairly flags darker skin. Burn tissue can be
+    red, black/charred, pale/white or purple, so any of those departures is
+    accepted; thin structures such as creases are removed by shape coherence.
+    This remains a colour heuristic only.
     """
     hsv = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2HSV)
     hue = hsv[:, :, 0].astype(float)
@@ -164,20 +166,40 @@ def injury_mask(image_rgb: np.ndarray, roi: np.ndarray | None = None) -> np.ndar
     baseline_hue = float(np.median(hue[valid]))
     baseline_redness = float(np.median(redness[valid]))
     baseline_value = float(np.median(value[valid]))
+    baseline_saturation = float(np.median(saturation[valid]))
     hue_drop = (baseline_hue - hue + 180) % 180
-    candidate = (
+
+    # Red / deep-red tissue.
+    red = (
         (hue_drop >= 8)
         & (redness >= baseline_redness + 12)
         & (value >= baseline_value * 0.7)
         & (saturation >= 40)
-        & region
+    )
+    # Charred / necrotic tissue: much darker than this hand's own skin, and
+    # neutral. Plain darkness is not evidence - it would flag shadows and
+    # darker skin.
+    dark = (value <= 0.4 * baseline_value) & (saturation <= 0.95 * baseline_saturation)
+    # Pale / white tissue (blisters, eschar): desaturated but not shadowed.
+    pale = (
+        (saturation <= 0.35 * baseline_saturation)
+        & (value >= 0.9 * baseline_value)
+        & (value <= 1.45 * baseline_value)
+    )
+    # Purple / cyanotic tissue.
+    purple = (hue >= 110) & (hue <= 170) & (saturation >= 50)
+
+    candidate = ((red | dark | pale | purple) & region).astype(np.uint8)
+    # Burns are coherent, mottled patches: bridge their gaps first, then drop
+    # thin structures such as creases, finger edges and highlights.
+    candidate = cv2.morphologyEx(
+        candidate, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    )
+    candidate = cv2.morphologyEx(
+        candidate, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
     )
 
-    # Ignore tiny highlights (nails, jewellery, creases). Only coherent patches
-    # are reported as possible injuries; a single bright pixel is not evidence.
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(
-        candidate.astype(np.uint8), 8
-    )
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(candidate, 8)
     minimum_area = max(100, int(0.003 * region.sum()))
     keep = [
         index
@@ -250,9 +272,22 @@ def burn_colour_stats(
     value_ratio = float(
         hsv[:, :, 2][flagged].mean() / max(float(hsv[:, :, 2][skin].mean()), 1e-9)
     )
-    if redness_delta >= 45 or value_ratio <= 0.55:
+    saturation_ratio = float(
+        hsv[:, :, 1][flagged].mean() / max(float(hsv[:, :, 1][skin].mean()), 1e-9)
+    )
+    hue_shift = abs(float(hsv[:, :, 0][flagged].mean()) - float(hsv[:, :, 0][skin].mean()))
+    hue_shift = min(hue_shift, 180.0 - hue_shift)
+    # One documented deviation score across the burn colour families; the band
+    # is a summary, not a burn-depth judgement.
+    deviation = max(
+        max(redness_delta, 0.0) / 45.0,
+        max(0.0, 1.0 - value_ratio) / 0.45,
+        max(0.0, 1.0 - saturation_ratio) / 0.5,
+        hue_shift / 25.0,
+    )
+    if deviation >= 1.0:
         severity = "severe"
-    elif redness_delta >= 20 or value_ratio <= 0.80:
+    elif deviation >= 0.45:
         severity = "moderate"
     else:
         severity = "mild"
@@ -265,6 +300,8 @@ def burn_colour_stats(
         "flagged_hsv": hsv_mean(flagged),
         "redness_delta": round(redness_delta, 1),
         "value_ratio": round(value_ratio, 3),
+        "saturation_ratio": round(saturation_ratio, 3),
+        "hue_shift": round(hue_shift, 1),
         "flagged_pixels": int(flagged.sum()),
     }
 
@@ -346,6 +383,10 @@ def colourise_hand(
         roi = landmark_roi(screen_landmarks, width, height)
     else:
         roi = np.ones(image_rgb.shape[:2], dtype=bool)
+    if source_mask is not None and source_mask.shape[:2] == image_rgb.shape[:2]:
+        # The landmark hull also covers gaps between fingers; assess tissue
+        # inside the segmented hand only.
+        roi = roi & source_mask.astype(bool)
     image_injury = injury_mask(image_rgb, roi)
     # Nearest-neighbour lookup instead of cv2.remap: volumetric meshes can have
     # more than SHRT_MAX vertices, which remap rejects.
