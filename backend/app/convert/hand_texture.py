@@ -23,6 +23,12 @@ FALLBACK_SKIN = np.array([205, 168, 145], dtype=np.uint8)
 # are clinical conventions applied to a measured fraction, never a clinical
 # measurement by this tool.
 HAND_TBSA_REFERENCE_PERCENT = 1.25
+# Colour alone cannot establish burn depth or clinical severity, so the band
+# below is only a documented summary of redness and darkening.
+BURN_SEVERITY_BASIS = (
+    "colour heuristic: redness increase and darkening versus the hand's own skin; "
+    "burn depth and clinical severity cannot be determined from colour"
+)
 
 
 def injury_area_metrics(
@@ -194,6 +200,65 @@ def landmark_roi(screen_landmarks: list[object], width: int, height: int) -> np.
     return cv2.dilate(roi, kernel, iterations=1).astype(bool)
 
 
+def burn_colour_stats(
+    image_rgb: np.ndarray,
+    flagged: np.ndarray,
+    roi: np.ndarray | None = None,
+) -> dict:
+    """Summarise flagged-tissue pixel colours against the hand's own skin.
+
+    Exposes the actual RGB/HSV values so a person can see *why* a region was
+    flagged, instead of trusting one opaque ratio. The severity band is the
+    documented colour heuristic in ``BURN_SEVERITY_BASIS``: colour cannot
+    establish burn depth or clinical severity.
+    """
+    hsv = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2HSV).astype(float)
+    region = roi if roi is not None else np.ones(image_rgb.shape[:2], dtype=bool)
+    flagged = flagged & region
+    skin = region & ~flagged & (hsv[:, :, 2] > 30) & (hsv[:, :, 1] > 15)
+    if not flagged.any() or not skin.any():
+        return {
+            "severity": "none",
+            "severity_basis": BURN_SEVERITY_BASIS,
+            "flagged_pixels": int(flagged.sum()),
+        }
+
+    rgb = image_rgb.astype(float)
+    redness = rgb[:, :, 0] - (rgb[:, :, 1] + rgb[:, :, 2]) / 2
+
+    def rgb_mean(mask: np.ndarray) -> list[float]:
+        return np.round(rgb[mask].mean(axis=0), 1).tolist()
+
+    def hsv_mean(mask: np.ndarray) -> list[float]:
+        mean = hsv[mask].mean(axis=0)
+        # OpenCV hue is 0-179; report degrees for readability.
+        return [round(float(mean[0]) * 2.0, 1), round(float(mean[1]), 1), round(float(mean[2]), 1)]
+
+    skin_redness = float(redness[skin].mean())
+    flagged_redness = float(redness[flagged].mean())
+    redness_delta = flagged_redness - skin_redness
+    value_ratio = float(
+        hsv[:, :, 2][flagged].mean() / max(float(hsv[:, :, 2][skin].mean()), 1e-9)
+    )
+    if redness_delta >= 45 or value_ratio <= 0.55:
+        severity = "severe"
+    elif redness_delta >= 20 or value_ratio <= 0.80:
+        severity = "moderate"
+    else:
+        severity = "mild"
+    return {
+        "severity": severity,
+        "severity_basis": BURN_SEVERITY_BASIS,
+        "skin_rgb": rgb_mean(skin),
+        "skin_hsv": hsv_mean(skin),
+        "flagged_rgb": rgb_mean(flagged),
+        "flagged_hsv": hsv_mean(flagged),
+        "redness_delta": round(redness_delta, 1),
+        "value_ratio": round(value_ratio, 3),
+        "flagged_pixels": int(flagged.sum()),
+    }
+
+
 def colourise_hand(
     mesh: trimesh.Trimesh,
     *,
@@ -217,6 +282,7 @@ def colourise_hand(
     can pass exact UVs plus an explicit ``roi_mask`` instead.
     """
     height, width = image_rgb.shape[:2]
+    untextured_hidden = np.zeros(len(mesh.vertices), dtype=bool)
     if vertex_uv is None:
         if world_landmarks is None or screen_landmarks is None:
             raise ValueError("world and screen landmarks are required without exact UVs")
@@ -252,6 +318,11 @@ def colourise_hand(
                 primary_uv_bbox(screen_landmarks, width, height),
                 secondary_uv_bbox,
             )
+        else:
+            # Without a second view the hidden side would sample the very same
+            # pixels as the photographed side, i.e. a mirror. Leave it plain
+            # white instead so unobserved surface is never presented as seen.
+            untextured_hidden = mesh.vertices[:, 2] < 0
         sample_x = np.clip(vertex_uv[:, 0], 0.0, 1.0) * width
         sample_y = np.clip(1.0 - vertex_uv[:, 1], 0.0, 1.0) * height
     else:
@@ -275,12 +346,17 @@ def colourise_hand(
         (sample_x >= 0) & (sample_x < width)
         & (sample_y >= 0) & (sample_y < height)
     )
-    injury_vertices = sampled_injury & inside
+    observed = ~untextured_hidden
+    injury_vertices = sampled_injury & inside & observed
     if source_mask is not None and source_mask.shape[:2] == image_rgb.shape[:2]:
         in_subject = source_mask[sample_yi, sample_xi].astype(bool)
     else:
         in_subject = np.ones(len(sample_xi), dtype=bool)
-    texture_coverage = float((inside & in_subject).mean())
+    # Coverage is measured on the surface that was actually seen; the hidden
+    # side is reported separately as estimated by observed_surface_fraction.
+    texture_coverage = float(
+        (inside & in_subject & observed).sum() / max(int(observed.sum()), 1)
+    )
 
     hsv = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2HSV)
     valid_skin = roi & (hsv[:, :, 2] > 30) & (hsv[:, :, 1] > 15)
@@ -300,12 +376,18 @@ def colourise_hand(
         texture_rgb = image_rgb.copy()
         texture_rgb[~source_mask.astype(bool)] = skin
     canvas[padding:padding + height, padding:padding + width] = texture_rgb
+    if untextured_hidden.any():
+        # Plain white patch in the padding for the never-photographed side.
+        canvas[:padding, :padding] = 255
 
     if vertex_uv is not None:
         pixel_x = np.clip(vertex_uv[:, 0], 0.0, 1.0) * width
         pixel_y = np.clip(1.0 - vertex_uv[:, 1], 0.0, 1.0) * height
     else:
         pixel_x, pixel_y = projected[:, 0], projected[:, 1]
+    if untextured_hidden.any():
+        pixel_x = np.where(untextured_hidden, -padding / 2, pixel_x)
+        pixel_y = np.where(untextured_hidden, -padding / 2, pixel_y)
     u = np.clip((pixel_x + padding) / max(canvas_width - 1, 1), 0.0, 1.0)
     v = np.clip(1.0 - (pixel_y + padding) / max(canvas_height - 1, 1), 0.0, 1.0)
     uv = np.column_stack((u, v))
@@ -322,16 +404,27 @@ def colourise_hand(
 
     vertex_ratio = float(injury_vertices.mean())
     roi_ratio = float(image_injury.sum() / max(int(roi.sum()), 1))
+    injury_flag = "possible" if max(vertex_ratio, roi_ratio) >= 0.02 else "none"
     meta = {
         "textured": True,
         "texture_source": "photo-uv-silhouette" if vertex_uv is not None else "photo-uv",
         "texture_preserves_source_pixels": True,
         "background_masked": source_mask is not None,
         "paired_views": secondary_uv_bbox is not None,
+        "hidden_side": (
+            "second-view"
+            if secondary_uv_bbox is not None
+            else "untextured-white"
+            if untextured_hidden.any()
+            else "not-applicable"
+        ),
         "pair_note": (
             "hidden surface textured from the second detected hand view; "
             "front/back assignment is inferred"
             if secondary_uv_bbox is not None
+            else "hidden surface left untextured (white); the photographed side "
+            "is never mirrored onto it"
+            if untextured_hidden.any()
             else None
         ),
         "texture_size": [canvas_width, canvas_height],
@@ -343,9 +436,17 @@ def colourise_hand(
         # patch is the reporting floor; ordinary dark skin and creases stay
         # below it, and anything smaller is reported as "none".
         "injury_roi_ratio": round(roi_ratio, 4),
-        "injury_flag": "possible" if max(vertex_ratio, roi_ratio) >= 0.02 else "none",
+        "injury_flag": injury_flag,
         "injury_basis": "adaptive red contrast vs local skin; not a medical diagnosis",
         "injury_confidence": "heuristic-not-validated",
+        "analysis_mode": "manual",
+        # Grade colour only for patches that pass the same 2% reporting floor,
+        # so the severity never contradicts injury_flag.
+        "burn_colour": burn_colour_stats(
+            image_rgb,
+            image_injury if injury_flag == "possible" else np.zeros_like(image_injury),
+            roi,
+        ),
         "texture_coverage": round(texture_coverage, 4),
         **injury_area_metrics(
             mesh,

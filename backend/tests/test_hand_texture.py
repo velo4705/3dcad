@@ -21,7 +21,12 @@ from app.convert.hand_silhouette import (
     segment_hand,
     trim_forearm,
 )
-from app.convert.hand_texture import injury_area_metrics, injury_mask
+from app.convert.hand_texture import (
+    burn_colour_stats,
+    colourise_hand,
+    injury_area_metrics,
+    injury_mask,
+)
 
 SAMPLE = Path(__file__).resolve().parents[1] / "models" / "woman_hands.jpg"
 
@@ -231,6 +236,67 @@ def test_non_limb_photo_is_not_treated_as_a_forearm() -> None:
     cv2.rectangle(image, (140, 100), (260, 220), (200, 60, 30), -1)
     with pytest.raises(ValueError):
         segment_forearm(image)
+
+
+def test_hidden_side_is_white_not_mirrored() -> None:
+    image = _forearm_photo()
+    mask = segment_forearm(image)
+    mesh, _, uv = build_forearm_mesh(
+        image, mask, detail="draft", target_length_mm=250.0
+    )
+    rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    mesh, meta = colourise_hand(
+        mesh,
+        image_rgb=rgb,
+        target_length_mm=250.0,
+        vertex_uv=uv,
+        source_mask=mask.astype(bool),
+    )
+
+    hidden = mesh.vertices[:, 2] < 0
+    front = ~hidden
+    assert hidden.any() and front.any()
+    assert meta["paired_views"] is False
+    assert meta["hidden_side"] == "untextured-white"
+    assert "never mirrored" in meta["pair_note"]
+
+    # Every hidden vertex maps to the same plain white texel...
+    hidden_uv = mesh.visual.uv[hidden]
+    assert np.allclose(hidden_uv, hidden_uv[0])
+    texture = np.asarray(mesh.visual.material.baseColorTexture)
+    canvas_x = int(round(hidden_uv[0, 0] * (texture.shape[1] - 1)))
+    canvas_y = int(round((1.0 - hidden_uv[0, 1]) * (texture.shape[0] - 1)))
+    assert tuple(texture[canvas_y, canvas_x]) == (255, 255, 255)
+
+    # ...while the photographed side still samples the photo.
+    front_uv = mesh.visual.uv[front]
+    assert not np.allclose(front_uv, hidden_uv[0])
+
+
+def test_burn_colour_stats_reports_pixel_values_and_severity() -> None:
+    image = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
+    image[40:60, 40:60] = [225, 85, 70]
+    flagged = np.zeros((100, 100), dtype=bool)
+    flagged[40:60, 40:60] = True
+
+    stats = burn_colour_stats(image, flagged)
+    assert stats["severity"] in {"moderate", "severe"}
+    assert stats["skin_rgb"] == pytest.approx([180.0, 124.0, 96.0], abs=0.5)
+    assert stats["flagged_rgb"] == pytest.approx([225.0, 85.0, 70.0], abs=0.5)
+    assert len(stats["skin_hsv"]) == len(stats["flagged_hsv"]) == 3
+    assert stats["redness_delta"] > 20
+    assert stats["flagged_pixels"] == 400
+    assert "cannot be determined from colour" in stats["severity_basis"]
+
+    dark = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
+    dark[40:60, 40:60] = [40, 28, 24]
+    dark_stats = burn_colour_stats(dark, flagged)
+    assert dark_stats["severity"] == "severe"
+    assert dark_stats["value_ratio"] < 0.55
+
+    empty = burn_colour_stats(image, np.zeros((100, 100), dtype=bool))
+    assert empty["severity"] == "none"
+    assert "skin_rgb" not in empty
 
 
 @pytest.mark.skipif(not MODEL_PATH.exists(), reason="landmark model not downloaded")

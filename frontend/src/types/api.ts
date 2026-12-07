@@ -308,7 +308,20 @@ export interface HandReconstructionResult {
     nail_votes?: number
     background_masked?: boolean
     paired_views?: boolean
+    hidden_side?: 'second-view' | 'untextured-white' | 'not-applicable'
     pair_note?: string | null
+    analysis_mode?: 'manual'
+    burn_colour?: {
+      severity: 'none' | 'mild' | 'moderate' | 'severe'
+      severity_basis: string
+      skin_rgb?: number[]
+      skin_hsv?: number[]
+      flagged_rgb?: number[]
+      flagged_hsv?: number[]
+      redness_delta?: number
+      value_ratio?: number
+      flagged_pixels?: number
+    }
     textured?: boolean
     texture_source?: string
     texture_preserves_source_pixels?: boolean

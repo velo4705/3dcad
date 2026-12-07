@@ -482,6 +482,29 @@ burn_2nd.jpg      red region 6.5% of hand  → Spots flagged: possible (7% of ha
 Dark skin and normal creases stay below the 2% floor; the red burn photo is
 above it. This is a thresholded colour heuristic, not a burn measurement.
 
+The hidden side is never mirrored: without a second detected view, every
+vertex on the unseen half is mapped to a plain white patch in the texture
+padding and reported as `hidden_side: untextured-white`. Texture coverage and
+the accuracy composite are then measured on the observed surface only. A
+regression test (`test_hidden_side_is_white_not_mirrored`) asserts that all
+hidden UVs are identical and sample RGB `255,255,255`, while the photographed
+side still samples the photo.
+
+Manual analysis exposes the pixels behind the flag:
+
+```text
+burn_2nd.jpg  skin    RGB 160.6,113.1,85.5  · HSV 23.4°,125.9,160.6
+              flagged RGB 216.5,132.0,120.0 · HSV  7.3°,114.0,216.5
+              redness +29.2 vs skin · brightness 1.35× → severity moderate
+hand_back.jpg below the 2% floor → severity none, no pixel summary
+unit test     skin [180,124,96] + red patch [225,85,70] → moderate/severe
+              dark patch [40,28,24] → severe (brightness ratio < 0.55)
+```
+
+The severity band is a documented colour heuristic (redness increase and
+darkening); colour cannot establish burn depth or clinical severity, and the
+AI-mode option is not configured.
+
 ### Forearm read from the photo
 
 The forearm is no longer a synthetic capsule. The GrabCut seed corridor is
@@ -594,11 +617,11 @@ hand input only, the measured fraction is multiplied by the Lund-Browder hand =
 no TBSA line is shown.
 
 Reliability is reported as the real components plus one composite **Accuracy**
-(0–100): texture coverage × hand-detection confidence, with the formula shown in
-the UI. It is a documented heuristic, not a validated 3D accuracy metric. The
-share of the surface observed versus estimated is shown separately. The burn
-flag has **no** accuracy percentage: it is a colour heuristic with no ground
-truth to validate against.
+(0–100): texture coverage of the observed surface × hand-detection confidence,
+with the formula shown in the UI. It is a documented heuristic, not a validated
+3D accuracy metric. The share of the surface observed versus estimated is shown
+separately. The burn flag has **no** accuracy percentage: it is a colour
+heuristic with no ground truth to validate against.
 
 Evidence (draft detail, committed samples):
 
@@ -606,7 +629,7 @@ Evidence (draft detail, committed samples):
 burn_2nd:  possible · 21.17 cm² of 366.8 cm² visible · ratio 0.0577 · illustrative 0.072%
            detection 62% · texture coverage 98.6% · observed surface 49.2% · accuracy 61.3
 hand_back: none     ·  1.72 cm² of 298.42 cm² visible · ratio 0.0058 · illustrative 0.007%
-           detection 98% · texture coverage 89.7% · observed surface 47.3% · accuracy 88.2
+           detection 98% · texture coverage 91.7% · observed surface 47.3% · accuracy 90.1
 unit test: 100 mm cube, all vertices flagged → 600.0 cm² · ratio 1.0 · illustrative 1.25%
            top face only                  → 300.0 cm² · ratio 0.5 · illustrative 0.625%
 ```

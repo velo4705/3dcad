@@ -212,6 +212,16 @@ export function Hand3D() {
                 <option value="ultra">Ultra — ~250 sub</option>
               </Select>
             </Field>
+            <Field label="Analysis mode" hint="Manual reads pixel colours; AI mode is not configured yet">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-line bg-surface/40 px-3 py-2 text-xs">
+                <span className="font-medium text-ink">Manual · no AI (default)</span>
+                <label className="flex cursor-not-allowed items-center gap-2 text-subtle">
+                  <input type="checkbox" disabled className="h-3.5 w-3.5 accent-accent" />
+                  AI mode
+                  <span className="text-[10px] uppercase tracking-wide">later</span>
+                </label>
+              </div>
+            </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Target length" hint="Hand length (wrist to middle fingertip); forearm length when only a forearm is shown">
                 <Input type="number" min="20" max="500" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
@@ -301,6 +311,32 @@ export function Hand3D() {
                     ? `possible (${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of region)`
                     : 'none'}
                 </span>
+                {result.hand.burn_colour ? (
+                  <>
+                    <span>
+                      Burn severity: {result.hand.burn_colour.severity} (colour heuristic, not clinical)
+                    </span>
+                    {result.hand.burn_colour.skin_rgb ? (
+                      <span>
+                        Skin pixels: RGB {result.hand.burn_colour.skin_rgb.join(', ')} · HSV{' '}
+                        {result.hand.burn_colour.skin_hsv?.join(', ')}
+                      </span>
+                    ) : null}
+                    {result.hand.burn_colour.flagged_rgb ? (
+                      <span>
+                        Flagged pixels: RGB {result.hand.burn_colour.flagged_rgb.join(', ')} · HSV{' '}
+                        {result.hand.burn_colour.flagged_hsv?.join(', ')}
+                      </span>
+                    ) : null}
+                    {result.hand.burn_colour.redness_delta !== undefined ? (
+                      <span>
+                        Redness: {result.hand.burn_colour.redness_delta > 0 ? '+' : ''}
+                        {result.hand.burn_colour.redness_delta} vs skin · brightness{' '}
+                        {result.hand.burn_colour.value_ratio}×
+                      </span>
+                    ) : null}
+                  </>
+                ) : null}
                 <span>
                   Flagged area:{' '}
                   {result.hand.injury_area_cm2 !== undefined
@@ -340,9 +376,11 @@ export function Hand3D() {
                 {result.hand.subject === 'forearm'
                   ? `Forearm-only input · ${result.hand.detail} detail. Scale assumed from the target length.`
                   : `${result.hand.landmarks} landmarks · ${result.hand.detections} detection(s) · ${result.hand.detail} detail.`}{' '}
-                {result.hand.paired_views
+                {result.hand.hidden_side === 'second-view'
                   ? 'Opposite side textured from the second view (assignment inferred).'
-                  : 'Opposite side is estimated.'}{' '}
+                  : result.hand.hidden_side === 'untextured-white'
+                    ? 'Opposite side is estimated in shape and left untextured (white), never mirrored.'
+                    : 'Opposite side is estimated.'}{' '}
                 {result.hand.accuracy_basis ? `Accuracy: ${result.hand.accuracy_basis}.` : ''}{' '}
                 Colour flags are visual triage only (heuristic, no validated accuracy score), not a
                 medical finding.

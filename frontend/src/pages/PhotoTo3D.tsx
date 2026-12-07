@@ -382,6 +382,7 @@ export function PhotoTo3D() {
                   </span>
                   <span>Scale: assumed from target length</span>
                   <span>Depth: estimated from silhouette</span>
+                  <span>Opposite side: left untextured (white), never mirrored</span>
                   <span>
                     Accuracy:{' '}
                     {result.object.accuracy_percent !== undefined
