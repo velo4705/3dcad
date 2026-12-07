@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3DSculpt. Draw it flat, hold it in 3D.</title>
-<meta name="description" content="Turn a 2D engineering drawing into a dimensionally correct 3D model. Check the measurements, then export OBJ, GLB or STL.">
+<title>3DSculpt. Draw it flat. Shoot it real. Hold it in 3D.</title>
+<meta name="description" content="3DSculpt turns engineering drawings into measured solids, and photos or video into textured 3D hands, forearms and objects. Local, offline-capable and honest about what is estimated.">
 <link rel="preconnect" href="https://api.fontshare.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500&display=swap" rel="stylesheet">
@@ -22,17 +22,18 @@
     <a href="#workspace">The workspace</a>
     <a href="#limits">What is real</a>
   </nav>
-  <a class="btn btn-primary" href="/app/cad-converter">Open the converter</a>
+  <a class="btn btn-primary" href="/app">Open the workspace</a>
 </header>
 
 <main id="top">
   <section class="hero">
     <div class="container hero-grid">
       <div class="hero-copy">
-        <h1>Draw it flat. Hold it in 3D.</h1>
-        <p class="lead">Turn a 2D drawing into a solid measured against your numbers.</p>
+        <h1>Draw it flat. Shoot it real. Hold it in 3D.</h1>
+        <p class="lead">Engineering drawings become measured solids. Photos and video become textured 3D hands, forearms and objects. Everything runs locally.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="/app/cad-converter">Convert a drawing</a>
+          <a class="btn btn-primary" href="/app">Open the workspace</a>
+          <a class="btn btn-quiet" href="/app/cad-converter">Convert a drawing</a>
         </div>
       </div>
       <figure class="hero-view ticks" id="viewer-figure">
@@ -46,15 +47,15 @@
     </div>
   </section>
 
-  <section class="figures" aria-label="What the converter checks">
+  <section class="figures" aria-label="What the workspace delivers">
     <div class="container figures-grid">
       <div class="figure-cell">
         <span class="figure-num measure">0.01<span class="unit">mm</span></span>
         <span class="figure-label">Dimensional tolerance on measured drawings</span>
       </div>
       <div class="figure-cell">
-        <span class="figure-num measure">60 × 60 × 10<span class="unit">mm</span></span>
-        <span class="figure-label">Measured from an annotated drawing or spec</span>
+        <span class="figure-num measure">1<span class="unit">photo</span></span>
+        <span class="figure-label">Enough for a textured hand, forearm or object</span>
       </div>
       <div class="figure-cell">
         <span class="figure-num figure-formats measure">OBJ, GLB, STL</span>
@@ -66,12 +67,17 @@
   <section class="section" id="how">
     <div class="container">
       <div class="head-block">
-        <h2>The numbers survive the trip.</h2>
-        <p class="lead">A dimensioned drawing goes in. A solid with the same measurements comes out.</p>
+        <h2>Three ways in. One kind of output.</h2>
+        <p class="lead">A drawing, a photo or a video sweep becomes a solid you can orbit, inspect and export.</p>
+      </div>
+      <div class="rows">
+        <div class="row"><h3>Drawing → measured solid</h3><p>DXF and SVG coordinates become an exact part. Annotated images go through a spec whose numbers you can check.</p></div>
+        <div class="row"><h3>Photo → textured surface</h3><p>The subject is segmented from the frame and inflated into a closed surface. The photo itself becomes the texture.</p></div>
+        <div class="row"><h3>Video sweep → 3D hand</h3><p>Frames are sampled, the strongest hand detection is fitted, and a photographed forearm is read along the wrist axis.</p></div>
       </div>
       <figure class="showcase">
         <img src="/site/assets/model-front.png" alt="Rendered 3D bracket with two holes and rounded corners" width="900" height="700">
-        <figcaption>Generated from a drawing annotated with 60 mm wide, 30 mm to the upper hole and R10 corners.</figcaption>
+        <figcaption>A bracket authored from a drawing annotated with 60 mm width, 30 mm to the upper hole and R10 corners.</figcaption>
       </figure>
       <div class="pair">
         <figure>
@@ -89,10 +95,11 @@
   <section class="section" id="workspace">
     <div class="container split-head">
       <div>
-        <h2>One asset. Four connected views.</h2>
-        <p class="lead">The model is the entry point, not the whole job.</p>
+        <h2>The model is the entry point.</h2>
+        <p class="lead">Not the whole job: the workspace keeps the asset, its documents and its actions connected.</p>
       </div>
       <div class="rows">
+        <div class="row"><h3>3D Studio</h3><p>Drawing, photo and video reconstruction in one place.</p></div>
         <div class="row"><h3>Asset Explorer</h3><p>Select a component in 3D and carry that context forward.</p></div>
         <div class="row"><h3>Knowledge Hub</h3><p>Manuals and procedures, retrieved with their sources.</p></div>
         <div class="row"><h3>Copilot</h3><p>Answers backed by the documents you uploaded.</p></div>
@@ -105,13 +112,16 @@
     <div class="container">
       <div class="head-block">
         <h2>Honest about what is real.</h2>
-        <p class="lead">This is a working proof of concept. Nothing here pretends to be a live plant system.</p>
+        <p class="lead">This is a working proof of concept. Every estimate is labelled, and nothing here pretends to be a live plant system.</p>
       </div>
       <table>
         <thead><tr><th scope="col">Capability</th><th scope="col">Status</th><th scope="col">What it means</th></tr></thead>
         <tbody>
           <tr><th scope="row">DXF and SVG drawings</th><td>Real</td><td>Measured from coordinates in the drawing.</td></tr>
-          <tr><th scope="row">PNG, JPG and WEBP drawings</th><td>Needs a spec</td><td>Measured from numbers you read and supply, never from pixels.</td></tr>
+          <tr><th scope="row">PNG, JPG and WEBP drawings</th><td>Needs a spec</td><td>Measured from numbers you read and supply, never from pixels alone.</td></tr>
+          <tr><th scope="row">Hand and forearm 3D</th><td>Real, heuristic</td><td>Segmented from the photo, inflated and textured. The hidden side is estimated.</td></tr>
+          <tr><th scope="row">Photo-to-3D objects</th><td>Real, assumed depth</td><td>One photo is one view: depth and absolute scale are estimates.</td></tr>
+          <tr><th scope="row">Burn flags and TBSA</th><td>Illustrative</td><td>Colour triage only; the TBSA line follows a Lund-Browder convention, not clinical practice.</td></tr>
           <tr><th scope="row">Demo pump workspace</th><td>Simulated</td><td>Illustrative geometry, not engineering CAD.</td></tr>
           <tr><th scope="row">Enterprise systems</th><td>Optional</td><td>Mock adapters only, no live connections.</td></tr>
         </tbody>
@@ -121,8 +131,8 @@
 
   <section class="close">
     <div class="container close-grid">
-      <p class="statement">A measured model, not a guess.</p>
-      <div><a class="btn btn-primary" href="/app/cad-converter">Convert a drawing</a></div>
+      <p class="statement">Measured where it can be. Estimated where it must be. Labelled either way.</p>
+      <div><a class="btn btn-primary" href="/app">Open the workspace</a></div>
     </div>
   </section>
 </main>
@@ -131,7 +141,9 @@
   <div class="container footer-grid">
     <p class="footer-mark">3DSculpt</p>
     <nav aria-label="Footer">
-      <a href="/app/cad-converter">Live converter</a>
+      <a href="/app/cad-converter">CAD converter</a>
+      <a href="/app/hand-3d">Hand and forearm 3D</a>
+      <a href="/app/photo-to-3d">Photo to 3D</a>
       <a href="https://github.com/velo4705/3DSculpt/blob/main/docs/CAD_CONVERSION.md">How conversion works</a>
       <a href="https://github.com/velo4705/3DSculpt/blob/main/docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md">Limits and backlog</a>
     </nav>
