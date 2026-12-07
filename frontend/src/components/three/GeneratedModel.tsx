@@ -10,7 +10,7 @@ import {
   type ComponentRef,
   type ReactNode,
 } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, type ThreeEvent } from '@react-three/fiber'
 import { OrbitControls, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { AlertTriangle, Box, RotateCcw } from 'lucide-react'
@@ -21,6 +21,45 @@ export interface GeneratedModelHandle {
   reset: () => void
 }
 
+/** Colour of the surface under the pointer, sampled from the embedded texture. */
+export interface ModelSample {
+  rgb: [number, number, number]
+  uv: [number, number]
+}
+
+type SampleImage = HTMLImageElement | HTMLCanvasElement | ImageBitmap
+
+const sampleCanvases = new WeakMap<object, HTMLCanvasElement>()
+
+/** Read one texel from a GLTF texture image, honouring the texture's flipY. */
+function texturePixel(
+  image: SampleImage,
+  u: number,
+  v: number,
+  flipY: boolean,
+): [number, number, number] | null {
+  const width = Number(image.width ?? 0)
+  const height = Number(image.height ?? 0)
+  if (!width || !height) return null
+  let canvas = sampleCanvases.get(image)
+  if (!canvas) {
+    canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) return null
+    context.drawImage(image, 0, 0, width, height)
+    sampleCanvases.set(image, canvas)
+  }
+  const context = canvas.getContext('2d', { willReadFrequently: true })
+  if (!context) return null
+  const x = Math.min(width - 1, Math.max(0, Math.floor(u * width)))
+  const row = flipY ? 1 - v : v
+  const y = Math.min(height - 1, Math.max(0, Math.floor(row * height)))
+  const data = context.getImageData(x, y, 1, 1).data
+  return [data[0], data[1], data[2]]
+}
+
 export interface GeneratedModelProps {
   /** Relative `/api/...` download path (or absolute URL) for a generated GLB. */
   url: string
@@ -29,6 +68,10 @@ export interface GeneratedModelProps {
   /** Z depth the source mesh was generated with, used as the scale basis. */
   baseDepthMm?: number
   className?: string
+  /** Called with the colour under the pointer, or null when it leaves the model. */
+  onSample?: (sample: ModelSample | null) => void
+  /** Rendered in the viewer's bottom bar, between the hint chips. */
+  overlay?: ReactNode
 }
 
 interface ViewerBoundaryProps {
@@ -88,7 +131,15 @@ class ViewerErrorBoundary extends ReactComponent<ViewerBoundaryProps, ViewerBoun
 }
 
 /** Loads the generated GLB and normalises it into a comfortable, centred view. */
-function GeneratedMesh({ url, zRatio }: { url: string; zRatio: number }) {
+function GeneratedMesh({
+  url,
+  zRatio,
+  onSample,
+}: {
+  url: string
+  zRatio: number
+  onSample?: (sample: ModelSample | null) => void
+}) {
   const { scene } = useGLTF(url)
 
   const model = useMemo(() => {
@@ -117,11 +168,34 @@ function GeneratedMesh({ url, zRatio }: { url: string; zRatio: number }) {
   // Each conversion has a unique URL, so the GLTF cache needs no manual clearing.
   // Clearing it during unmount races with React/R3F teardown in development.
 
-  return <primitive object={model} />
+  const handleMove = (event: ThreeEvent<PointerEvent>) => {
+    if (!onSample) return
+    event.stopPropagation()
+    const hit = event.intersections[0]
+    const uv = hit?.uv
+    if (!hit || !uv) {
+      onSample(null)
+      return
+    }
+    const mesh = hit.object as THREE.Mesh
+    const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material
+    const map = (material as THREE.MeshStandardMaterial | undefined)?.map
+    const image = map?.image as SampleImage | undefined
+    const rgb = image ? texturePixel(image, uv.x, uv.y, map?.flipY ?? true) : null
+    onSample(rgb ? { rgb, uv: [uv.x, uv.y] } : null)
+  }
+
+  return (
+    <primitive
+      object={model}
+      onPointerMove={handleMove}
+      onPointerOut={() => onSample?.(null)}
+    />
+  )
 }
 
 export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelProps>(
-  function GeneratedModel({ url, depthMm, baseDepthMm, className }, ref) {
+  function GeneratedModel({ url, depthMm, baseDepthMm, className, onSample, overlay }, ref) {
     const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null)
     const [retryKey, setRetryKey] = useState(0)
     const [frontView, setFrontView] = useState(false)
@@ -178,7 +252,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
 
             {url ? (
             <Suspense fallback={null}>
-              <GeneratedMesh url={resolvedUrl} zRatio={zRatio} />
+              <GeneratedMesh url={resolvedUrl} zRatio={zRatio} onSample={onSample} />
             </Suspense>
             ) : null}
 
@@ -237,6 +311,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
           <span className="rounded-md border border-line-strong bg-canvas/80 px-2.5 py-1.5 text-[10px] text-subtle backdrop-blur-sm">
             Drag to orbit · scroll to zoom
           </span>
+          {overlay}
           <span className="rounded-md border border-line-strong bg-canvas/80 px-2.5 py-1.5 text-[10px] text-subtle backdrop-blur-sm">
             {depthMm ? `Z depth ${formatNumber(depthMm)} mm · live` : 'Auto-scaled for display · actual dimensions in mm below'}
           </span>

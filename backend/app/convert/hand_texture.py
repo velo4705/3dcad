@@ -216,15 +216,8 @@ def burn_colour_stats(
     region = roi if roi is not None else np.ones(image_rgb.shape[:2], dtype=bool)
     flagged = flagged & region
     skin = region & ~flagged & (hsv[:, :, 2] > 30) & (hsv[:, :, 1] > 15)
-    if not flagged.any() or not skin.any():
-        return {
-            "severity": "none",
-            "severity_basis": BURN_SEVERITY_BASIS,
-            "flagged_pixels": int(flagged.sum()),
-        }
 
     rgb = image_rgb.astype(float)
-    redness = rgb[:, :, 0] - (rgb[:, :, 1] + rgb[:, :, 2]) / 2
 
     def rgb_mean(mask: np.ndarray) -> list[float]:
         return np.round(rgb[mask].mean(axis=0), 1).tolist()
@@ -234,6 +227,23 @@ def burn_colour_stats(
         # OpenCV hue is 0-179; report degrees for readability.
         return [round(float(mean[0]) * 2.0, 1), round(float(mean[1]), 1), round(float(mean[2]), 1)]
 
+    if not skin.any():
+        return {
+            "severity": "none",
+            "severity_basis": BURN_SEVERITY_BASIS,
+            "flagged_pixels": int(flagged.sum()),
+        }
+    if not flagged.any():
+        # Keep the skin baseline so a pointer readout can still compare colours.
+        return {
+            "severity": "none",
+            "severity_basis": BURN_SEVERITY_BASIS,
+            "skin_rgb": rgb_mean(skin),
+            "skin_hsv": hsv_mean(skin),
+            "flagged_pixels": 0,
+        }
+
+    redness = rgb[:, :, 0] - (rgb[:, :, 1] + rgb[:, :, 2]) / 2
     skin_redness = float(redness[skin].mean())
     flagged_redness = float(redness[flagged].mean())
     redness_delta = flagged_redness - skin_redness

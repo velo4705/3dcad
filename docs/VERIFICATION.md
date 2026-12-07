@@ -496,7 +496,7 @@ Manual analysis exposes the pixels behind the flag:
 burn_2nd.jpg  skin    RGB 160.6,113.1,85.5  · HSV 23.4°,125.9,160.6
               flagged RGB 216.5,132.0,120.0 · HSV  7.3°,114.0,216.5
               redness +29.2 vs skin · brightness 1.35× → severity moderate
-hand_back.jpg below the 2% floor → severity none, no pixel summary
+hand_back.jpg below the 2% floor → severity none, skin baseline kept for the pointer readout
 unit test     skin [180,124,96] + red patch [225,85,70] → moderate/severe
               dark patch [40,28,24] → severe (brightness ratio < 0.55)
 ```

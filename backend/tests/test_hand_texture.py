@@ -294,9 +294,11 @@ def test_burn_colour_stats_reports_pixel_values_and_severity() -> None:
     assert dark_stats["severity"] == "severe"
     assert dark_stats["value_ratio"] < 0.55
 
-    empty = burn_colour_stats(image, np.zeros((100, 100), dtype=bool))
+    uniform = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
+    empty = burn_colour_stats(uniform, np.zeros((100, 100), dtype=bool))
     assert empty["severity"] == "none"
-    assert "skin_rgb" not in empty
+    assert empty["skin_rgb"] == pytest.approx([180.0, 124.0, 96.0], abs=0.5)
+    assert "flagged_rgb" not in empty
 
 
 @pytest.mark.skipif(not MODEL_PATH.exists(), reason="landmark model not downloaded")

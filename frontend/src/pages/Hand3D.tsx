@@ -4,7 +4,7 @@ import { Hand, ImagePlus, Loader2, X } from 'lucide-react'
 import { PageHeader } from '../components/common/PageHeader'
 import { DemoBanner } from '../components/common/DemoBanner'
 import { SectionCard } from '../components/common/SectionCard'
-import { GeneratedModel } from '../components/three/GeneratedModel'
+import { GeneratedModel, type ModelSample } from '../components/three/GeneratedModel'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { ErrorState } from '../components/ui/error-state'
@@ -13,6 +13,26 @@ import { Select } from '../components/ui/select'
 import { api, describeError } from '../lib/api'
 import { useHandReconstruction } from '../hooks/useConversion'
 import type { HandReconstructionResult } from '../types/api'
+
+function rgbHsv(rgb: number[]): [number, number, number] {
+  const [r, g, b] = rgb.map((value) => value / 255)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const delta = max - min
+  let hue = 0
+  if (delta > 0) {
+    if (max === r) hue = ((g - b) / delta) % 6
+    else if (max === g) hue = (b - r) / delta + 2
+    else hue = (r - g) / delta + 4
+    hue *= 60
+    if (hue < 0) hue += 360
+  }
+  return [Math.round(hue), Math.round(max ? (delta / max) * 100 : 0), Math.round(max * 100)]
+}
+
+function redness(rgb: number[]): number {
+  return rgb[0] - (rgb[1] + rgb[2]) / 2
+}
 
 function percent(value?: number): string {
   return value === undefined ? 'n/a' : `${Math.round(value * 100)}%`
@@ -35,11 +55,24 @@ function severityPanel(severity?: string): string {
   return 'border-line bg-surface/40 text-muted'
 }
 
+/** Colour under the pointer, with the same redness comparison used for the flag. */
+function SampleChip({ sample, skinRgb }: { sample: ModelSample; skinRgb?: number[] }) {
+  const [hue, saturation, value] = rgbHsv(sample.rgb)
+  const delta = skinRgb ? Math.round(redness(sample.rgb) - redness(skinRgb)) : undefined
+  return (
+    <span className="rounded-md border border-line-strong bg-canvas/85 px-2.5 py-1.5 font-mono text-[10px] text-ink backdrop-blur-sm">
+      RGB {sample.rgb.join(', ')} · H {hue}° S {saturation}% V {value}%
+      {delta !== undefined ? ` · redness ${delta > 0 ? '+' : ''}${delta} vs skin` : ''}
+    </span>
+  )
+}
+
 export function Hand3D() {
   const [photos, setPhotos] = useState<Array<{ file: File; url: string }>>([])
   const [detail, setDetail] = useState('balanced')
-  const [forearm, setForearm] = useState('120')
+  const [forearmMode, setForearmMode] = useState<'wrist' | 'full'>('full')
   const [targetLength, setTargetLength] = useState('180')
+  const [sample, setSample] = useState<ModelSample | null>(null)
   const [result, setResult] = useState<HandReconstructionResult | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const reconstruct = useHandReconstruction()
@@ -83,9 +116,9 @@ export function Hand3D() {
         files: photos.map((photo) => photo.file),
         detail,
         targetLengthMm: Number.parseFloat(targetLength),
-        forearmMm: Number.parseFloat(forearm),
+        forearmMm: forearmMode === 'wrist' ? 0 : 500,
       },
-      { onSuccess: setResult },
+      { onSuccess: (data) => { setResult(data); setSample(null) } },
     )
   }
 
@@ -193,8 +226,11 @@ export function Hand3D() {
               <Field label="Target length" hint="Hand length (wrist to middle fingertip); forearm length when only a forearm is shown">
                 <Input type="number" min="20" max="500" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
               </Field>
-              <Field label="Max forearm length" hint="Read from the photo; 0 disables">
-                <Input type="number" min="0" max="500" step="10" value={forearm} onChange={(event) => setForearm(event.target.value)} />
+              <Field label="Max forearm length" hint="Wrist keeps the hand only; full reads to the edge of the photo">
+                <Select value={forearmMode} onChange={(event) => setForearmMode(event.target.value as 'wrist' | 'full')}>
+                  <option value="wrist">Wrist length (full hand)</option>
+                  <option value="full">Full forearm (till end of photo)</option>
+                </Select>
               </Field>
             </div>
 
@@ -223,7 +259,15 @@ export function Hand3D() {
         >
           {result ? (
             <>
-              <GeneratedModel url={modelUrl} />
+              <GeneratedModel
+                url={modelUrl}
+                onSample={setSample}
+                overlay={
+                  sample ? (
+                    <SampleChip sample={sample} skinRgb={result.hand.burn_colour?.skin_rgb} />
+                  ) : undefined
+                }
+              />
               {result.hand.burn_colour ? (
                 <div
                   className={`mt-3 rounded-lg border px-3 py-2.5 ${severityPanel(result.hand.burn_colour.severity)}`}
