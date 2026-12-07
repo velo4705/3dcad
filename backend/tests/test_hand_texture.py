@@ -327,6 +327,12 @@ def test_hidden_side_is_white_not_mirrored() -> None:
     canvas_y = int(round((1.0 - hidden_uv[0, 1]) * (texture.shape[0] - 1)))
     assert tuple(texture[canvas_y, canvas_x]) == (255, 255, 255)
 
+    # ...and the reported bbox marks that side as unobserved for the viewer.
+    # It is reported in GLB UV space, where glTF export flips V.
+    u0, v0, u1, v1 = meta["hidden_uv_bbox"]
+    assert u0 <= hidden_uv[0, 0] <= u1
+    assert v0 <= 1.0 - hidden_uv[0, 1] <= v1
+
     # ...while the photographed side still samples the photo.
     front_uv = mesh.visual.uv[front]
     assert not np.allclose(front_uv, hidden_uv[0])

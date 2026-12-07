@@ -56,7 +56,30 @@ function severityPanel(severity?: string): string {
 }
 
 /** Colour under the pointer, with the same redness comparison used for the flag. */
-function SampleChip({ sample, skinRgb }: { sample: ModelSample; skinRgb?: number[] }) {
+function SampleChip({
+  sample,
+  skinRgb,
+  hiddenUvBbox,
+}: {
+  sample: ModelSample
+  skinRgb?: number[]
+  hiddenUvBbox?: [number, number, number, number] | null
+}) {
+  const [u, v] = sample.uv
+  const unobserved =
+    hiddenUvBbox !== undefined &&
+    hiddenUvBbox !== null &&
+    u >= hiddenUvBbox[0] &&
+    u <= hiddenUvBbox[2] &&
+    v >= hiddenUvBbox[1] &&
+    v <= hiddenUvBbox[3]
+  if (unobserved) {
+    return (
+      <span className="rounded-md border border-line-strong bg-canvas/85 px-2.5 py-1.5 text-[10px] text-subtle backdrop-blur-sm">
+        Unobserved side · no photo pixels
+      </span>
+    )
+  }
   const [hue, saturation, value] = rgbHsv(sample.rgb)
   const delta = skinRgb ? Math.round(redness(sample.rgb) - redness(skinRgb)) : undefined
   return (
@@ -264,7 +287,11 @@ export function Hand3D() {
                 onSample={setSample}
                 overlay={
                   sample ? (
-                    <SampleChip sample={sample} skinRgb={result.hand.burn_colour?.skin_rgb} />
+                    <SampleChip
+                      sample={sample}
+                      skinRgb={result.hand.burn_colour?.skin_rgb}
+                      hiddenUvBbox={result.hand.hidden_uv_bbox}
+                    />
                   ) : undefined
                 }
               />

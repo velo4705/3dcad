@@ -489,10 +489,12 @@ above it. This is a thresholded colour heuristic, not a burn measurement.
 The hidden side is never mirrored: without a second detected view, every
 vertex on the unseen half is mapped to a plain white patch in the texture
 padding and reported as `hidden_side: untextured-white`. Texture coverage and
-the accuracy composite are then measured on the observed surface only. A
-regression test (`test_hidden_side_is_white_not_mirrored`) asserts that all
-hidden UVs are identical and sample RGB `255,255,255`, while the photographed
-side still samples the photo.
+the accuracy composite are then measured on the observed surface only, and the
+pointer readout reports "unobserved side" there instead of colour values
+(`hidden_uv_bbox`, in the exported GLB's UV space). A regression test
+(`test_hidden_side_is_white_not_mirrored`) asserts that all hidden UVs are
+identical and sample RGB `255,255,255`, while the photographed side still
+samples the photo.
 
 Manual analysis exposes the pixels behind the flag:
 

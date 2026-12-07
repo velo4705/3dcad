@@ -169,11 +169,13 @@ def injury_mask(image_rgb: np.ndarray, roi: np.ndarray | None = None) -> np.ndar
     baseline_saturation = float(np.median(saturation[valid]))
     hue_drop = (baseline_hue - hue + 180) % 180
 
-    # Red / deep-red tissue.
+    # Red / deep-red tissue. The value floor is low on purpose: deep burns are
+    # often darker than healthy skin, and the redness/hue terms already keep
+    # ordinary shadows out.
     red = (
         (hue_drop >= 8)
         & (redness >= baseline_redness + 12)
-        & (value >= baseline_value * 0.7)
+        & (value >= baseline_value * 0.35)
         & (saturation >= 40)
     )
     # Charred / necrotic tissue: much darker than this hand's own skin, and
@@ -468,6 +470,20 @@ def colourise_hand(
             else "untextured-white"
             if untextured_hidden.any()
             else "not-applicable"
+        ),
+        # UV corner that only the untextured hidden side samples; the viewer
+        # uses it to avoid reporting colour values for surface never seen.
+        # Reported in the exported GLB's UV space (glTF flips V on export),
+        # which is the convention the viewer samples.
+        "hidden_uv_bbox": (
+            [
+                0.0,
+                0.0,
+                round(padding / max(canvas_width - 1, 1), 4),
+                round(padding / max(canvas_height - 1, 1), 4),
+            ]
+            if untextured_hidden.any()
+            else None
         ),
         "pair_note": (
             "hidden surface textured from the second detected hand view; "

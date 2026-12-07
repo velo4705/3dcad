@@ -309,6 +309,7 @@ export interface HandReconstructionResult {
     background_masked?: boolean
     paired_views?: boolean
     hidden_side?: 'second-view' | 'untextured-white' | 'not-applicable'
+    hidden_uv_bbox?: [number, number, number, number] | null
     pair_note?: string | null
     analysis_mode?: 'manual'
     burn_colour?: {
