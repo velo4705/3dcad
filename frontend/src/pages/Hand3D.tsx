@@ -70,7 +70,7 @@ function SampleChip({ sample, skinRgb }: { sample: ModelSample; skinRgb?: number
 export function Hand3D() {
   const [photos, setPhotos] = useState<Array<{ file: File; url: string }>>([])
   const [detail, setDetail] = useState('balanced')
-  const [forearmMode, setForearmMode] = useState<'wrist' | 'full'>('full')
+  const [forearmMode, setForearmMode] = useState<'wrist' | 'full'>('wrist')
   const [targetLength, setTargetLength] = useState('180')
   const [sample, setSample] = useState<ModelSample | null>(null)
   const [result, setResult] = useState<HandReconstructionResult | null>(null)
