@@ -542,6 +542,29 @@ with 60% confidence), and its findings are generic. It is an unvalidated
 second opinion, not a clinical or forensic determination, and it cannot
 determine burn depth.
 
+### AI reconstruction sub-section (SAM)
+
+AI mode in Hand 3D also reconstructs the hand with Segment Anything instead of
+landmarks: a colour seed supplies a box and labelled points, SAM proposes the
+mask, and the same volumetric builder inflates it and embeds the photo. This is
+the actual AI sub-section, shown beside the manual result, not instead of it.
+
+```text
+runtime        torch 2.15.0+cpu + torchvision 0.29.2+cpu + segment-anything-py 1.0.1
+model          segment-anything ViT-B (375 MB, downloaded on first use, not committed)
+mask quality   hand_back      AI 34.4% of frame vs manual 24.6% · IoU 0.697
+               palm_fingers   AI 31.4% vs 21.2% · IoU 0.659
+               burn_2nd       AI 65.5% vs 36.0% · IoU 0.549 (AI keeps more of the limb)
+API            /hand/ai/reconstruct → watertight GLB, 94,464 faces, 11.4 s (CPU)
+               engine ai-sam-photo-volume · accuracy 92.4% · texture coverage 92%
+UI             "AI preview ready" card beside the manual one · 0 console errors
+unit tests     prompt/empty seed, AI mask pipeline and worker route (5 passed)
+```
+
+SAM masks are larger than the landmark-seeded GrabCut masks (it keeps burn
+tissue the manual mask may drop), which is why the flagged fraction is lower on
+the AI mesh. Both are heuristic and neither is a validated 3D accuracy metric.
+
 ### Forearm read from the photo
 
 The forearm is no longer a synthetic capsule. The GrabCut seed corridor is

@@ -197,6 +197,71 @@ def reconstruct_forearm(
     )
 
 
+def reconstruct_hand_ai(
+    images: list[np.ndarray],
+    *,
+    detail: str = "balanced",
+    target_length_mm: float = 180.0,
+) -> tuple[trimesh.Trimesh, dict]:
+    """Build a textured hand from a SAM-proposed mask (the AI sub-section).
+
+    The AI proposes the silhouette from a colour seed; the deterministic
+    builder inflates it and the source photo stays the texture. Scale is
+    assumed from the target length because no landmarks are used.
+    """
+    from app.convert.ai_segment import segment_with_sam
+
+    for image_index, image in enumerate(images):
+        source = _as_bgr(image)
+        try:
+            mask = segment_with_sam(source)
+            mesh, meta, vertex_uv = build_forearm_mesh(
+                source, mask, detail=detail, target_length_mm=target_length_mm
+            )
+        except (ValueError, RuntimeError):
+            continue
+        source_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
+        mesh, texture_meta = colourise_hand(
+            mesh,
+            image_rgb=source_rgb,
+            target_length_mm=target_length_mm,
+            vertex_uv=vertex_uv,
+            source_mask=mask,
+            roi_mask=mask,
+            hand_reference_percent=HAND_TBSA_REFERENCE_PERCENT,
+        )
+        meta.update({
+            "engine": "ai-sam-photo-volume",
+            "subject": "hand",
+            "handedness": "Unknown",
+            "detections": 0,
+            "input_images": len(images),
+            "source_image": image_index,
+            "forearm_mm": 0.0,
+            "forearm_source": "not_visible",
+            "forearm_cap_ignored": True,
+            "geometry_fallback": None,
+            "visible_side": "unknown",
+            "side_confidence": "no-hand-landmarks",
+            "opposite_side": "estimated",
+            "side_note": (
+                "AI segmentation (SAM) from a colour seed: no landmarks. Scale is "
+                "assumed from the target length; the hidden surface is estimated."
+            ),
+            "accuracy_percent": round(
+                100.0 * float(texture_meta.get("texture_coverage", 0.0)), 1
+            ),
+            "accuracy_basis": (
+                "texture coverage; heuristic, not a validated 3D accuracy metric"
+            ),
+            "ai_segmentation": "segment-anything vit_b",
+            **texture_meta,
+            "analysis_mode": "ai",
+        })
+        return mesh, meta
+    raise ValueError("AI segmentation found no hand in the uploaded photos")
+
+
 def reconstruct_hand(
     images: list[np.ndarray],
     *,

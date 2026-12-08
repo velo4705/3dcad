@@ -115,6 +115,22 @@ export function useHandReconstruction() {
   })
 }
 
+export function useHandAiReconstruction() {
+  return useMutation({
+    mutationFn: (input: {
+      files: File[]
+      detail: string
+      targetLengthMm: number
+    }) => {
+      const form = new FormData()
+      input.files.forEach((file) => form.append('files', file))
+      form.append('detail', input.detail)
+      form.append('target_length_mm', String(input.targetLengthMm))
+      return api.postForm<HandReconstructionResult>('/photogrammetry/hand/ai/reconstruct', form)
+    },
+  })
+}
+
 export function useBurnAiAnalysis() {
   return useMutation({
     mutationFn: (input: { file: File; manual: Record<string, unknown> }) => {

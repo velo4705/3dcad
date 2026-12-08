@@ -27,7 +27,7 @@ import trimesh
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from app.convert.camera_pose import orbit_pose
-from app.convert.hand_service import ensure_model, reconstruct_hand
+from app.convert.hand_service import ensure_model, reconstruct_hand, reconstruct_hand_ai
 from app.convert.hand_video import reconstruct_hand_video
 from app.convert.mesh_cleanup import cleanup_glb
 from app.convert.object_photo import reconstruct_object
@@ -334,6 +334,60 @@ async def hand_reconstruct(
             detail=detail,
             target_length_mm=target_length_mm,
             forearm_mm=forearm_mm,
+        )
+    except (ValueError, RuntimeError) as exc:
+        return {"error": str(exc)}
+    buffer = io.BytesIO()
+    mesh.export(buffer, file_type="glb")
+    return {
+        "status": "completed",
+        "watertight": bool(mesh.is_watertight),
+        "faces": int(len(mesh.faces)),
+        "vertices": int(len(mesh.vertices)),
+        "hand": meta,
+        "artifacts_base64": {"glb": base64.b64encode(buffer.getvalue()).decode("ascii")},
+    }
+
+
+@app.get("/hand/ai/status")
+def hand_ai_status() -> dict:
+    from app.convert import ai_segment
+
+    available = ai_segment.sam_available()
+    return {
+        "status": "ok" if available else "unavailable",
+        "mode": "ai",
+        "runtime": "torch-cpu + segment-anything",
+        "segmentation": "segment-anything vit_b",
+        "model_present": ai_segment.MODEL_PATH.exists(),
+    }
+
+
+@app.post("/hand/ai/reconstruct")
+async def hand_ai_reconstruct(
+    files: list[UploadFile] = File(..., description="Hand photos"),
+    detail: str = Form("balanced", description="draft, balanced or ultra"),
+    target_length_mm: float = Form(180.0, gt=20, le=500),
+) -> dict:
+    images: list[np.ndarray] = []
+    for upload in files:
+        raw = await upload.read()
+        decoded = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_UNCHANGED)
+        if decoded is None:
+            return {"error": f"could not decode {upload.filename}"}
+        if decoded.ndim == 3 and decoded.shape[2] == 4:
+            colour = decoded[:, :, :3].copy()
+            colour[decoded[:, :, 3] <= 8] = 255
+            images.append(colour)
+        elif decoded.ndim == 2:
+            images.append(cv2.cvtColor(decoded, cv2.COLOR_GRAY2BGR))
+        else:
+            images.append(decoded[:, :, :3].copy())
+    try:
+        mesh, meta = reconstruct_hand_ai(
+            images,
+            detail=detail,
+            target_length_mm=target_length_mm,
         )
     except (ValueError, RuntimeError) as exc:
         return {"error": str(exc)}

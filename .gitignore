@@ -43,6 +43,8 @@ pnpm-debug.log*
 
 # Downloaded ML model assets (fetched on first use by the local worker)
 backend/models/*.task
+backend/models/*.pth
+backend/models/*.tflite
 backend/models/*.download
 
 # Logs

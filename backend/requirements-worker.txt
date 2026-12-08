@@ -7,3 +7,9 @@ scikit-image>=0.24,<1
 # CPU hand landmark detection. If pip installs a GUI OpenCV build, force the
 # headless wheel afterwards: pip install --force-reinstall --no-deps opencv-python-headless
 mediapipe>=0.10,<2
+# AI segmentation sub-section (SAM). Large, so worker-only:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#   pip install segment-anything-py
+torch>=2.5
+torchvision>=0.20
+segment-anything-py>=1.0

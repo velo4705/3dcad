@@ -11,7 +11,7 @@ import { ErrorState } from '../components/ui/error-state'
 import { Field, Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
 import { api, describeError } from '../lib/api'
-import { useHandReconstruction, useBurnAiAnalysis } from '../hooks/useConversion'
+import { useHandReconstruction, useBurnAiAnalysis, useHandAiReconstruction } from '../hooks/useConversion'
 import type { BurnAiStatus, HandReconstructionResult } from '../types/api'
 
 function rgbHsv(rgb: number[]): [number, number, number] {
@@ -101,13 +101,22 @@ export function Hand3D() {
   const inputRef = useRef<HTMLInputElement>(null)
   const reconstruct = useHandReconstruction()
   const ai = useBurnAiAnalysis()
+  const aiReconstruct = useHandAiReconstruction()
   const aiStatus = useQuery({
     queryKey: ['hand', 'ai', 'status'],
     queryFn: () => api.get<BurnAiStatus>('/photogrammetry/burn/ai/status'),
     staleTime: 60_000,
     retry: false,
   })
+  const aiReconstructStatus = useQuery({
+    queryKey: ['hand', 'ai', 'reconstruct', 'status'],
+    queryFn: () =>
+      api.get<{ status: string; model_present: boolean }>('/photogrammetry/hand/ai/status'),
+    staleTime: 60_000,
+    retry: false,
+  })
   const aiConfigured = aiStatus.data?.configured === true
+  const aiReconstructReady = aiReconstructStatus.data?.status === 'ok'
   const pending = reconstruct.isPending
   const error = reconstruct.error
   const status = useQuery({
@@ -142,15 +151,22 @@ export function Hand3D() {
 
   const runAi = (data: HandReconstructionResult) => {
     if (!photos.length) return
-    ai.mutate({
-      file: photos[0].file,
-      manual: {
-        severity: data.hand.burn_colour?.severity ?? 'none',
-        roi_ratio: data.hand.injury_roi_ratio,
-        skin_rgb: data.hand.burn_colour?.skin_rgb,
-        flagged_rgb: data.hand.burn_colour?.flagged_rgb,
-        redness_delta: data.hand.burn_colour?.redness_delta,
-      },
+    if (aiConfigured) {
+      ai.mutate({
+        file: photos[0].file,
+        manual: {
+          severity: data.hand.burn_colour?.severity ?? 'none',
+          roi_ratio: data.hand.injury_roi_ratio,
+          skin_rgb: data.hand.burn_colour?.skin_rgb,
+          flagged_rgb: data.hand.burn_colour?.flagged_rgb,
+          redness_delta: data.hand.burn_colour?.redness_delta,
+        },
+      })
+    }
+    aiReconstruct.mutate({
+      files: photos.map((photo) => photo.file),
+      detail,
+      targetLengthMm: Number.parseFloat(targetLength),
     })
   }
 
@@ -163,6 +179,7 @@ export function Hand3D() {
     event.preventDefault()
     if (!photos.length) return
     ai.reset()
+    aiReconstruct.reset()
     reconstruct.mutate(
       {
         files: photos.map((photo) => photo.file),
@@ -273,9 +290,11 @@ export function Hand3D() {
             <Field
               label="Analysis mode"
               hint={
-                aiConfigured
-                  ? `Manual reads pixel colours; AI mode adds a ${aiStatus.data?.model ?? 'model'} second opinion`
-                  : 'Manual reads pixel colours; AI mode is not configured (set AI_VISION_MODEL)'
+                aiReconstructReady
+                  ? aiConfigured
+                    ? 'Manual colour analysis, plus AI reconstruction (SAM) and a MedGemma second opinion'
+                    : 'Manual colour analysis plus AI reconstruction (SAM); set AI_VISION_MODEL to add a burn second opinion'
+                  : 'Manual colour analysis; AI reconstruction needs the SAM runtime in the worker'
               }
             >
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-line bg-surface/40 px-3 py-2 text-xs">
@@ -284,7 +303,7 @@ export function Hand3D() {
                 </span>
                 <label
                   className={
-                    aiConfigured
+                    aiReconstructReady
                       ? 'flex items-center gap-2 text-muted'
                       : 'flex cursor-not-allowed items-center gap-2 text-subtle'
                   }
@@ -292,13 +311,13 @@ export function Hand3D() {
                   <input
                     type="checkbox"
                     checked={aiMode}
-                    disabled={!aiConfigured}
+                    disabled={!aiReconstructReady}
                     onChange={(event) => toggleAi(event.target.checked)}
                     className="h-3.5 w-3.5 accent-accent"
                   />
                   AI mode
-                  {aiConfigured ? null : (
-                    <span className="text-[10px] uppercase tracking-wide">not configured</span>
+                  {aiReconstructReady ? null : (
+                    <span className="text-[10px] uppercase tracking-wide">unavailable</span>
                   )}
                 </label>
               </div>
@@ -400,55 +419,6 @@ export function Hand3D() {
                         {result.hand.burn_colour.redness_delta} · brightness {result.hand.burn_colour.value_ratio}×
                       </span>
                     </div>
-                  ) : null}
-                </div>
-              ) : null}
-              {aiMode ? (
-                <div
-                  className="mt-3 rounded-lg border border-violet-400/25 bg-violet-400/[0.06] px-3 py-2.5 text-violet-300"
-                  role="note"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold">AI second opinion</span>
-                    {ai.isPending ? <Badge tone="violet">analysing…</Badge> : null}
-                    {ai.data ? <Badge tone="violet">{ai.data.model ?? 'model'}</Badge> : null}
-                  </div>
-                  {ai.isPending ? (
-                    <p className="mt-1 text-[11px] opacity-90">
-                      The configured vision model is reading the photo…
-                    </p>
-                  ) : null}
-                  {ai.error ? (
-                    <p className="mt-1 text-[11px]">
-                      {describeError(ai.error)}{' '}
-                      {result ? (
-                        <button type="button" onClick={() => runAi(result)} className="underline">
-                          Retry
-                        </button>
-                      ) : null}
-                    </p>
-                  ) : null}
-                  {ai.data ? (
-                    <>
-                      <p className="mt-1 text-[11px]">
-                        Severity: {ai.data.severity} ·{' '}
-                        {ai.data.agreement === 'agrees'
-                          ? 'agrees with manual'
-                          : ai.data.agreement === 'higher'
-                            ? 'higher than manual'
-                            : ai.data.agreement === 'lower'
-                              ? 'lower than manual'
-                              : 'no manual comparison'}{' '}
-                        · confidence {Math.round(ai.data.confidence * 100)}%
-                      </p>
-                      <p className="mt-1 text-[11px] opacity-90">{ai.data.findings}</p>
-                      {ai.data.notable_colours.length ? (
-                        <p className="mt-1 text-[11px] opacity-80">
-                          Colours seen: {ai.data.notable_colours.join(', ')}
-                        </p>
-                      ) : null}
-                      <p className="mt-1 text-[10px] opacity-70">{ai.data.basis}</p>
-                    </>
                   ) : null}
                 </div>
               ) : null}
@@ -567,6 +537,109 @@ export function Hand3D() {
             </div>
           )}
         </SectionCard>
+
+        {aiMode ? (
+          <SectionCard
+            className="xl:col-start-2"
+            title="AI reconstruction (SAM)"
+            description="AI-proposed hand silhouette, inflated and textured with the same photo"
+            action={
+              aiReconstruct.isPending ? (
+                <Badge tone="violet" dot>analysing…</Badge>
+              ) : aiReconstruct.data ? (
+                <Badge tone="ok" dot>AI preview ready</Badge>
+              ) : aiReconstruct.error ? (
+                <Badge tone="danger" dot>AI failed</Badge>
+              ) : undefined
+            }
+          >
+            {aiReconstruct.isPending ? (
+              <div className="flex h-[300px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                SAM is proposing the hand mask and rebuilding the mesh…
+              </div>
+            ) : aiReconstruct.error ? (
+              <ErrorState
+                title="AI reconstruction failed"
+                message={describeError(aiReconstruct.error)}
+                onRetry={() => {
+                  if (result) runAi(result)
+                }}
+              />
+            ) : aiReconstruct.data ? (
+              <>
+                <GeneratedModel
+                  className="h-[300px] md:h-[340px]"
+                  url={`data:model/gltf-binary;base64,${aiReconstruct.data.artifacts_base64.glb}`}
+                />
+                <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
+                  <span>Watertight: {String(aiReconstruct.data.watertight)}</span>
+                  <span>Faces: {aiReconstruct.data.faces}</span>
+                  <span>Engine: {aiReconstruct.data.hand.engine}</span>
+                  <span>Accuracy: {aiReconstruct.data.hand.accuracy_percent ?? 'n/a'}%</span>
+                  <span>Texture coverage: {percent(aiReconstruct.data.hand.texture_coverage)}</span>
+                  <span>
+                    Surface: {percent(aiReconstruct.data.hand.observed_surface_fraction)} observed ·{' '}
+                    {percent(aiReconstruct.data.hand.estimated_surface_fraction)} estimated
+                  </span>
+                  <span>Spots flagged: {aiReconstruct.data.hand.injury_flag ?? 'n/a'}</span>
+                  <span>
+                    Flagged area: {aiReconstruct.data.hand.injury_area_cm2 ?? 'n/a'} cm²
+                  </span>
+                </div>
+                {aiReconstruct.data.hand.tbsa_illustrative_percent !== undefined &&
+                aiReconstruct.data.hand.injury_flag === 'possible' ? (
+                  <p className="mt-1 text-[11px] text-subtle">
+                    ≈ {aiReconstruct.data.hand.tbsa_illustrative_percent}% TBSA (Lund-Browder
+                    convention, illustrative only)
+                  </p>
+                ) : null}
+                <p className="mt-2 text-[11px] text-subtle">
+                  AI segmentation (SAM) from a colour seed · scale assumed from the target length ·
+                  the same photo is the texture · not a validated 3D accuracy metric.
+                </p>
+                {aiConfigured ? (
+                  <div className="mt-3 rounded-lg border border-violet-400/25 bg-violet-400/[0.06] px-3 py-2.5 text-violet-300">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold">AI burn opinion</span>
+                      {ai.isPending ? <Badge tone="violet">analysing…</Badge> : null}
+                      {ai.data ? <Badge tone="violet">{ai.data.model ?? 'model'}</Badge> : null}
+                    </div>
+                    {ai.isPending ? (
+                      <p className="mt-1 text-[11px] opacity-90">
+                        The vision model is reading the photo…
+                      </p>
+                    ) : null}
+                    {ai.error ? (
+                      <p className="mt-1 text-[11px]">{describeError(ai.error)}</p>
+                    ) : null}
+                    {ai.data ? (
+                      <>
+                        <p className="mt-1 text-[11px]">
+                          Severity: {ai.data.severity} ·{' '}
+                          {ai.data.agreement === 'agrees'
+                            ? 'agrees with manual'
+                            : ai.data.agreement === 'higher'
+                              ? 'higher than manual'
+                              : ai.data.agreement === 'lower'
+                                ? 'lower than manual'
+                                : 'no manual comparison'}{' '}
+                          · confidence {Math.round(ai.data.confidence * 100)}%
+                        </p>
+                        <p className="mt-1 text-[11px] opacity-90">{ai.data.findings}</p>
+                        <p className="mt-1 text-[10px] opacity-70">{ai.data.basis}</p>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <div className="flex h-[300px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
+                Generate a hand with AI mode on to compare reconstructions.
+              </div>
+            )}
+          </SectionCard>
+        ) : null}
       </div>
     </div>
   )
