@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from typing import Any
+from urllib.parse import urlparse
 
 from app.core.config import Settings, settings
 
@@ -36,23 +38,38 @@ confidence is 0..1. notable_colours lists what you actually saw, such as
 red, white, black, purple or brown."""
 
 
+def _is_local_endpoint(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host in {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+
 def provider_status(config: Settings | None = None) -> dict:
-    """Whether an AI vision endpoint is configured."""
+    """Whether an AI vision endpoint is configured and usable here."""
     config = config or settings
-    configured = bool(config.ai_vision_model)
+    hosted = bool(os.environ.get("VERCEL"))
+    local_endpoint = _is_local_endpoint(config.ai_vision_base_url)
+    unreachable = hosted and local_endpoint
+    configured = bool(config.ai_vision_model) and not unreachable
+    note = None
+    if unreachable:
+        note = (
+            "AI_VISION_BASE_URL points at localhost, which this deployment "
+            "cannot reach; set it to a publicly reachable endpoint."
+        )
+    elif not configured:
+        note = (
+            "Set AI_VISION_MODEL (and AI_VISION_BASE_URL if not the local "
+            "Ollama default) to enable AI mode."
+        )
     return {
         "configured": configured,
         "mode": "ai",
         "provider": "openai-compatible",
         "model": config.ai_vision_model,
         "base_url": config.ai_vision_base_url,
+        "endpoint_reachable_from_deployment": not unreachable,
         "basis": BASIS,
-        "note": (
-            None
-            if configured
-            else "Set AI_VISION_MODEL (and AI_VISION_BASE_URL if not the local "
-            "Ollama default) to enable AI mode."
-        ),
+        "note": note,
     }
 
 

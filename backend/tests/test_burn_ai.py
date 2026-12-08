@@ -38,6 +38,25 @@ def test_provider_status_reports_configuration() -> None:
     assert "not a validated burn assessment" in on["basis"]
 
 
+def test_provider_status_flags_localhost_on_a_hosted_deployment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = Settings(ai_vision_model="medgemma-4b")
+    monkeypatch.delenv("VERCEL", raising=False)
+    assert provider_status(config)["configured"] is True
+
+    monkeypatch.setenv("VERCEL", "1")
+    hosted = provider_status(config)
+    assert hosted["configured"] is False
+    assert hosted["endpoint_reachable_from_deployment"] is False
+    assert "localhost" in hosted["note"]
+
+    public = provider_status(
+        Settings(ai_vision_model="medgemma-4b", ai_vision_base_url="https://models.example/v1")
+    )
+    assert public["configured"] is True
+
+
 def test_parse_ai_response_accepts_fenced_json_and_clamps() -> None:
     parsed = parse_ai_response(REPLY)
     assert parsed["severity"] == "severe"
