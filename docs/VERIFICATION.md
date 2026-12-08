@@ -524,11 +524,23 @@ AI mode posts the same photo to any OpenAI-compatible vision endpoint
 shows the model's severity band, confidence, findings and notable colours next
 to the manual result, with an agreement/variance line. It is disabled with an
 explanation when no endpoint is configured. The plumbing was verified end to
-end against a stand-in OpenAI-compatible server (not a real model): the UI
-showed `Severity: moderate · higher than manual · confidence 72%` with the
-manual panel still present, and the backend tests fake the SDK client. No real
-VLM was available in this environment, so AI output quality is **unverified**;
-the result is labelled as an unvalidated second opinion.
+end against a stand-in OpenAI-compatible server, and then against a real local
+model (MedGemma 4.3B Q4 via Ollama, CPU):
+
+```text
+burn_2nd.jpg        manual moderate → AI moderate · agrees · confidence 60%
+                    "hand with a burn ... moderate based on the redness and visible tissue damage"
+severe burn sample  manual moderate → AI moderate · agrees · confidence 60%
+                    "signs of burns, with redness and possibly blisters; extent not clear"
+hand_back.jpg       manual none     → AI none     · agrees · confidence 0%
+                    "no obvious signs of burn injuries"
+latency             ~1m45s–2m26s per photo on 14 CPU cores (no GPU)
+```
+
+The AI is coarse and cautious (two different burns both came back `moderate`
+with 60% confidence), and its findings are generic. It is an unvalidated
+second opinion, not a clinical or forensic determination, and it cannot
+determine burn depth.
 
 ### Forearm read from the photo
 
