@@ -1,0 +1,139 @@
+"""Checks for the optional AI second opinion on hand burns."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings
+from app.main import app
+from app.providers.burn_ai import (
+    analyse_burn,
+    compare_with_manual,
+    parse_ai_response,
+    provider_status,
+)
+
+REPLY = (
+    '```json\n{"severity": "severe", "confidence": 1.4, '
+    '"findings": "deep red tissue with pale areas", '
+    '"notable_colours": ["red", "white", 7]}\n```'
+)
+
+
+def test_provider_status_reports_configuration() -> None:
+    off = provider_status(Settings(ai_vision_model=None))
+    assert off["configured"] is False
+    assert "AI_VISION_MODEL" in off["note"]
+
+    on = provider_status(
+        Settings(ai_vision_model="medgemma-4b", ai_vision_base_url="http://host/v1")
+    )
+    assert on["configured"] is True
+    assert on["model"] == "medgemma-4b"
+    assert on["base_url"] == "http://host/v1"
+    assert on["mode"] == "ai"
+    assert "not a validated burn assessment" in on["basis"]
+
+
+def test_parse_ai_response_accepts_fenced_json_and_clamps() -> None:
+    parsed = parse_ai_response(REPLY)
+    assert parsed["severity"] == "severe"
+    assert parsed["confidence"] == 1.0
+    assert parsed["findings"] == "deep red tissue with pale areas"
+    assert parsed["notable_colours"] == ["red", "white", "7"]
+
+
+def test_parse_ai_response_rejects_unknown_severity() -> None:
+    with pytest.raises(ValueError, match="invalid severity"):
+        parse_ai_response('{"severity": "catastrophic"}')
+    with pytest.raises(ValueError):
+        parse_ai_response("not json at all")
+
+
+def test_compare_with_manual_positions_the_bands() -> None:
+    assert compare_with_manual("moderate", "moderate") == "agrees"
+    assert compare_with_manual("severe", "mild") == "higher"
+    assert compare_with_manual("mild", "severe") == "lower"
+    assert compare_with_manual("mild", None) == "no-manual-result"
+
+
+def test_analyse_burn_uses_the_configured_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    client_kwargs: list[dict] = []
+    calls: list[dict] = []
+
+    class FakeCompletions:
+        def create(self, **kwargs: object) -> object:
+            calls.append(kwargs)
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=SimpleNamespace(content=REPLY))]
+            )
+
+    class FakeClient:
+        chat = SimpleNamespace(completions=FakeCompletions())
+
+    def fake_openai(**kwargs: object) -> FakeClient:
+        client_kwargs.append(kwargs)
+        return FakeClient()
+
+    monkeypatch.setattr("openai.OpenAI", fake_openai)
+    result = analyse_burn(
+        b"\xff\xd8fake-jpeg",
+        "image/jpeg",
+        {"severity": "moderate", "roi_ratio": 0.11, "skin_rgb": [200, 130, 110]},
+        Settings(ai_vision_model="medgemma-4b", ai_vision_base_url="http://gpu-box:8000/v1"),
+    )
+
+    assert client_kwargs[0]["base_url"] == "http://gpu-box:8000/v1"
+    assert calls[0]["model"] == "medgemma-4b"
+    assert calls[0]["temperature"] == 0
+    content = calls[0]["messages"][1]["content"]
+    assert content[1]["type"] == "image_url"
+    assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
+    assert result["severity"] == "severe"
+    assert result["agreement"] == "higher"
+    assert result["manual_severity"] == "moderate"
+    assert result["model"] == "medgemma-4b"
+
+
+def test_analyse_burn_requires_a_model() -> None:
+    with pytest.raises(RuntimeError, match="AI_VISION_MODEL"):
+        analyse_burn(b"x", "image/jpeg", {}, Settings(ai_vision_model=None))
+
+
+def test_ai_routes_report_status_and_map_errors(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TestClient(app)
+    status = client.get("/api/v1/photogrammetry/burn/ai/status")
+    assert status.status_code == 200
+    assert status.json()["mode"] == "ai"
+
+    def unavailable(*_args: object, **_kwargs: object) -> dict:
+        raise RuntimeError("AI mode is not configured: set AI_VISION_MODEL")
+
+    monkeypatch.setattr("app.api.routes.photogrammetry.analyse_burn", unavailable)
+    response = client.post(
+        "/api/v1/photogrammetry/burn/ai/analysis",
+        files={"file": ("hand.jpg", b"\xff\xd8fake", "image/jpeg")},
+    )
+    assert response.status_code == 503
+    assert "AI_VISION_MODEL" in response.json()["detail"]
+
+    monkeypatch.setattr(
+        "app.api.routes.photogrammetry.analyse_burn",
+        lambda *_args, **_kwargs: {"mode": "ai", "severity": "moderate"},
+    )
+    ok = client.post(
+        "/api/v1/photogrammetry/burn/ai/analysis",
+        files={"file": ("hand.jpg", b"\xff\xd8fake", "image/jpeg")},
+        data={"manual_json": '{"severity": "moderate"}'},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["severity"] == "moderate"
+
+    bad = client.post(
+        "/api/v1/photogrammetry/burn/ai/analysis",
+        files={"file": ("notes.txt", b"text", "text/plain")},
+    )
+    assert bad.status_code == 400

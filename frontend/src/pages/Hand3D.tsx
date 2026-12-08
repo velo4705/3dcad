@@ -11,8 +11,8 @@ import { ErrorState } from '../components/ui/error-state'
 import { Field, Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
 import { api, describeError } from '../lib/api'
-import { useHandReconstruction } from '../hooks/useConversion'
-import type { HandReconstructionResult } from '../types/api'
+import { useHandReconstruction, useBurnAiAnalysis } from '../hooks/useConversion'
+import type { BurnAiStatus, HandReconstructionResult } from '../types/api'
 
 function rgbHsv(rgb: number[]): [number, number, number] {
   const [r, g, b] = rgb.map((value) => value / 255)
@@ -97,8 +97,17 @@ export function Hand3D() {
   const [targetLength, setTargetLength] = useState('180')
   const [sample, setSample] = useState<ModelSample | null>(null)
   const [result, setResult] = useState<HandReconstructionResult | null>(null)
+  const [aiMode, setAiMode] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const reconstruct = useHandReconstruction()
+  const ai = useBurnAiAnalysis()
+  const aiStatus = useQuery({
+    queryKey: ['hand', 'ai', 'status'],
+    queryFn: () => api.get<BurnAiStatus>('/photogrammetry/burn/ai/status'),
+    staleTime: 60_000,
+    retry: false,
+  })
+  const aiConfigured = aiStatus.data?.configured === true
   const pending = reconstruct.isPending
   const error = reconstruct.error
   const status = useQuery({
@@ -131,9 +140,29 @@ export function Hand3D() {
     setResult(null)
   }
 
+  const runAi = (data: HandReconstructionResult) => {
+    if (!photos.length) return
+    ai.mutate({
+      file: photos[0].file,
+      manual: {
+        severity: data.hand.burn_colour?.severity ?? 'none',
+        roi_ratio: data.hand.injury_roi_ratio,
+        skin_rgb: data.hand.burn_colour?.skin_rgb,
+        flagged_rgb: data.hand.burn_colour?.flagged_rgb,
+        redness_delta: data.hand.burn_colour?.redness_delta,
+      },
+    })
+  }
+
+  const toggleAi = (enabled: boolean) => {
+    setAiMode(enabled)
+    if (enabled && result) runAi(result)
+  }
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!photos.length) return
+    ai.reset()
     reconstruct.mutate(
       {
         files: photos.map((photo) => photo.file),
@@ -141,7 +170,13 @@ export function Hand3D() {
         targetLengthMm: Number.parseFloat(targetLength),
         forearmMm: forearmMode === 'wrist' ? 0 : 500,
       },
-      { onSuccess: (data) => { setResult(data); setSample(null) } },
+      {
+        onSuccess: (data) => {
+          setResult(data)
+          setSample(null)
+          if (aiMode) runAi(data)
+        },
+      },
     )
   }
 
@@ -235,13 +270,36 @@ export function Hand3D() {
                 <option value="ultra">Ultra — ~250 sub</option>
               </Select>
             </Field>
-            <Field label="Analysis mode" hint="Manual reads pixel colours; AI mode is not configured yet">
+            <Field
+              label="Analysis mode"
+              hint={
+                aiConfigured
+                  ? `Manual reads pixel colours; AI mode adds a ${aiStatus.data?.model ?? 'model'} second opinion`
+                  : 'Manual reads pixel colours; AI mode is not configured (set AI_VISION_MODEL)'
+              }
+            >
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-line bg-surface/40 px-3 py-2 text-xs">
-                <span className="font-medium text-ink">Manual · no AI (default)</span>
-                <label className="flex cursor-not-allowed items-center gap-2 text-subtle">
-                  <input type="checkbox" disabled className="h-3.5 w-3.5 accent-accent" />
+                <span className="font-medium text-ink">
+                  {aiMode ? 'Manual + AI comparison' : 'Manual · no AI (default)'}
+                </span>
+                <label
+                  className={
+                    aiConfigured
+                      ? 'flex items-center gap-2 text-muted'
+                      : 'flex cursor-not-allowed items-center gap-2 text-subtle'
+                  }
+                >
+                  <input
+                    type="checkbox"
+                    checked={aiMode}
+                    disabled={!aiConfigured}
+                    onChange={(event) => toggleAi(event.target.checked)}
+                    className="h-3.5 w-3.5 accent-accent"
+                  />
                   AI mode
-                  <span className="text-[10px] uppercase tracking-wide">later</span>
+                  {aiConfigured ? null : (
+                    <span className="text-[10px] uppercase tracking-wide">not configured</span>
+                  )}
                 </label>
               </div>
             </Field>
@@ -342,6 +400,55 @@ export function Hand3D() {
                         {result.hand.burn_colour.redness_delta} · brightness {result.hand.burn_colour.value_ratio}×
                       </span>
                     </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {aiMode ? (
+                <div
+                  className="mt-3 rounded-lg border border-violet-400/25 bg-violet-400/[0.06] px-3 py-2.5 text-violet-300"
+                  role="note"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">AI second opinion</span>
+                    {ai.isPending ? <Badge tone="violet">analysing…</Badge> : null}
+                    {ai.data ? <Badge tone="violet">{ai.data.model ?? 'model'}</Badge> : null}
+                  </div>
+                  {ai.isPending ? (
+                    <p className="mt-1 text-[11px] opacity-90">
+                      The configured vision model is reading the photo…
+                    </p>
+                  ) : null}
+                  {ai.error ? (
+                    <p className="mt-1 text-[11px]">
+                      {describeError(ai.error)}{' '}
+                      {result ? (
+                        <button type="button" onClick={() => runAi(result)} className="underline">
+                          Retry
+                        </button>
+                      ) : null}
+                    </p>
+                  ) : null}
+                  {ai.data ? (
+                    <>
+                      <p className="mt-1 text-[11px]">
+                        Severity: {ai.data.severity} ·{' '}
+                        {ai.data.agreement === 'agrees'
+                          ? 'agrees with manual'
+                          : ai.data.agreement === 'higher'
+                            ? 'higher than manual'
+                            : ai.data.agreement === 'lower'
+                              ? 'lower than manual'
+                              : 'no manual comparison'}{' '}
+                        · confidence {Math.round(ai.data.confidence * 100)}%
+                      </p>
+                      <p className="mt-1 text-[11px] opacity-90">{ai.data.findings}</p>
+                      {ai.data.notable_colours.length ? (
+                        <p className="mt-1 text-[11px] opacity-80">
+                          Colours seen: {ai.data.notable_colours.join(', ')}
+                        </p>
+                      ) : null}
+                      <p className="mt-1 text-[10px] opacity-70">{ai.data.basis}</p>
+                    </>
                   ) : null}
                 </div>
               ) : null}

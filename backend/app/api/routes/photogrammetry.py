@@ -8,6 +8,7 @@ import httpx
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.core.config import settings
+from app.providers.burn_ai import analyse_burn, provider_status
 
 router = APIRouter(prefix="/photogrammetry", tags=["photogrammetry"])
 
@@ -176,3 +177,38 @@ async def reconstruct(
     if "error" in body:
         raise HTTPException(status_code=400, detail=body["error"])
     return body
+
+
+@router.get("/burn/ai/status")
+def burn_ai_status() -> dict:
+    """Whether an AI vision provider is configured for burn second opinions."""
+    return provider_status()
+
+
+@router.post("/burn/ai/analysis")
+async def burn_ai_analysis(
+    file: UploadFile = File(...),
+    manual_json: str = Form("{}"),
+) -> dict:
+    """Ask the configured VLM for a second opinion on one hand photo.
+
+    The result is returned alongside (never instead of) the manual colour
+    analysis, and is not a validated burn assessment.
+    """
+    if not (file.content_type or "").startswith("image/"):
+        raise HTTPException(status_code=400, detail="AI analysis needs a hand photo")
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="empty image")
+    try:
+        manual = json.loads(manual_json) if manual_json else {}
+    except ValueError:
+        manual = {}
+    if not isinstance(manual, dict):
+        manual = {}
+    try:
+        return analyse_burn(data, file.content_type or "image/jpeg", manual)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - provider errors vary
+        raise HTTPException(status_code=502, detail=f"AI analysis failed: {exc}") from exc

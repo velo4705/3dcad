@@ -1,0 +1,183 @@
+"""Optional AI second opinion on hand burns.
+
+Runs against any OpenAI-compatible vision endpoint: a local Ollama /
+llama.cpp / vLLM / LM Studio server (for example MedGemma or any other VLM),
+or a hosted compatible API. Nothing here is a validated burn assessment; the
+AI result is always shown next to - never instead of - the manual colour
+analysis.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+from typing import Any
+
+from app.core.config import Settings, settings
+
+SEVERITIES = ("none", "mild", "moderate", "severe")
+
+BASIS = (
+    "optional VLM second opinion; colour and image heuristics are not a "
+    "validated burn assessment and the AI cannot determine burn depth"
+)
+
+_SYSTEM = """You assist a forensic examiner who is documenting a hand burn.
+You see one photograph of the hand. You cannot determine burn depth and you
+must not give treatment advice. Return ONLY a JSON object, no prose:
+
+{"severity": "none|mild|moderate|severe",
+ "confidence": 0.0,
+ "findings": "one or two sentences, max 40 words",
+ "notable_colours": ["red"]}
+
+severity is your visual impression of burn-like tissue, not a diagnosis.
+confidence is 0..1. notable_colours lists what you actually saw, such as
+red, white, black, purple or brown."""
+
+
+def provider_status(config: Settings | None = None) -> dict:
+    """Whether an AI vision endpoint is configured."""
+    config = config or settings
+    configured = bool(config.ai_vision_model)
+    return {
+        "configured": configured,
+        "mode": "ai",
+        "provider": "openai-compatible",
+        "model": config.ai_vision_model,
+        "base_url": config.ai_vision_base_url,
+        "basis": BASIS,
+        "note": (
+            None
+            if configured
+            else "Set AI_VISION_MODEL (and AI_VISION_BASE_URL if not the local "
+            "Ollama default) to enable AI mode."
+        ),
+    }
+
+
+def _clean_json(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        parts = stripped.split("```")
+        if len(parts) >= 2:
+            stripped = parts[1]
+        if stripped.lstrip().startswith("json"):
+            stripped = stripped.lstrip()[4:]
+    start, end = stripped.find("{"), stripped.rfind("}")
+    if start >= 0 and end > start:
+        stripped = stripped[start : end + 1]
+    return stripped.strip()
+
+
+def parse_ai_response(text: str) -> dict:
+    """Validate the model's JSON reply and normalise its fields."""
+    parsed = json.loads(_clean_json(text))
+    if not isinstance(parsed, dict):
+        raise ValueError("AI reply is not a JSON object")
+    severity = str(parsed.get("severity", "")).strip().lower()
+    if severity not in SEVERITIES:
+        raise ValueError(f"AI reply has an invalid severity: {severity!r}")
+    try:
+        confidence = float(parsed.get("confidence", 0.0))
+    except (TypeError, ValueError):
+        confidence = 0.0
+    confidence = min(1.0, max(0.0, confidence))
+    findings = str(parsed.get("findings", "")).strip()[:400]
+    raw_colours = parsed.get("notable_colours")
+    colours = (
+        [str(item)[:20] for item in raw_colours if isinstance(item, (str, int, float))][:6]
+        if isinstance(raw_colours, list)
+        else []
+    )
+    return {
+        "severity": severity,
+        "confidence": round(confidence, 2),
+        "findings": findings,
+        "notable_colours": colours,
+    }
+
+
+def compare_with_manual(ai_severity: str, manual_severity: str | None) -> str:
+    """Position the AI band relative to the manual one."""
+    if manual_severity not in SEVERITIES:
+        return "no-manual-result"
+    ai_rank, manual_rank = SEVERITIES.index(ai_severity), SEVERITIES.index(manual_severity)
+    if ai_rank == manual_rank:
+        return "agrees"
+    return "higher" if ai_rank > manual_rank else "lower"
+
+
+def _client(config: Settings) -> Any:
+    try:
+        from openai import OpenAI
+    except ImportError as exc:  # pragma: no cover - depends on optional dependency
+        raise RuntimeError("the openai SDK is required for AI mode") from exc
+    if not config.ai_vision_model:
+        raise RuntimeError(
+            "AI mode is not configured: set AI_VISION_MODEL (and "
+            "AI_VISION_BASE_URL if not the local Ollama default)"
+        )
+    return OpenAI(
+        base_url=config.ai_vision_base_url,
+        api_key=config.ai_vision_api_key or "local",
+        timeout=config.ai_vision_timeout_seconds,
+    )
+
+
+def analyse_burn(
+    image_bytes: bytes,
+    mime_type: str,
+    manual: dict,
+    config: Settings | None = None,
+) -> dict:
+    """Ask the configured VLM for a second opinion and compare it to manual."""
+    config = config or settings
+    client = _client(config)
+    manual_summary = json.dumps(
+        {
+            "manual_severity": manual.get("severity"),
+            "flagged_fraction_of_hand": manual.get("roi_ratio"),
+            "skin_rgb": manual.get("skin_rgb"),
+            "flagged_rgb": manual.get("flagged_rgb"),
+            "redness_delta": manual.get("redness_delta"),
+        },
+        default=str,
+    )
+    data_url = (
+        f"data:{mime_type};base64,{base64.b64encode(image_bytes).decode('ascii')}"
+    )
+    completion = client.chat.completions.create(
+        model=config.ai_vision_model or "",
+        temperature=0,
+        max_tokens=400,
+        messages=[
+            {"role": "system", "content": _SYSTEM},
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": (
+                            "Manual colour analysis (for comparison only): "
+                            f"{manual_summary}. Assess the photograph."
+                        ),
+                    },
+                    {"type": "image_url", "image_url": {"url": data_url}},
+                ],
+            },
+        ],
+    )
+    text = completion.choices[0].message.content or ""
+    parsed = parse_ai_response(text)
+    return {
+        "mode": "ai",
+        "provider": "openai-compatible",
+        "model": config.ai_vision_model,
+        "agreement": compare_with_manual(
+            parsed["severity"], manual.get("severity")
+        ),
+        "manual_severity": manual.get("severity"),
+        "basis": BASIS,
+        **parsed,
+    }

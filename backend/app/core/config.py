@@ -81,6 +81,17 @@ class Settings(BaseSettings):
         default="http://127.0.0.1:8010", alias="PHOTOGRAMMETRY_WORKER_URL"
     )
 
+    # Optional AI second opinion on burns: any OpenAI-compatible vision
+    # endpoint (local Ollama/llama.cpp/vLLM or hosted). Unset model = off.
+    ai_vision_model: str | None = Field(default=None, alias="AI_VISION_MODEL")
+    ai_vision_base_url: str = Field(
+        default="http://127.0.0.1:11434/v1", alias="AI_VISION_BASE_URL"
+    )
+    ai_vision_api_key: str | None = Field(default=None, alias="AI_VISION_API_KEY")
+    ai_vision_timeout_seconds: float = Field(
+        default=120.0, ge=1, alias="AI_VISION_TIMEOUT_SECONDS"
+    )
+
     # Optional Gemini Vision for reading a raster drawing into a polygon spec.
     gemini_api_key: str | None = Field(default=None, alias="GEMINI_API_KEY")
     gemini_model: str = Field(

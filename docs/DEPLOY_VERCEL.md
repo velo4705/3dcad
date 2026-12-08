@@ -211,6 +211,26 @@ recover from an RPM/RPD limit — it cannot bypass an exhausted project-level ca
 https://aistudio.google.com/app/apikey. If it is absent, the Vision checkbox
 returns a clear `503` and local tracing remains available.
 
+## AI second opinion for burns (optional)
+
+AI mode in Hand 3D calls any OpenAI-compatible vision endpoint from the backend
+service. Unlike the photogrammetry worker, this is just an HTTP call, so it can
+work on the Vercel deployment when the endpoint is reachable:
+
+```sh
+AI_VISION_MODEL=medgemma:4b                     # enables AI mode
+AI_VISION_BASE_URL=http://127.0.0.1:11434/v1    # default (local Ollama)
+AI_VISION_API_KEY=...                          # only if the endpoint needs one
+AI_VISION_TIMEOUT_SECONDS=120
+```
+
+For a local Ollama server: `ollama pull medgemma:4b` (or any vision model) and
+set `AI_VISION_MODEL` to that tag. `http://127.0.0.1` only works when the backend
+runs on the same machine as the model server; on Vercel, point
+`AI_VISION_BASE_URL` at a publicly reachable endpoint. Nothing is sent anywhere
+unless AI mode is both configured and ticked, and the manual analysis never
+uses the network.
+
 Avoid `gemma-4-26b-a4b-it` for this path: although it is multimodal, Gemini API
 image requests to Gemma 4 have been returning `400 INVALID_ARGUMENT` since
 1 Nov 2026. Use a Flash model.

@@ -6,6 +6,7 @@ import type {
   ConversionJobStatus,
   ConversionResult,
   ConvertDrawingRequest,
+  BurnAiResult,
   HandReconstructionResult,
   PhotogrammetryJobAccepted,
   PhotogrammetryJobStatus,
@@ -110,6 +111,17 @@ export function useHandReconstruction() {
       form.append('target_length_mm', String(input.targetLengthMm))
       form.append('forearm_mm', String(input.forearmMm))
       return api.postForm<HandReconstructionResult>('/photogrammetry/hand/reconstruct', form)
+    },
+  })
+}
+
+export function useBurnAiAnalysis() {
+  return useMutation({
+    mutationFn: (input: { file: File; manual: Record<string, unknown> }) => {
+      const form = new FormData()
+      form.append('file', input.file)
+      form.append('manual_json', JSON.stringify(input.manual))
+      return api.postForm<BurnAiResult>('/photogrammetry/burn/ai/analysis', form)
     },
   })
 }

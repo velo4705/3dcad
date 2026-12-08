@@ -515,7 +515,20 @@ unit test     skin [180,124,96] + red patch [225,85,70] → moderate/severe
 
 The severity band is a documented colour heuristic (redness, darkness, pallor
 and hue deviation combined); colour cannot establish burn depth or clinical
-severity, and the AI-mode option is not configured.
+severity.
+
+### AI second opinion (optional)
+
+AI mode posts the same photo to any OpenAI-compatible vision endpoint
+(`AI_VISION_MODEL`, `AI_VISION_BASE_URL`, optional `AI_VISION_API_KEY`) and
+shows the model's severity band, confidence, findings and notable colours next
+to the manual result, with an agreement/variance line. It is disabled with an
+explanation when no endpoint is configured. The plumbing was verified end to
+end against a stand-in OpenAI-compatible server (not a real model): the UI
+showed `Severity: moderate · higher than manual · confidence 72%` with the
+manual panel still present, and the backend tests fake the SDK client. No real
+VLM was available in this environment, so AI output quality is **unverified**;
+the result is labelled as an unvalidated second opinion.
 
 ### Forearm read from the photo
 

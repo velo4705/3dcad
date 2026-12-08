@@ -354,6 +354,29 @@ export interface HandReconstructionResult {
   artifacts_base64: { glb: string }
 }
 
+export interface BurnAiStatus {
+  configured: boolean
+  mode: 'ai'
+  provider: string
+  model: string | null
+  base_url: string
+  basis: string
+  note?: string | null
+}
+
+export interface BurnAiResult {
+  mode: 'ai'
+  provider: string
+  model: string | null
+  severity: 'none' | 'mild' | 'moderate' | 'severe'
+  confidence: number
+  findings: string
+  notable_colours: string[]
+  agreement: 'agrees' | 'higher' | 'lower' | 'no-manual-result'
+  manual_severity?: string | null
+  basis: string
+}
+
 export interface PhotogrammetryJobAccepted {
   id: string
   status: string
