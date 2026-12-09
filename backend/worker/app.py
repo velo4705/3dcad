@@ -242,9 +242,13 @@ def _run_job(job_id: str, payload: dict[str, Any]) -> None:
                 cleanup_meta = {"engine": payload["cleanup_engine"], "error": str(exc)}
 
         final_mesh = trimesh.load(io.BytesIO(glb), file_type="glb", force="mesh")
+        # glTF splits vertices at UV/normal seams; report watertightness on the
+        # welded geometry so the field reflects the surface, not the indexing.
+        welded = final_mesh.copy()
+        welded.merge_vertices()
         output = {
             "status": "completed",
-            "watertight": bool(final_mesh.is_watertight),
+            "watertight": bool(welded.is_watertight),
             "faces": int(len(final_mesh.faces)),
             "vertices": int(len(final_mesh.vertices)),
             "extents_mm": [round(float(value), 4) for value in final_mesh.extents],

@@ -77,7 +77,7 @@ def cleanup_glb(
     blender = _find_blender()
     if engine == "blender" and not blender:
         raise RuntimeError("Blender is not installed")
-    if engine == "auto" and blender and BLENDER_SCRIPT.exists():
+    if engine in {"auto", "blender"} and blender and BLENDER_SCRIPT.exists():
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "input.glb"
             destination = Path(directory) / "output.glb"
@@ -98,9 +98,13 @@ def cleanup_glb(
                 raise RuntimeError(completed.stderr[-500:] or "Blender cleanup failed")
             cleaned = destination.read_bytes()
         mesh = trimesh.load(io.BytesIO(cleaned), file_type="glb", force="mesh")
+        # glTF splits vertices at UV/normal seams, so index-based watertightness
+        # is misleading; report it on the position-welded surface.
+        welded = mesh.copy()
+        welded.merge_vertices()
         meta = {
             "engine": "blender",
-            "watertight": bool(mesh.is_watertight),
+            "watertight": bool(welded.is_watertight),
             "faces": int(len(mesh.faces)),
             "vertices": int(len(mesh.vertices)),
         }

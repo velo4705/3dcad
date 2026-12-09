@@ -135,6 +135,7 @@ def reconstruct_forearm(
                     mask,
                     detail=detail,
                     target_length_mm=target_length_mm,
+                    depth_cap_fraction=0.075 if subject == "hand" else None,
                 )
             except (ValueError, RuntimeError) as exc:
                 reasons.append(f"{subject}: {exc}")
@@ -216,7 +217,11 @@ def reconstruct_hand_ai(
         try:
             mask = segment_with_sam(source)
             mesh, meta, vertex_uv = build_forearm_mesh(
-                source, mask, detail=detail, target_length_mm=target_length_mm
+                source,
+                mask,
+                detail=detail,
+                target_length_mm=target_length_mm,
+                depth_cap_fraction=0.075,
             )
         except (ValueError, RuntimeError):
             continue

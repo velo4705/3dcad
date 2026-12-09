@@ -777,12 +777,17 @@ def build_forearm_mesh(
     *,
     detail: str = "balanced",
     target_length_mm: float = 180.0,
+    depth_cap_fraction: float | None = None,
 ) -> tuple[trimesh.Trimesh, dict, np.ndarray]:
     """Build a smooth volumetric forearm surface from its photo silhouette.
 
     With no hand landmarks there is no anatomical scale reference, so the
     visible forearm's long axis is scaled to ``target_length_mm``. That scale
     is reported as assumed, never as measured.
+
+    ``depth_cap_fraction`` limits the half-thickness to that fraction of the
+    long axis. Hand-shaped subjects pass 0.075 (a hand is ~15% of its length
+    thick in total); a long, narrow forearm needs no cap.
     """
     height, width = image_bgr.shape[:2]
     settings = DETAIL_RESOLUTION.get(detail, DETAIL_RESOLUTION["balanced"])
@@ -816,6 +821,11 @@ def build_forearm_mesh(
     # Limb depth is inferred from the apparent width; the hidden side is
     # estimated, never observed.
     average_width_px = float(crop.sum()) / max(length_px, 1e-6)
+    half_thickness_px = 0.55 * average_width_px
+    if depth_cap_fraction is not None:
+        # A hand is at most ~15% of its length thick in total; without this
+        # cap a broad hand silhouette inflates into a balloon.
+        half_thickness_px = min(half_thickness_px, depth_cap_fraction * length_px)
     refine = 1 if detail == "ultra" else 0
     mesh = None
     scale_xy = base_scale
@@ -828,7 +838,7 @@ def build_forearm_mesh(
         signed = cv2.resize(
             distance_field, (target_w, target_h), interpolation=cv2.INTER_AREA
         )
-        half_thickness = 0.55 * average_width_px * scale_xy
+        half_thickness = half_thickness_px * scale_xy
         try:
             mesh = inflate_hand(
                 None,
@@ -872,7 +882,7 @@ def build_forearm_mesh(
         "forearm_source": "photo",
         "silhouette_area_px": int(crop.sum()),
         "volume_resolution": [target_w, target_h],
-        "thickness_mm": round(float(2 * average_width_px * scale_mm), 2),
+        "thickness_mm": round(float(2 * half_thickness_px * scale_mm), 2),
     }
     return mesh, meta, uv
 

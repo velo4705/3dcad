@@ -565,6 +565,12 @@ SAM masks are larger than the landmark-seeded GrabCut masks (it keeps burn
 tissue the manual mask may drop), which is why the flagged fraction is lower on
 the AI mesh. Both are heuristic and neither is a validated 3D accuracy metric.
 
+Hand-shaped subjects are inflated with the same anatomical depth cap as the
+manual path (half-thickness ≤ 7.5% of the long axis, i.e. ~15% total). On
+`hand_back.jpg` at a 180 mm target that takes the AI hand from 48.4 mm to
+27.0 mm deep, removing the balloon look; true forearms keep the width-based
+estimate. `thickness_mm` reports the effective capped value.
+
 Both hand reconstruction endpoints also accept the optional mesh cleanup used
 by photogrammetry (`cleanup=true`, `cleanup_engine=auto|blender|trimesh`).
 Blender is located via `BLENDER_BIN`, `PATH`, or the usual NixOS profile paths,
@@ -577,9 +583,9 @@ blender  engine blender · 16.6 s · texture preserved (Blender 5.2.2)
 
 The Blender script now scales its voxel size to the object and skips voxel
 remesh for textured meshes, because remesh discards UVs and would have erased
-the source photo. One caveat: Blender's glTF round-trip splits vertices at UV
-seams, so the reloaded GLB reports `watertight: false` even though the surface
-is closed; the hand metadata still describes the pre-cleanup mesh.
+the source photo. glTF splits vertices at UV/normal seams on export, so
+watertightness is reported on the position-welded surface: the surface is
+closed, only the indexing is split.
 
 ### Forearm read from the photo
 

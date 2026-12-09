@@ -67,6 +67,8 @@ def test_reconstruct_hand_ai_uses_the_ai_mask(monkeypatch: pytest.MonkeyPatch) -
     assert meta["ai_segmentation"] == "segment-anything vit_b"
     assert meta["textured"] is True
     assert mesh.is_watertight
+    # The hand depth is capped at ~15% of its length, like the manual path.
+    assert float(mesh.extents[2]) <= 0.16 * 180.0
 
 
 def test_worker_ai_route_returns_a_glb(monkeypatch: pytest.MonkeyPatch) -> None:
