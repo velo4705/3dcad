@@ -31,9 +31,14 @@ def main() -> None:
     bpy.ops.object.join()
     obj = bpy.context.view_layer.objects.active
 
-    # Voxel remesh closes small holes and produces a clean manifold surface.
-    obj.data.remesh_voxel_size = 0.02
-    bpy.ops.object.voxel_remesh()
+    # Voxel remesh closes small holes and produces a clean manifold surface,
+    # but it discards UVs - so skip it for textured meshes (the source photo is
+    # the texture and must survive). The voxel size follows the object's size
+    # so millimetre meshes are not remeshed at absurd resolution.
+    if len(obj.data.uv_layers) == 0:
+        longest = max(float(value) for value in obj.dimensions)
+        obj.data.remesh_voxel_size = max(1e-6, longest / 96.0)
+        bpy.ops.object.voxel_remesh()
 
     for modifier_name, modifier_type in (("Smooth", "SMOOTH"), ("Decimate", "DECIMATE")):
         modifier = obj.modifiers.new(name=modifier_name, type=modifier_type)

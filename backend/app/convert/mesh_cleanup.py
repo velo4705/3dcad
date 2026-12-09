@@ -8,6 +8,7 @@ smoothing and decimation. Both paths are deterministic and local.
 from __future__ import annotations
 
 import io
+import os
 import shutil
 import subprocess
 import tempfile
@@ -49,6 +50,23 @@ def cleanup_trimesh(
     return result, meta
 
 
+def _find_blender() -> str | None:
+    """Locate Blender: explicit override, PATH, then common NixOS profile paths."""
+    configured = os.environ.get("BLENDER_BIN")
+    if configured and Path(configured).exists():
+        return configured
+    found = shutil.which("blender")
+    if found:
+        return found
+    for candidate in (
+        Path.home() / ".nix-profile" / "bin" / "blender",
+        Path("/run/current-system/sw/bin/blender"),
+    ):
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
 def cleanup_glb(
     glb_bytes: bytes,
     *,
@@ -56,7 +74,7 @@ def cleanup_glb(
     engine: str = "auto",
 ) -> tuple[bytes, dict]:
     """Clean a GLB payload using Blender when available, else Trimesh."""
-    blender = shutil.which("blender")
+    blender = _find_blender()
     if engine == "blender" and not blender:
         raise RuntimeError("Blender is not installed")
     if engine == "auto" and blender and BLENDER_SCRIPT.exists():

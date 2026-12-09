@@ -567,9 +567,19 @@ the AI mesh. Both are heuristic and neither is a validated 3D accuracy metric.
 
 Both hand reconstruction endpoints also accept the optional mesh cleanup used
 by photogrammetry (`cleanup=true`, `cleanup_engine=auto|blender|trimesh`).
-Blender is used when it is installed; otherwise Trimesh. Verified here with the
-Trimesh fallback (`engine: trimesh`, watertight, 94,464 faces). Blender is not
-installed in this environment, so the Blender branch itself is unverified.
+Blender is located via `BLENDER_BIN`, `PATH`, or the usual NixOS profile paths,
+and used when available; otherwise Trimesh. Both engines are verified:
+
+```text
+trimesh  engine trimesh · watertight · 94,464 faces
+blender  engine blender · 16.6 s · texture preserved (Blender 5.2.2)
+```
+
+The Blender script now scales its voxel size to the object and skips voxel
+remesh for textured meshes, because remesh discards UVs and would have erased
+the source photo. One caveat: Blender's glTF round-trip splits vertices at UV
+seams, so the reloaded GLB reports `watertight: false` even though the surface
+is closed; the hand metadata still describes the pre-cleanup mesh.
 
 ### Forearm read from the photo
 
