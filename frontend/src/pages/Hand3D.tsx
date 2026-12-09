@@ -608,50 +608,51 @@ export function Hand3D() {
                     Surface: {percent(aiReconstruct.data.hand.observed_surface_fraction)} observed ·{' '}
                     {percent(aiReconstruct.data.hand.estimated_surface_fraction)} estimated
                   </span>
-                  <span>Spots flagged: {aiReconstruct.data.hand.injury_flag ?? 'n/a'}</span>
-                  <span>
-                    Flagged area: {aiReconstruct.data.hand.injury_area_cm2 ?? 'n/a'} cm²
-                  </span>
                 </div>
-                <BurnTriagePanel hand={aiReconstruct.data.hand} />
                 <p className="mt-2 text-[11px] text-subtle">
                   AI segmentation (SAM) from a colour seed · scale assumed from the target length ·
                   the same photo is the texture · not a validated 3D accuracy metric.
                 </p>
-                {aiConfigured ? (
-                  <div className="mt-3 rounded-lg border border-violet-400/25 bg-violet-400/[0.06] px-3 py-2.5 text-violet-300">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold">AI burn opinion</span>
-                      {ai.isPending ? <Badge tone="violet">analysing…</Badge> : null}
-                      {ai.data ? <Badge tone="violet">{ai.data.model ?? 'model'}</Badge> : null}
-                    </div>
-                    {ai.isPending ? (
-                      <p className="mt-1 text-[11px] opacity-90">
-                        The vision model is reading the photo…
-                      </p>
-                    ) : null}
-                    {ai.error ? (
-                      <p className="mt-1 text-[11px]">{describeError(ai.error)}</p>
-                    ) : null}
-                    {ai.data ? (
-                      <>
-                        <p className="mt-1 text-[11px]">
-                          Severity: {ai.data.severity} ·{' '}
-                          {ai.data.agreement === 'agrees'
-                            ? 'agrees with manual'
-                            : ai.data.agreement === 'higher'
-                              ? 'higher than manual'
-                              : ai.data.agreement === 'lower'
-                                ? 'lower than manual'
-                                : 'no manual comparison'}{' '}
-                          · confidence {Math.round(ai.data.confidence * 100)}%
-                        </p>
-                        <p className="mt-1 text-[11px] opacity-90">{ai.data.findings}</p>
-                        <p className="mt-1 text-[10px] opacity-70">{ai.data.basis}</p>
-                      </>
-                    ) : null}
+                <div className="mt-3 rounded-lg border border-violet-400/25 bg-violet-400/[0.06] px-3 py-2.5 text-violet-300">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-semibold">Burn estimation (AI)</span>
+                    {ai.isPending ? <Badge tone="violet">analysing…</Badge> : null}
+                    {ai.data ? <Badge tone="violet">{ai.data.model ?? 'MedGemma'}</Badge> : null}
                   </div>
-                ) : null}
+                  {!aiConfigured ? (
+                    <p className="mt-1 text-[11px] opacity-90">
+                      MedGemma is not configured. Set{' '}
+                      <code className="font-mono">AI_VISION_MODEL</code> (for example{' '}
+                      <code className="font-mono">medgemma:latest</code>) to enable AI burn
+                      estimation. AI mode uses MedGemma only for burn estimation.
+                    </p>
+                  ) : null}
+                  {ai.isPending ? (
+                    <p className="mt-1 text-[11px] opacity-90">
+                      MedGemma is reading the photo…
+                    </p>
+                  ) : null}
+                  {ai.error ? (
+                    <p className="mt-1 text-[11px]">{describeError(ai.error)}</p>
+                  ) : null}
+                  {ai.data ? (
+                    <>
+                      <p className="mt-1 text-[11px]">
+                        Severity: {ai.data.severity} ·{' '}
+                        {ai.data.agreement === 'agrees'
+                          ? 'agrees with manual'
+                          : ai.data.agreement === 'higher'
+                            ? 'higher than manual'
+                            : ai.data.agreement === 'lower'
+                              ? 'lower than manual'
+                              : 'no manual comparison'}{' '}
+                        · confidence {Math.round(ai.data.confidence * 100)}%
+                      </p>
+                      <p className="mt-1 text-[11px] opacity-90">{ai.data.findings}</p>
+                      <p className="mt-1 text-[10px] opacity-70">{ai.data.basis}</p>
+                    </>
+                  ) : null}
+                </div>
               </>
             ) : (
               <div className="flex h-[300px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
