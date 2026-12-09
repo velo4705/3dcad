@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from app.convert.ai_segment import sam_available, sam_prompt
+from app.convert.ai_segment import refine_sam_mask, sam_available, sam_prompt
 from app.convert.hand_service import reconstruct_hand_ai
 from worker.app import app as worker_app
 
@@ -51,6 +51,21 @@ def test_sam_prompt_rejects_an_empty_seed() -> None:
 
 def test_sam_availability_is_a_bool() -> None:
     assert isinstance(sam_available(), bool)
+
+
+def test_refine_sam_mask_drops_background_and_keeps_enclosed_holes() -> None:
+    image = np.full((200, 200, 3), 255, np.uint8)
+    cv2.ellipse(image, (100, 100), (50, 70), 0, 0, 360, SKIN, -1, cv2.LINE_AA)
+    cv2.circle(image, (100, 100), 12, (246, 246, 246), -1)  # enclosed pale blister
+
+    raw = np.zeros((200, 200), np.uint8)
+    cv2.ellipse(raw, (100, 100), (60, 80), 0, 0, 360, 1, -1)  # loose SAM edge
+    raw[:, :30] = 1  # background strip connected to the frame border
+
+    refined = refine_sam_mask(raw, image)
+    assert refined[100, 100] == 1  # enclosed blister survives hole filling
+    assert refined[100, 5] == 0  # border-connected background strip is dropped
+    assert refined[100, 155] == 0  # loose edge outside the tissue is dropped
 
 
 def test_reconstruct_hand_ai_uses_the_ai_mask(monkeypatch: pytest.MonkeyPatch) -> None:

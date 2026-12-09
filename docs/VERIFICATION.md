@@ -552,9 +552,9 @@ the actual AI sub-section, shown beside the manual result, not instead of it.
 ```text
 runtime        torch 2.15.0+cpu + torchvision 0.29.2+cpu + segment-anything-py 1.0.1
 model          segment-anything ViT-B (375 MB, downloaded on first use, not committed)
-mask quality   hand_back      AI 34.4% of frame vs manual 24.6% · IoU 0.697
-               palm_fingers   AI 31.4% vs 21.2% · IoU 0.659
-               burn_2nd       AI 65.5% vs 36.0% · IoU 0.549 (AI keeps more of the limb)
+mask quality   hand_back      AI 32.1% of frame vs manual 24.6% · IoU 0.630
+               palm_fingers   AI 29.4% vs 21.2% · IoU 0.707
+               burn_2nd       AI 62.5% vs 36.0% · IoU 0.574 (AI keeps more of the limb)
 API            /hand/ai/reconstruct → watertight GLB, 94,464 faces, 11.4 s (CPU)
                engine ai-sam-photo-volume · accuracy 92.4% · texture coverage 92%
 UI             "AI preview ready" card beside the manual one · 0 console errors
@@ -563,7 +563,10 @@ unit tests     prompt/empty seed, AI mask pipeline and worker route (5 passed)
 
 SAM masks are larger than the landmark-seeded GrabCut masks (it keeps burn
 tissue the manual mask may drop), which is why the flagged fraction is lower on
-the AI mesh. Both are heuristic and neither is a validated 3D accuracy metric.
+the AI mesh. The mask is SAM's proposal cleaned by morphology: border-connected
+background is dropped and enclosed holes are refilled. Constraining it to the
+colour seed was measured and rejected (it cut real hand pixels). Both are
+heuristic and neither is a validated 3D accuracy metric.
 
 Hand-shaped subjects are inflated with the same anatomical depth cap as the
 manual path (half-thickness ≤ 7.5% of the long axis, i.e. ~15% total). On

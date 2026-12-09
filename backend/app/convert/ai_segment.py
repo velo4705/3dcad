@@ -106,6 +106,37 @@ def sam_prompt(
     return box, points, point_labels
 
 
+def refine_sam_mask(mask: np.ndarray, image_bgr: np.ndarray) -> np.ndarray:
+    """Clean a raw SAM mask into a usable hand silhouette.
+
+    Close speckle, drop border-connected background, refill enclosed holes
+    (blisters, shading) and keep the largest component. The mask is otherwise
+    left as the AI proposed it: constraining it to the colour seed was measured
+    to cut real hand pixels and lower agreement with the manual mask.
+    """
+    from app.convert.hand_silhouette import (
+        fill_enclosed_holes,
+        remove_border_background,
+    )
+
+    refined = cv2.morphologyEx(
+        mask.astype(np.uint8),
+        cv2.MORPH_CLOSE,
+        cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)),
+    )
+    # SAM can include the scene around the hand; drop background-coloured
+    # regions connected to the frame border, exactly like the manual path.
+    refined = remove_border_background(refined, image_bgr)
+    refined = fill_enclosed_holes(refined)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(refined, 8)
+    if count <= 1:
+        raise ValueError("SAM returned an empty hand mask")
+    largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    if int(stats[largest, cv2.CC_STAT_AREA]) < 0.01 * refined.size:
+        raise ValueError("SAM hand mask is too small")
+    return (labels == largest).astype(np.uint8)
+
+
 def segment_with_sam(image_bgr: np.ndarray) -> np.ndarray:
     """Return a 0/1 uint8 hand mask proposed by SAM from a colour seed."""
     from app.convert.hand_silhouette import hand_tissue_seed
@@ -129,13 +160,4 @@ def segment_with_sam(image_bgr: np.ndarray) -> np.ndarray:
     if not plausible:
         raise ValueError("SAM returned no plausible hand mask")
     best = max(plausible, key=lambda index: float(scores[index]))
-    mask = masks[best].astype(np.uint8)
-    mask = cv2.morphologyEx(
-        mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    )
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
-    if count <= 1:
-        raise ValueError("SAM returned an empty hand mask")
-    largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
-    # Same 0/1 uint8 contract as the other segmenters (bool breaks `1 - mask`).
-    return (labels == largest).astype(np.uint8)
+    return refine_sam_mask(masks[best], image_bgr)
