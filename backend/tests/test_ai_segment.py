@@ -83,10 +83,14 @@ def test_worker_ai_route_returns_a_glb(monkeypatch: pytest.MonkeyPatch) -> None:
     response = client.post(
         "/hand/ai/reconstruct",
         files=[("files", ("hand.jpg", content, "image/jpeg"))],
-        data={"detail": "draft", "target_length_mm": "180"},
+        data={"detail": "draft", "target_length_mm": "180", "cleanup": "true"},
     )
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "completed"
     assert body["hand"]["analysis_mode"] == "ai"
     assert body["artifacts_base64"]["glb"]
+    # Blender is optional: auto uses it when installed, otherwise Trimesh.
+    assert body["cleanup"] is not None
+    assert body["cleanup"].get("error") is None
+    assert body["cleanup"]["engine"] in {"trimesh", "blender"}

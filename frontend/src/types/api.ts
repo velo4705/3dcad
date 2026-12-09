@@ -279,6 +279,13 @@ export interface HandReconstructionResult {
   watertight: boolean
   faces: number
   vertices: number
+  cleanup?: {
+    engine?: string
+    watertight?: boolean
+    faces?: number
+    vertices?: number
+    error?: string
+  } | null
   hand: {
     engine: string
     detail: string

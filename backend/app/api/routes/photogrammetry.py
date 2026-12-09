@@ -71,6 +71,8 @@ async def hand_reconstruct(
     detail: str = Form("balanced"),
     target_length_mm: float = Form(180.0, gt=20, le=500),
     forearm_mm: float = Form(120.0, ge=0, le=500),
+    cleanup: bool = Form(False),
+    cleanup_engine: str = Form("auto"),
 ) -> dict:
     upload_files: list[tuple[str, tuple[str, bytes, str]]] = []
     for index, upload in enumerate(files):
@@ -86,6 +88,8 @@ async def hand_reconstruct(
                     "detail": detail,
                     "target_length_mm": str(target_length_mm),
                     "forearm_mm": str(forearm_mm),
+                    "cleanup": "true" if cleanup else "false",
+                    "cleanup_engine": cleanup_engine,
                 },
             )
     except httpx.HTTPError as exc:
@@ -116,6 +120,8 @@ async def hand_ai_reconstruct(
     files: list[UploadFile] = File(..., description="Hand photos"),
     detail: str = Form("balanced"),
     target_length_mm: float = Form(180.0, gt=20, le=500),
+    cleanup: bool = Form(False),
+    cleanup_engine: str = Form("auto"),
 ) -> dict:
     upload_files: list[tuple[str, tuple[str, bytes, str]]] = []
     for index, upload in enumerate(files):
@@ -130,6 +136,8 @@ async def hand_ai_reconstruct(
                 data={
                     "detail": detail,
                     "target_length_mm": str(target_length_mm),
+                    "cleanup": "true" if cleanup else "false",
+                    "cleanup_engine": cleanup_engine,
                 },
             )
     except httpx.HTTPError as exc:

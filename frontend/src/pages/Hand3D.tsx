@@ -90,6 +90,63 @@ function SampleChip({
   )
 }
 
+/** Burn triage summary shared by the manual and AI result cards. */
+function BurnTriagePanel({ hand }: { hand: HandReconstructionResult['hand'] }) {
+  const burn = hand.burn_colour
+  if (!burn) return null
+  return (
+    <>
+      <div className={`mt-3 rounded-lg border px-3 py-2.5 ${severityPanel(burn.severity)}`} role="note">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold">
+            Burn triage aid:{' '}
+            {burn.severity === 'none' ? 'no burn-like colour above the floor' : burn.severity}
+          </span>
+          <Badge tone={severityTone(burn.severity)}>colour heuristic</Badge>
+        </div>
+        <p className="mt-1 text-[11px] leading-relaxed opacity-90">
+          {hand.injury_flag === 'possible'
+            ? `${Math.round((hand.injury_roi_ratio ?? 0) * 100)}% of the hand region shows burn-like colour · ${hand.injury_area_cm2 ?? 0} cm² on the surface${
+                hand.tbsa_illustrative_percent !== undefined
+                  ? ` · ≈${hand.tbsa_illustrative_percent}% illustrative TBSA`
+                  : ''
+              }.`
+            : 'No coherent burn-like colour region passed the 2% reporting floor.'}{' '}
+          Aid for visual triage, not a diagnosis: confirm clinically.
+        </p>
+        {burn.flagged_rgb ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+            <span className="flex items-center gap-1.5">
+              <span
+                className="h-3 w-3 rounded-sm border border-black/20"
+                style={{ background: rgbCss(burn.skin_rgb) }}
+              />
+              skin
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                className="h-3 w-3 rounded-sm border border-black/20"
+                style={{ background: rgbCss(burn.flagged_rgb) }}
+              />
+              flagged
+            </span>
+            <span>
+              redness {burn.redness_delta !== undefined && burn.redness_delta > 0 ? '+' : ''}
+              {burn.redness_delta} · brightness {burn.value_ratio}×
+            </span>
+          </div>
+        ) : null}
+      </div>
+      {hand.tbsa_illustrative_percent !== undefined && hand.injury_flag === 'possible' ? (
+        <p className="mt-1 text-[11px] text-subtle">
+          ≈ {hand.tbsa_illustrative_percent}% TBSA (Lund-Browder hand = 2.5% total, 1.25% per surface) —
+          an illustrative convention applied to the measured fraction, not a clinical TBSA estimate.
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 export function Hand3D() {
   const [photos, setPhotos] = useState<Array<{ file: File; url: string }>>([])
   const [detail, setDetail] = useState('balanced')
@@ -98,6 +155,7 @@ export function Hand3D() {
   const [sample, setSample] = useState<ModelSample | null>(null)
   const [result, setResult] = useState<HandReconstructionResult | null>(null)
   const [aiMode, setAiMode] = useState(false)
+  const [cleanup, setCleanup] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const reconstruct = useHandReconstruction()
   const ai = useBurnAiAnalysis()
@@ -167,6 +225,8 @@ export function Hand3D() {
       files: photos.map((photo) => photo.file),
       detail,
       targetLengthMm: Number.parseFloat(targetLength),
+      cleanup,
+      cleanupEngine: 'auto',
     })
   }
 
@@ -186,6 +246,8 @@ export function Hand3D() {
         detail,
         targetLengthMm: Number.parseFloat(targetLength),
         forearmMm: forearmMode === 'wrist' ? 0 : 500,
+        cleanup,
+        cleanupEngine: 'auto',
       },
       {
         onSuccess: (data) => {
@@ -322,6 +384,15 @@ export function Hand3D() {
                 </label>
               </div>
             </Field>
+            <label className="flex items-center gap-2 text-xs text-ink">
+              <input
+                type="checkbox"
+                checked={cleanup}
+                onChange={(event) => setCleanup(event.target.checked)}
+                className="h-4 w-4 accent-accent"
+              />
+              Clean mesh (Blender if installed, otherwise Trimesh)
+            </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Target length" hint="Hand length (wrist to middle fingertip); forearm length when only a forearm is shown">
                 <Input type="number" min="20" max="500" step="5" value={targetLength} onChange={(event) => setTargetLength(event.target.value)} />
@@ -372,59 +443,16 @@ export function Hand3D() {
                   ) : undefined
                 }
               />
-              {result.hand.burn_colour ? (
-                <div
-                  className={`mt-3 rounded-lg border px-3 py-2.5 ${severityPanel(result.hand.burn_colour.severity)}`}
-                  role="note"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold">
-                      Burn triage aid:{' '}
-                      {result.hand.burn_colour.severity === 'none'
-                        ? 'no burn-like colour above the floor'
-                        : result.hand.burn_colour.severity}
-                    </span>
-                    <Badge tone={severityTone(result.hand.burn_colour.severity)}>
-                      colour heuristic
-                    </Badge>
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed opacity-90">
-                    {result.hand.injury_flag === 'possible'
-                      ? `${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of the hand region shows burn-like colour · ${result.hand.injury_area_cm2 ?? 0} cm² on the surface${
-                          result.hand.tbsa_illustrative_percent !== undefined
-                            ? ` · ≈${result.hand.tbsa_illustrative_percent}% illustrative TBSA`
-                            : ''
-                        }.`
-                      : 'No coherent burn-like colour region passed the 2% reporting floor.'}{' '}
-                    Aid for visual triage, not a diagnosis: confirm clinically.
-                  </p>
-                  {result.hand.burn_colour.flagged_rgb ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
-                      <span className="flex items-center gap-1.5">
-                        <span
-                          className="h-3 w-3 rounded-sm border border-black/20"
-                          style={{ background: rgbCss(result.hand.burn_colour.skin_rgb) }}
-                        />
-                        skin
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span
-                          className="h-3 w-3 rounded-sm border border-black/20"
-                          style={{ background: rgbCss(result.hand.burn_colour.flagged_rgb) }}
-                        />
-                        flagged
-                      </span>
-                      <span>
-                        redness {result.hand.burn_colour.redness_delta !== undefined && result.hand.burn_colour.redness_delta > 0 ? '+' : ''}
-                        {result.hand.burn_colour.redness_delta} · brightness {result.hand.burn_colour.value_ratio}×
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
+              <BurnTriagePanel hand={result.hand} />
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
                 <span>Watertight: {String(result.watertight)}</span>
                 <span>Faces: {result.faces}</span>
+                {result.cleanup ? (
+                  <span>
+                    Cleanup: {result.cleanup.engine ?? 'none'}
+                    {result.cleanup.error ? ` · ${result.cleanup.error}` : ''}
+                  </span>
+                ) : null}
                 <span>
                   {result.hand.subject === 'forearm'
                     ? 'Forearm only (no hand detected)'
@@ -509,14 +537,6 @@ export function Hand3D() {
                         : 'not determined'}
                 </span>
               </div>
-              {result.hand.tbsa_illustrative_percent !== undefined &&
-              result.hand.injury_flag === 'possible' ? (
-                <p className="mt-1 text-[11px] text-subtle">
-                  ≈ {result.hand.tbsa_illustrative_percent}% TBSA (Lund-Browder hand = 2.5% total,
-                  1.25% per surface) — an illustrative convention applied to the measured fraction,
-                  not a clinical TBSA estimate.
-                </p>
-              ) : null}
               <p className="mt-2 text-[11px] text-subtle">
                 {result.hand.subject === 'forearm'
                   ? `Forearm-only input · ${result.hand.detail} detail. Scale assumed from the target length.`
@@ -575,6 +595,12 @@ export function Hand3D() {
                 <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
                   <span>Watertight: {String(aiReconstruct.data.watertight)}</span>
                   <span>Faces: {aiReconstruct.data.faces}</span>
+                  {aiReconstruct.data.cleanup ? (
+                    <span>
+                      Cleanup: {aiReconstruct.data.cleanup.engine ?? 'none'}
+                      {aiReconstruct.data.cleanup.error ? ` · ${aiReconstruct.data.cleanup.error}` : ''}
+                    </span>
+                  ) : null}
                   <span>Engine: {aiReconstruct.data.hand.engine}</span>
                   <span>Accuracy: {aiReconstruct.data.hand.accuracy_percent ?? 'n/a'}%</span>
                   <span>Texture coverage: {percent(aiReconstruct.data.hand.texture_coverage)}</span>
@@ -587,13 +613,7 @@ export function Hand3D() {
                     Flagged area: {aiReconstruct.data.hand.injury_area_cm2 ?? 'n/a'} cm²
                   </span>
                 </div>
-                {aiReconstruct.data.hand.tbsa_illustrative_percent !== undefined &&
-                aiReconstruct.data.hand.injury_flag === 'possible' ? (
-                  <p className="mt-1 text-[11px] text-subtle">
-                    ≈ {aiReconstruct.data.hand.tbsa_illustrative_percent}% TBSA (Lund-Browder
-                    convention, illustrative only)
-                  </p>
-                ) : null}
+                <BurnTriagePanel hand={aiReconstruct.data.hand} />
                 <p className="mt-2 text-[11px] text-subtle">
                   AI segmentation (SAM) from a colour seed · scale assumed from the target length ·
                   the same photo is the texture · not a validated 3D accuracy metric.

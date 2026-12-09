@@ -565,6 +565,12 @@ SAM masks are larger than the landmark-seeded GrabCut masks (it keeps burn
 tissue the manual mask may drop), which is why the flagged fraction is lower on
 the AI mesh. Both are heuristic and neither is a validated 3D accuracy metric.
 
+Both hand reconstruction endpoints also accept the optional mesh cleanup used
+by photogrammetry (`cleanup=true`, `cleanup_engine=auto|blender|trimesh`).
+Blender is used when it is installed; otherwise Trimesh. Verified here with the
+Trimesh fallback (`engine: trimesh`, watertight, 94,464 faces). Blender is not
+installed in this environment, so the Blender branch itself is unverified.
+
 ### Forearm read from the photo
 
 The forearm is no longer a synthetic capsule. The GrabCut seed corridor is

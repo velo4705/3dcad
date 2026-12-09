@@ -281,6 +281,16 @@ def _apply_crop_to_mask(mask: np.ndarray, crop: tuple[float, float, float, float
     return masked
 
 
+def _maybe_cleanup(glb: bytes, cleanup: bool, engine: str) -> tuple[bytes, dict | None]:
+    """Run optional mesh cleanup; Blender is used when it is installed."""
+    if not cleanup:
+        return glb, None
+    try:
+        return cleanup_glb(glb, engine=engine)
+    except Exception as exc:  # noqa: BLE001 - subprocess and trimesh errors vary
+        return glb, {"engine": engine, "error": str(exc)}
+
+
 app = FastAPI(title="3DSculpt photogrammetry worker")
 
 
@@ -313,6 +323,8 @@ async def hand_reconstruct(
     detail: str = Form("balanced", description="draft, balanced or ultra"),
     target_length_mm: float = Form(180.0, gt=20, le=500),
     forearm_mm: float = Form(120.0, ge=0, le=500),
+    cleanup: bool = Form(False, description="Run mesh cleanup before export"),
+    cleanup_engine: str = Form("auto", description="auto, blender or trimesh"),
 ) -> dict:
     images: list[np.ndarray] = []
     for upload in files:
@@ -339,13 +351,15 @@ async def hand_reconstruct(
         return {"error": str(exc)}
     buffer = io.BytesIO()
     mesh.export(buffer, file_type="glb")
+    glb, cleanup_meta = _maybe_cleanup(buffer.getvalue(), cleanup, cleanup_engine)
     return {
         "status": "completed",
         "watertight": bool(mesh.is_watertight),
         "faces": int(len(mesh.faces)),
         "vertices": int(len(mesh.vertices)),
         "hand": meta,
-        "artifacts_base64": {"glb": base64.b64encode(buffer.getvalue()).decode("ascii")},
+        "cleanup": cleanup_meta,
+        "artifacts_base64": {"glb": base64.b64encode(glb).decode("ascii")},
     }
 
 
@@ -368,6 +382,8 @@ async def hand_ai_reconstruct(
     files: list[UploadFile] = File(..., description="Hand photos"),
     detail: str = Form("balanced", description="draft, balanced or ultra"),
     target_length_mm: float = Form(180.0, gt=20, le=500),
+    cleanup: bool = Form(False, description="Run mesh cleanup before export"),
+    cleanup_engine: str = Form("auto", description="auto, blender or trimesh"),
 ) -> dict:
     images: list[np.ndarray] = []
     for upload in files:
@@ -393,13 +409,15 @@ async def hand_ai_reconstruct(
         return {"error": str(exc)}
     buffer = io.BytesIO()
     mesh.export(buffer, file_type="glb")
+    glb, cleanup_meta = _maybe_cleanup(buffer.getvalue(), cleanup, cleanup_engine)
     return {
         "status": "completed",
         "watertight": bool(mesh.is_watertight),
         "faces": int(len(mesh.faces)),
         "vertices": int(len(mesh.vertices)),
         "hand": meta,
-        "artifacts_base64": {"glb": base64.b64encode(buffer.getvalue()).decode("ascii")},
+        "cleanup": cleanup_meta,
+        "artifacts_base64": {"glb": base64.b64encode(glb).decode("ascii")},
     }
 
 

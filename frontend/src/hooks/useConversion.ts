@@ -104,12 +104,16 @@ export function useHandReconstruction() {
       detail: string
       targetLengthMm: number
       forearmMm: number
+      cleanup?: boolean
+      cleanupEngine?: string
     }) => {
       const form = new FormData()
       input.files.forEach((file) => form.append('files', file))
       form.append('detail', input.detail)
       form.append('target_length_mm', String(input.targetLengthMm))
       form.append('forearm_mm', String(input.forearmMm))
+      form.append('cleanup', String(input.cleanup ?? false))
+      form.append('cleanup_engine', input.cleanupEngine ?? 'auto')
       return api.postForm<HandReconstructionResult>('/photogrammetry/hand/reconstruct', form)
     },
   })
@@ -121,11 +125,15 @@ export function useHandAiReconstruction() {
       files: File[]
       detail: string
       targetLengthMm: number
+      cleanup?: boolean
+      cleanupEngine?: string
     }) => {
       const form = new FormData()
       input.files.forEach((file) => form.append('files', file))
       form.append('detail', input.detail)
       form.append('target_length_mm', String(input.targetLengthMm))
+      form.append('cleanup', String(input.cleanup ?? false))
+      form.append('cleanup_engine', input.cleanupEngine ?? 'auto')
       return api.postForm<HandReconstructionResult>('/photogrammetry/hand/ai/reconstruct', form)
     },
   })
