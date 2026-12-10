@@ -458,7 +458,7 @@ export function Hand3D() {
               hint={
                 aiReconstructReady
                   ? aiConfigured
-                    ? 'Manual colour analysis, plus AI reconstruction (SAM) and a MedGemma second opinion'
+                    ? 'Manual colour analysis, plus AI reconstruction (SAM) and a MedGemma second opinion. CPU-heavy: expect 1–3 minutes and high CPU use.'
                     : 'Manual colour analysis plus AI reconstruction (SAM); set AI_VISION_MODEL to add a burn second opinion'
                   : 'Manual colour analysis; AI reconstruction needs the SAM runtime in the worker'
               }
