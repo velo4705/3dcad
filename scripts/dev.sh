@@ -22,7 +22,9 @@ READY_TIMEOUT="${READY_TIMEOUT:-60}"
 mkdir -p "$LOG_DIR"
 
 # On Nix the venv's native modules need libstdc++/zlib/libglvnd on the loader
-# path. Respect an explicitly configured value; otherwise discover 64-bit ones.
+# path. Always prepend the discovered 64-bit ones: a pre-existing value (from a
+# shell profile or another tool) usually lacks them, which breaks the worker
+# and backend while the Node frontend still starts.
 elf64() {
   [[ -f "$1" ]] && [[ "$(od -An -t u1 -j 4 -N 1 "$1" | tr -d ' ')" == "2" ]]
 }
@@ -48,12 +50,10 @@ pick_lib() {
   echo ""
 }
 
-if [[ -z "${LD_LIBRARY_PATH:-}" ]]; then
-  gcc_lib="$(pick_gcc_lib)"
-  zlib_lib="$(pick_lib '*-zlib-*' 'libz.so.1')"
-  glvnd_lib="$(pick_lib '*-libglvnd-*' 'libGL.so.1')"
-  export LD_LIBRARY_PATH="${gcc_lib}:${zlib_lib}:${glvnd_lib}"
-fi
+gcc_lib="$(pick_gcc_lib)"
+zlib_lib="$(pick_lib '*-zlib-*' 'libz.so.1')"
+glvnd_lib="$(pick_lib '*-libglvnd-*' 'libGL.so.1')"
+export LD_LIBRARY_PATH="${gcc_lib}:${zlib_lib}:${glvnd_lib}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 pid_file() { echo "$RUN_DIR/$1.pid"; }
 log_file() { echo "$LOG_DIR/$1.log"; }
