@@ -27,9 +27,15 @@ import trimesh
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
 from app.convert.camera_pose import orbit_pose
-from app.convert.hand_service import ensure_model, reconstruct_hand, reconstruct_hand_ai
+from app.convert.hand_service import (
+    ensure_model,
+    reconstruct_hand,
+    reconstruct_hand_ai,
+    reconstruct_hand_panorama,
+)
 from app.convert.hand_video import reconstruct_hand_video
 from app.convert.mesh_cleanup import cleanup_glb
+from app.convert.model_import import import_model
 from app.convert.object_photo import reconstruct_object
 from app.convert.photogrammetry_sfm import reconstruct_known_poses
 
@@ -422,6 +428,64 @@ async def hand_ai_reconstruct(
         "hand": meta,
         "cleanup": cleanup_meta,
         "artifacts_base64": {"glb": base64.b64encode(glb).decode("ascii")},
+    }
+
+
+@app.post("/hand/import")
+async def hand_model_import(
+    file: UploadFile = File(..., description="3D hand model (GLB, GLTF, OBJ, PLY, STL, OFF)"),
+    unit_scale_mm: float = Form(1.0, gt=0, le=100000),
+) -> dict:
+    try:
+        mesh, meta = import_model(
+            await file.read(),
+            file.filename or "model.glb",
+            unit_scale_mm=unit_scale_mm,
+        )
+    except (ValueError, RuntimeError) as exc:
+        return {"error": str(exc)}
+    buffer = io.BytesIO()
+    mesh.export(buffer, file_type="glb")
+    return {
+        "status": "completed",
+        "watertight": bool(mesh.is_watertight),
+        "faces": int(len(mesh.faces)),
+        "vertices": int(len(mesh.vertices)),
+        "hand": meta,
+        "artifacts_base64": {"glb": base64.b64encode(buffer.getvalue()).decode("ascii")},
+    }
+
+
+@app.post("/hand/panorama/reconstruct")
+async def hand_panorama_reconstruct(
+    file: UploadFile = File(..., description="Panoramic hand photo"),
+    detail: str = Form("balanced", description="draft, balanced or ultra"),
+    target_length_mm: float = Form(180.0, gt=20, le=500),
+    forearm_mm: float = Form(0.0, ge=0, le=500),
+) -> dict:
+    decoded = cv2.imdecode(
+        np.frombuffer(await file.read(), np.uint8), cv2.IMREAD_COLOR
+    )
+    if decoded is None:
+        return {"error": "could not decode the panorama image"}
+    try:
+        mesh, meta = reconstruct_hand_panorama(
+            decoded,
+            detail=detail,
+            target_length_mm=target_length_mm,
+            forearm_mm=forearm_mm,
+        )
+    except (ValueError, RuntimeError) as exc:
+        return {"error": str(exc)}
+    buffer = io.BytesIO()
+    mesh.export(buffer, file_type="glb")
+    return {
+        "status": "completed",
+        "watertight": bool(mesh.is_watertight),
+        "faces": int(len(mesh.faces)),
+        "vertices": int(len(mesh.vertices)),
+        "hand": meta,
+        "artifacts_base64": {"glb": base64.b64encode(buffer.getvalue()).decode("ascii")},
     }
 
 

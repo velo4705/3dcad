@@ -139,6 +139,38 @@ export function useHandAiReconstruction() {
   })
 }
 
+export function useModelImport() {
+  return useMutation({
+    mutationFn: (input: { file: File; unitScaleMm: number }) => {
+      const form = new FormData()
+      form.append('file', input.file)
+      form.append('unit_scale_mm', String(input.unitScaleMm))
+      return api.postForm<HandReconstructionResult>('/photogrammetry/hand/import', form)
+    },
+  })
+}
+
+export function usePanoramaReconstruction() {
+  return useMutation({
+    mutationFn: (input: {
+      file: File
+      detail: string
+      targetLengthMm: number
+      forearmMm: number
+    }) => {
+      const form = new FormData()
+      form.append('file', input.file)
+      form.append('detail', input.detail)
+      form.append('target_length_mm', String(input.targetLengthMm))
+      form.append('forearm_mm', String(input.forearmMm))
+      return api.postForm<HandReconstructionResult>(
+        '/photogrammetry/hand/panorama/reconstruct',
+        form,
+      )
+    },
+  })
+}
+
 export function useBurnAiAnalysis() {
   return useMutation({
     mutationFn: (input: { file: File; manual: Record<string, unknown> }) => {

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Hand, ImagePlus, Loader2, X } from 'lucide-react'
+import { Box, Hand, ImagePlus, Loader2, X } from 'lucide-react'
 import { PageHeader } from '../components/common/PageHeader'
 import { DemoBanner } from '../components/common/DemoBanner'
 import { SectionCard } from '../components/common/SectionCard'
@@ -11,7 +11,13 @@ import { ErrorState } from '../components/ui/error-state'
 import { Field, Input } from '../components/ui/input'
 import { Select } from '../components/ui/select'
 import { api, describeError } from '../lib/api'
-import { useHandReconstruction, useBurnAiAnalysis, useHandAiReconstruction } from '../hooks/useConversion'
+import {
+  useBurnAiAnalysis,
+  useHandAiReconstruction,
+  useHandReconstruction,
+  useModelImport,
+  usePanoramaReconstruction,
+} from '../hooks/useConversion'
 import type { BurnAiStatus, HandReconstructionResult } from '../types/api'
 
 function rgbHsv(rgb: number[]): [number, number, number] {
@@ -40,6 +46,14 @@ function percent(value?: number): string {
 
 function rgbCss(values?: number[]): string {
   return values?.length === 3 ? `rgb(${values.map((v) => Math.round(v)).join(' ')})` : 'transparent'
+}
+
+const MODEL_SUFFIXES = ['.glb', '.gltf', '.obj', '.ply', '.stl', '.off']
+
+function isModelFile(file: File | null): boolean {
+  if (!file) return false
+  const name = file.name.toLowerCase()
+  return MODEL_SUFFIXES.some((suffix) => name.endsWith(suffix))
 }
 
 function severityTone(severity?: string): 'ok' | 'neutral' | 'warn' | 'danger' {
@@ -156,8 +170,15 @@ export function Hand3D() {
   const [result, setResult] = useState<HandReconstructionResult | null>(null)
   const [aiMode, setAiMode] = useState(false)
   const [cleanup, setCleanup] = useState(false)
+  const [inputMode, setInputMode] = useState<'photos' | '3d'>('photos')
+  const [input3dFile, setInput3dFile] = useState<File | null>(null)
+  const [unitScale, setUnitScale] = useState('1')
+  const [input3dResult, setInput3dResult] = useState<HandReconstructionResult | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const input3dRef = useRef<HTMLInputElement>(null)
   const reconstruct = useHandReconstruction()
+  const modelImport = useModelImport()
+  const panorama = usePanoramaReconstruction()
   const ai = useBurnAiAnalysis()
   const aiReconstruct = useHandAiReconstruction()
   const aiStatus = useQuery({
@@ -237,6 +258,27 @@ export function Hand3D() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (inputMode === '3d') {
+      if (!input3dFile) return
+      setInput3dResult(null)
+      if (isModelFile(input3dFile)) {
+        modelImport.mutate(
+          { file: input3dFile, unitScaleMm: Number.parseFloat(unitScale) },
+          { onSuccess: setInput3dResult },
+        )
+      } else {
+        panorama.mutate(
+          {
+            file: input3dFile,
+            detail,
+            targetLengthMm: Number.parseFloat(targetLength),
+            forearmMm: forearmMode === 'wrist' ? 0 : 500,
+          },
+          { onSuccess: setInput3dResult },
+        )
+      }
+      return
+    }
     if (!photos.length) return
     ai.reset()
     aiReconstruct.reset()
@@ -306,41 +348,103 @@ export function Hand3D() {
             </div>
           ) : null}
           <form onSubmit={submit} className="space-y-4">
-            <input
-              ref={inputRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="sr-only"
-              onChange={(event) => addPhotos(event.target.files)}
-            />
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60"
-            >
-              <ImagePlus className="h-6 w-6 text-accent" />
-              <span className="text-sm text-ink">Choose hand or forearm photos</span>
-              <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 2–5 images</span>
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button
+                type="button"
+                variant={inputMode === 'photos' ? 'primary' : 'outline'}
+                onClick={() => setInputMode('photos')}
+              >
+                <ImagePlus className="h-4 w-4" /> 2D photos
+              </Button>
+              <Button
+                type="button"
+                variant={inputMode === '3d' ? 'primary' : 'outline'}
+                onClick={() => setInputMode('3d')}
+              >
+                <Box className="h-4 w-4" /> 3D input
+              </Button>
+            </div>
 
-            {photos.length ? (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {photos.map((photo, index) => (
-                  <div key={photo.url} className="relative rounded-lg border border-line bg-surface/50 p-2">
-                    <img src={photo.url} alt={`Hand view ${index + 1}`} className="h-20 w-full rounded object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => removePhoto(index)}
-                      aria-label={`Remove hand view ${index + 1}`}
-                      className="absolute right-1 top-1 rounded bg-canvas/80 p-1 text-subtle hover:text-danger"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
+            {inputMode === 'photos' ? (
+              <>
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="sr-only"
+                  onChange={(event) => addPhotos(event.target.files)}
+                />
+                <button
+                  type="button"
+                  onClick={() => inputRef.current?.click()}
+                  className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60"
+                >
+                  <ImagePlus className="h-6 w-6 text-accent" />
+                  <span className="text-sm text-ink">Choose hand or forearm photos</span>
+                  <span className="text-[11px] text-subtle">JPG, PNG or WEBP · 2–5 images</span>
+                </button>
+
+                {photos.length ? (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {photos.map((photo, index) => (
+                      <div key={photo.url} className="relative rounded-lg border border-line bg-surface/50 p-2">
+                        <img src={photo.url} alt={`Hand view ${index + 1}`} className="h-20 w-full rounded object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => removePhoto(index)}
+                          aria-label={`Remove hand view ${index + 1}`}
+                          className="absolute right-1 top-1 rounded bg-canvas/80 p-1 text-subtle hover:text-danger"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            ) : null}
+                ) : null}
+              </>
+            ) : (
+              <>
+                <input
+                  ref={input3dRef}
+                  type="file"
+                  accept=".glb,.gltf,.obj,.ply,.stl,.off,image/*"
+                  className="sr-only"
+                  onChange={(event) => {
+                    setInput3dFile(event.target.files?.[0] ?? null)
+                    setInput3dResult(null)
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => input3dRef.current?.click()}
+                  className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-line-strong bg-surface/40 p-6 text-center transition-colors hover:border-accent/60"
+                >
+                  <Box className="h-6 w-6 text-accent" />
+                  <span className="text-sm text-ink">Choose a 3D model or panorama photo</span>
+                  <span className="text-[11px] text-subtle">
+                    GLB, GLTF, OBJ, PLY, STL, OFF · or a JPG/PNG/WEBP panorama
+                  </span>
+                </button>
+                {input3dFile ? (
+                  <span className="font-mono text-[11px] text-muted">{input3dFile.name}</span>
+                ) : null}
+                {isModelFile(input3dFile) ? (
+                  <Field
+                    label="Model unit scale"
+                    hint="Millimetres per model unit; Meshroom often exports metres, so use 1000"
+                  >
+                    <Input
+                      type="number"
+                      min="0.001"
+                      step="any"
+                      value={unitScale}
+                      onChange={(event) => setUnitScale(event.target.value)}
+                    />
+                  </Field>
+                ) : null}
+              </>
+            )}
 
             <Field label="Mesh detail" hint="Higher detail increases subdivisions">
               <Select value={detail} onChange={(event) => setDetail(event.target.value)}>
@@ -415,10 +519,24 @@ export function Hand3D() {
 
             <Button
               type="submit"
-              disabled={!photos.length || pending || status.isError}
+              disabled={
+                inputMode === '3d'
+                  ? !input3dFile || modelImport.isPending || panorama.isPending || status.isError
+                  : !photos.length || pending || status.isError
+              }
             >
-              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hand className="h-4 w-4" />}
-              {pending ? 'Building hand…' : 'Generate 3D hand'}
+              {pending || modelImport.isPending || panorama.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Hand className="h-4 w-4" />
+              )}
+              {inputMode === '3d'
+                ? modelImport.isPending || panorama.isPending
+                  ? 'Processing 3D input…'
+                  : 'Generate from 3D input'
+                : pending
+                  ? 'Building hand…'
+                  : 'Generate 3D hand'}
             </Button>
           </form>
         </SectionCard>
@@ -432,6 +550,7 @@ export function Hand3D() {
             <>
               <GeneratedModel
                 url={modelUrl}
+                note="Reconstructed from photographed pixels · heuristic, not a validated 3D or medical model"
                 onSample={setSample}
                 overlay={
                   sample ? (
@@ -590,6 +709,7 @@ export function Hand3D() {
               <>
                 <GeneratedModel
                   className="h-[300px] md:h-[340px]"
+                  note="AI-segmented (SAM) from the photo · heuristic, not a validated 3D or medical model"
                   url={`data:model/gltf-binary;base64,${aiReconstruct.data.artifacts_base64.glb}`}
                 />
                 <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
@@ -662,6 +782,76 @@ export function Hand3D() {
           </SectionCard>
         ) : null}
       </div>
+
+      {inputMode === '3d' ? (
+        <SectionCard
+          className="xl:col-start-2"
+          title="3D input result"
+          description="Imported 3D model, or the hand found in a panorama"
+          action={
+            modelImport.isPending || panorama.isPending ? (
+              <Badge tone="accent" dot>processing…</Badge>
+            ) : input3dResult ? (
+              <Badge tone="ok" dot>Preview ready</Badge>
+            ) : modelImport.error || panorama.error ? (
+              <Badge tone="danger" dot>failed</Badge>
+            ) : undefined
+          }
+        >
+          {modelImport.isPending || panorama.isPending ? (
+            <div className="flex h-[300px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Reading the 3D input…
+            </div>
+          ) : modelImport.error || panorama.error ? (
+            <ErrorState
+              title="3D input failed"
+              message={describeError(modelImport.error ?? panorama.error)}
+              onRetry={() => {
+                modelImport.reset()
+                panorama.reset()
+              }}
+            />
+          ) : input3dResult ? (
+            <>
+              <GeneratedModel
+                className="h-[300px] md:h-[340px]"
+                note="Imported or panorama-derived 3D · units assumed millimetres unless set"
+                url={`data:model/gltf-binary;base64,${input3dResult.artifacts_base64.glb}`}
+              />
+              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
+                <span>Watertight: {String(input3dResult.watertight)}</span>
+                <span>Faces: {input3dResult.faces}</span>
+                <span>Source: {input3dResult.hand.source ?? 'uploaded-3d'}</span>
+                {input3dResult.hand.source_format ? (
+                  <span>Format: {input3dResult.hand.source_format}</span>
+                ) : null}
+                {input3dResult.hand.extents_mm ? (
+                  <span>Extents: {input3dResult.hand.extents_mm.join(' × ')} mm</span>
+                ) : null}
+                {input3dResult.hand.unit_scale_mm !== undefined ? (
+                  <span>Unit scale: {input3dResult.hand.unit_scale_mm}×</span>
+                ) : null}
+                {typeof input3dResult.hand.accuracy_percent === 'number' ? (
+                  <span>Accuracy: {input3dResult.hand.accuracy_percent}%</span>
+                ) : null}
+                {input3dResult.hand.panorama ? (
+                  <span>
+                    Panorama: {input3dResult.hand.panorama.tiles_scanned} tiles · hand at x=
+                    {input3dResult.hand.panorama.tile_offset_px}px · detection{' '}
+                    {Math.round(input3dResult.hand.panorama.detection_score * 100)}%
+                  </span>
+                ) : null}
+              </div>
+              <BurnTriagePanel hand={input3dResult.hand} />
+              <p className="mt-2 text-[11px] text-subtle">{input3dResult.hand.side_note}</p>
+            </>
+          ) : (
+            <div className="flex h-[300px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
+              Choose a 3D model or panorama and generate.
+            </div>
+          )}
+        </SectionCard>
+      ) : null}
     </div>
   )
 }

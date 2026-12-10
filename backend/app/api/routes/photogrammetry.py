@@ -150,6 +150,66 @@ async def hand_ai_reconstruct(
     return body
 
 
+@router.post("/hand/import")
+async def hand_import(
+    file: UploadFile = File(..., description="3D hand model"),
+    unit_scale_mm: float = Form(1.0, gt=0),
+) -> dict:
+    upload = (
+        file.filename or "model.glb",
+        await file.read(),
+        file.content_type or "application/octet-stream",
+    )
+    try:
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            response = await client.post(
+                f"{settings.photogrammetry_worker_url}/hand/import",
+                files={"file": upload},
+                data={"unit_scale_mm": str(unit_scale_mm)},
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail=f"hand worker failed: {exc}") from exc
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail=response.text[:300])
+    body = response.json()
+    if "error" in body:
+        raise HTTPException(status_code=400, detail=body["error"])
+    return body
+
+
+@router.post("/hand/panorama/reconstruct")
+async def hand_panorama_reconstruct(
+    file: UploadFile = File(..., description="Panoramic hand photo"),
+    detail: str = Form("balanced"),
+    target_length_mm: float = Form(180.0, gt=20, le=500),
+    forearm_mm: float = Form(0.0, ge=0, le=500),
+) -> dict:
+    upload = (
+        file.filename or "panorama.jpg",
+        await file.read(),
+        file.content_type or "image/jpeg",
+    )
+    try:
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            response = await client.post(
+                f"{settings.photogrammetry_worker_url}/hand/panorama/reconstruct",
+                files={"file": upload},
+                data={
+                    "detail": detail,
+                    "target_length_mm": str(target_length_mm),
+                    "forearm_mm": str(forearm_mm),
+                },
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail=f"hand worker failed: {exc}") from exc
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail=response.text[:300])
+    body = response.json()
+    if "error" in body:
+        raise HTTPException(status_code=400, detail=body["error"])
+    return body
+
+
 @router.get("/jobs/{job_id}")
 def job_status(job_id: str) -> dict:
     try:

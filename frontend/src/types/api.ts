@@ -354,6 +354,18 @@ export interface HandReconstructionResult {
     tbsa_note?: string
     source_image?: number
     source?: string
+    source_format?: string
+    unit_scale_mm?: number
+    extents_mm?: number[]
+    volume_mm3?: number
+    texture_size?: [number, number]
+    uv_padding_px?: number
+    panorama?: {
+      tiles_scanned: number
+      tile_offset_px: number
+      tile_size_px: number[]
+      detection_score: number
+    }
     video_frames_analysed?: number
     video_hand_detections?: number
     sweep_best_frame_area?: number

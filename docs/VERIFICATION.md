@@ -574,6 +574,23 @@ manual path (half-thickness ≤ 7.5% of the long axis, i.e. ~15% total). On
 27.0 mm deep, removing the balloon look; true forearms keep the width-based
 estimate. `thickness_mm` reports the effective capped value.
 
+### 3D input sub-section (imported models and panoramas)
+
+Hand 3D also accepts 3D input. A 3D model file (GLB/GLTF/OBJ/PLY/STL/OFF) is
+loaded with trimesh, re-exported as one GLB and triaged over its own texture
+when it has one. A panorama image is sliced into overlapping tiles and the
+strongest hand detection is reconstructed normally.
+
+```text
+model import   hand GLB → watertight · 92,776 faces · extents 134.52 × 186.54 × 27 mm
+               unit scale 1× · source uploaded-3d
+panorama       synthetic 2000×700 panorama, hand at x=950 →
+               4 tiles · hand at x=913 px · detection 99% · accuracy 95.9%
+UI             3D input toggle → model result and panorama result · 0 console errors
+unit tests     import units/rejections, textured triage, tile coverage,
+               panorama tile selection, worker import route (6 passed)
+```
+
 Both hand reconstruction endpoints also accept the optional mesh cleanup used
 by photogrammetry (`cleanup=true`, `cleanup_engine=auto|blender|trimesh`).
 Blender is located via `BLENDER_BIN`, `PATH`, or the usual NixOS profile paths,

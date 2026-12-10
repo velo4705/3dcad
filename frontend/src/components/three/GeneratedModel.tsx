@@ -72,6 +72,8 @@ export interface GeneratedModelProps {
   onSample?: (sample: ModelSample | null) => void
   /** Rendered in the viewer's bottom bar, between the hint chips. */
   overlay?: ReactNode
+  /** Short honesty note shown over the viewer. */
+  note?: string
 }
 
 interface ViewerBoundaryProps {
@@ -195,7 +197,15 @@ function GeneratedMesh({
 }
 
 export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelProps>(
-  function GeneratedModel({ url, depthMm, baseDepthMm, className, onSample, overlay }, ref) {
+  function GeneratedModel({
+    url,
+    depthMm,
+    baseDepthMm,
+    className,
+    onSample,
+    overlay,
+    note = 'Generated from source drawing coordinates · not engineering-validated',
+  }, ref) {
     const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null)
     const [retryKey, setRetryKey] = useState(0)
     const [frontView, setFrontView] = useState(false)
@@ -286,7 +296,7 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
         <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3">
           <div className="flex max-w-[78%] items-center gap-2 rounded-md border border-warn/30 bg-canvas/85 px-2.5 py-1.5 text-[10px] font-medium leading-snug text-warn backdrop-blur-sm">
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
-            Generated from source drawing coordinates · not engineering-validated
+            {note}
           </div>
           <div className="pointer-events-auto flex items-center gap-2">
             <button

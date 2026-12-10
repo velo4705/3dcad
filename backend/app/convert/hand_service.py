@@ -198,6 +198,48 @@ def reconstruct_forearm(
     )
 
 
+def reconstruct_hand_panorama(
+    image: np.ndarray,
+    *,
+    detail: str = "balanced",
+    target_length_mm: float = 180.0,
+    forearm_mm: float = 0.0,
+) -> tuple[trimesh.Trimesh, dict]:
+    """Pick the strongest hand view from a panorama and reconstruct it.
+
+    A panorama is just a very wide photo; the hand may sit anywhere in it.
+    Overlapping square-ish tiles are scanned for the strongest detection and
+    only that tile is reconstructed, so the result is a normal photo-volume
+    hand labelled with where it came from.
+    """
+    from app.convert.panorama import panorama_tiles
+
+    source = _as_bgr(image)
+    tiles = panorama_tiles(source)
+    best: tuple[int, np.ndarray, float] | None = None
+    for offset, tile in tiles:
+        for hand in detect_hands(tile):
+            score = float(hand.get("score", 0.0))
+            if best is None or score > best[2]:
+                best = (offset, tile, score)
+    if best is None:
+        raise ValueError("no hand detected in the panorama")
+    mesh, meta = reconstruct_hand(
+        [best[1]],
+        detail=detail,
+        target_length_mm=target_length_mm,
+        forearm_mm=forearm_mm,
+    )
+    meta["source"] = "panorama"
+    meta["panorama"] = {
+        "tiles_scanned": len(tiles),
+        "tile_offset_px": best[0],
+        "tile_size_px": [int(best[1].shape[1]), int(best[1].shape[0])],
+        "detection_score": round(best[2], 4),
+    }
+    return mesh, meta
+
+
 def reconstruct_hand_ai(
     images: list[np.ndarray],
     *,

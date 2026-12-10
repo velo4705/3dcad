@@ -1,0 +1,164 @@
+"""Import 3D hand models produced elsewhere (Meshroom, scanners, panorama rigs).
+
+The workspace usually builds a mesh from photos. This path accepts an existing
+3D file instead, validates it, re-exports a single GLB for the viewer, and -
+when the model carries a texture - runs the same burn triage used for photos
+over the model's own texture and UVs.
+"""
+
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import cv2
+import numpy as np
+import trimesh
+from trimesh.visual.texture import TextureVisuals
+
+from app.convert.hand_texture import (
+    HAND_TBSA_REFERENCE_PERCENT,
+    burn_colour_stats,
+    injury_area_metrics,
+    injury_mask,
+)
+
+SUPPORTED_SUFFIXES = {".glb", ".gltf", ".obj", ".ply", ".stl", ".off"}
+
+
+def load_model(data: bytes, filename: str) -> trimesh.Trimesh:
+    """Load one uploaded 3D file into a single mesh."""
+    suffix = Path(filename).suffix.lower()
+    if suffix not in SUPPORTED_SUFFIXES:
+        supported = ", ".join(sorted(SUPPORTED_SUFFIXES))
+        raise ValueError(f"unsupported 3D format {suffix or '(none)'}; use {supported}")
+    if not data:
+        raise ValueError("the uploaded model is empty")
+    try:
+        loaded = trimesh.load(
+            io.BytesIO(data),
+            file_type=suffix.lstrip("."),
+            force="mesh",
+            process=True,
+        )
+    except Exception as exc:  # noqa: BLE001 - trimesh raises several types
+        raise ValueError(f"could not read the 3D model: {exc}") from exc
+    mesh = loaded.dump(concatenate=True) if isinstance(loaded, trimesh.Scene) else loaded
+    if not isinstance(mesh, trimesh.Trimesh) or mesh.is_empty or len(mesh.faces) == 0:
+        raise ValueError("the uploaded model has no faces")
+    return mesh
+
+
+def _texture_image(mesh: trimesh.Trimesh) -> np.ndarray | None:
+    visual = mesh.visual
+    if not isinstance(visual, TextureVisuals):
+        return None
+    material = visual.material
+    image = getattr(material, "baseColorTexture", None)
+    if image is None:
+        image = getattr(material, "image", None)
+    if image is None:
+        return None
+    if hasattr(image, "convert"):
+        return np.asarray(image.convert("RGB"))
+    array = np.asarray(image)
+    return array[:, :, :3] if array.ndim == 3 else None
+
+
+def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
+    """Run the burn triage over the model's own texture and UVs.
+
+    Only the texels the model actually uses form the region, so the skin
+    baseline is not dragged by unused atlas space. Areas are in the model's
+    units squared; a TBSA line is only offered for a closed surface, where the
+    whole-hand 2.5% Lund-Browder convention can apply.
+    """
+    texture = _texture_image(mesh)
+    uv = getattr(mesh.visual, "uv", None)
+    if texture is None or uv is None or len(uv) != len(mesh.vertices):
+        return {"textured": False, "texture_note": "no texture atlas with vertex UVs"}
+
+    height, width = texture.shape[:2]
+    uv = np.asarray(uv, dtype=float)
+    columns = np.clip((uv[:, 0] % 1.0) * (width - 1), 0, width - 1).astype(int)
+    rows = np.clip((1.0 - uv[:, 1] % 1.0) * (height - 1), 0, height - 1).astype(int)
+    region = np.zeros((height, width), dtype=np.uint8)
+    region[rows, columns] = 1
+    region = cv2.dilate(
+        region, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    ).astype(bool)
+
+    injury = injury_mask(texture, region)
+    flagged_vertices = injury[rows, columns]
+    reference = HAND_TBSA_REFERENCE_PERCENT * 2.0 if mesh.is_watertight else None
+    metrics = injury_area_metrics(
+        mesh, flagged_vertices, hand_reference_percent=reference
+    )
+    summary = burn_colour_stats(texture, injury, region)
+    return {
+        "textured": True,
+        "texture_size": [int(width), int(height)],
+        "tbsa_note": (
+            None
+            if reference is not None
+            else "no TBSA line for an open scan: the model may be a partial surface"
+        ),
+        **summary,
+        **metrics,
+    }
+
+
+def import_model(
+    data: bytes,
+    filename: str,
+    *,
+    unit_scale_mm: float = 1.0,
+) -> tuple[trimesh.Trimesh, dict]:
+    """Validate, normalise and describe an imported 3D hand model.
+
+    ``unit_scale_mm`` converts model units to millimetres (Meshroom often
+    exports metres, so 1000 turns them into millimetres).
+    """
+    if not (unit_scale_mm > 0):
+        raise ValueError("unit scale must be positive")
+    mesh = load_model(data, filename)
+    if unit_scale_mm != 1.0:
+        mesh.apply_scale(unit_scale_mm)
+
+    triage = triage_textured_model(mesh)
+    meta = {
+        "engine": "imported-model",
+        "subject": "hand",
+        "analysis_mode": "manual",
+        "source": "uploaded-3d",
+        "source_format": Path(filename).suffix.lower().lstrip("."),
+        "unit_scale_mm": unit_scale_mm,
+        "scale_source": (
+            "model-units-assumed-mm" if unit_scale_mm == 1.0 else "user-unit-scale"
+        ),
+        "landmarks": 0,
+        "detections": 0,
+        "input_images": 0,
+        "handedness": "Unknown",
+        "detail": "imported",
+        "watertight": bool(mesh.is_watertight),
+        "faces": int(len(mesh.faces)),
+        "vertices": int(len(mesh.vertices)),
+        "extents_mm": [round(float(value), 2) for value in mesh.extents],
+        "volume_mm3": round(float(abs(mesh.volume)), 2),
+        "forearm_mm": 0.0,
+        "forearm_source": "not_visible",
+        "forearm_cap_ignored": True,
+        "visible_side": "unknown",
+        "side_confidence": "imported-model",
+        "opposite_side": "estimated",
+        "side_note": (
+            "Imported 3D model: the whole uploaded surface is treated as observed. "
+            "Model units are assumed to be millimetres unless a unit scale is given."
+        ),
+        "geometry_fallback": None,
+        "hidden_side": "not-applicable",
+        "paired_views": False,
+        **triage,
+    }
+    return mesh, meta
