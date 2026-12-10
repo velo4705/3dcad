@@ -1,9 +1,12 @@
-"""SVG reader backed by svgpathtools.
+"""SVG reader backed by svg.path.
 
 The SVG ``viewBox`` maps user coordinates to the physical ``width``/``height``
 attributes (mm, cm, in, pt, pc or px at 96 dpi), giving a scale to millimetres.
-Paths are flattened by arc-length sampling; multiple subpaths become multiple
-profiles.
+Paths and basic shapes are flattened by arc-length sampling; multiple subpaths
+become multiple profiles.
+
+svg.path is used instead of svgpathtools because it has no scipy dependency:
+scipy alone is ~140 MB in the serverless bundle.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from svgpathtools import svg2paths
+from svg.path import Close, Move, parse_path
 
 from app.convert.geometry import (
     ConversionError,
@@ -34,6 +37,7 @@ _UNIT_TO_MM: dict[str, float] = {
 }
 _MIN_SAMPLES = 400
 _MAX_SAMPLES = 4096
+_SHAPE_TAGS = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}
 
 
 def _length_to_mm(value: str | None) -> tuple[float | None, str | None]:
@@ -95,6 +99,107 @@ def svg_scale(root: ET.Element) -> tuple[float, str, list[str]]:
     return scale, f"{width_unit or 'user units'} (svg width)", warnings
 
 
+def _number(value: str | None, default: float = 0.0) -> float:
+    """Numeric part of an SVG length attribute (shape coordinates are user units)."""
+    if value is None:
+        return default
+    match = _LENGTH_RE.match(str(value))
+    return float(match.group(1)) if match else default
+
+
+def _element_path_data(tag: str, attrib: dict[str, str]) -> str | None:
+    """Convert a path or basic shape element to SVG path data."""
+    if tag == "path":
+        return attrib.get("d")
+    if tag == "rect":
+        x, y = _number(attrib.get("x")), _number(attrib.get("y"))
+        width, height = _number(attrib.get("width")), _number(attrib.get("height"))
+        if width <= 0 or height <= 0:
+            return None
+        rx = min(max(_number(attrib.get("rx")), 0.0), width / 2)
+        ry = min(max(_number(attrib.get("ry"), rx), 0.0), height / 2)
+        if rx > 0 and ry > 0:
+            return (
+                f"M{x + rx} {y} H{x + width - rx} A{rx} {ry} 0 0 1 {x + width} {y + ry} "
+                f"V{y + height - ry} A{rx} {ry} 0 0 1 {x + width - rx} {y + height} "
+                f"H{x + rx} A{rx} {ry} 0 0 1 {x} {y + height - ry} "
+                f"V{y + ry} A{rx} {ry} 0 0 1 {x + rx} {y} Z"
+            )
+        return f"M{x} {y} H{x + width} V{y + height} H{x} Z"
+    if tag in {"circle", "ellipse"}:
+        cx, cy = _number(attrib.get("cx")), _number(attrib.get("cy"))
+        if tag == "circle":
+            rx = ry = _number(attrib.get("r"))
+        else:
+            rx, ry = _number(attrib.get("rx")), _number(attrib.get("ry"))
+        if rx <= 0 or ry <= 0:
+            return None
+        return (
+            f"M{cx - rx} {cy} A{rx} {ry} 0 1 0 {cx + rx} {cy} "
+            f"A{rx} {ry} 0 1 0 {cx - rx} {cy} Z"
+        )
+    if tag == "line":
+        return (
+            f"M{_number(attrib.get('x1'))} {_number(attrib.get('y1'))} "
+            f"L{_number(attrib.get('x2'))} {_number(attrib.get('y2'))}"
+        )
+    if tag in {"polyline", "polygon"}:
+        numbers = [
+            float(value)
+            for value in re.findall(
+                r"-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?", attrib.get("points") or ""
+            )
+        ]
+        if len(numbers) < 4:
+            return None
+        pairs = list(zip(numbers[0::2], numbers[1::2], strict=False))
+        data = f"M{pairs[0][0]} {pairs[0][1]}" + "".join(
+            f" L{x} {y}" for x, y in pairs[1:]
+        )
+        return data + (" Z" if tag == "polygon" else "")
+    return None
+
+
+def _subpaths(data: str) -> list[list[object]]:
+    """Split parsed path data at Move commands into subpath segment lists."""
+    subpaths: list[list[object]] = []
+    current: list[object] = []
+    for segment in parse_path(data):
+        if isinstance(segment, Move):
+            if len(current) > 1:
+                subpaths.append(current)
+            current = [segment]
+        else:
+            current.append(segment)
+    if len(current) > 1:
+        subpaths.append(current)
+    return subpaths
+
+
+def _lengths(segments: list[object]) -> list[float]:
+    return [max(float(segment.length()), 0.0) for segment in segments[1:]]
+
+
+def _sample(segments: list[object], lengths: list[float], samples: int) -> list[tuple[float, float]]:
+    """Sample a subpath uniformly by arc length."""
+    total = float(sum(lengths))
+    if total <= 0:
+        point = segments[0].end  # type: ignore[attr-defined]
+        return [(float(point.real), float(point.imag))] * samples
+    points: list[tuple[float, float]] = []
+    index = 0
+    consumed = 0.0
+    for step in range(samples):
+        target = total * step / samples
+        while index < len(lengths) - 1 and consumed + lengths[index] < target:
+            consumed += lengths[index]
+            index += 1
+        local = (target - consumed) / lengths[index] if lengths[index] > 0 else 0.0
+        point = segments[index + 1].point(min(1.0, max(0.0, local)))  # type: ignore[attr-defined]
+        points.append((float(point.real), float(point.imag)))
+    return points
+
+
 def read_svg(path: str | Path) -> ParsedDrawing:
     """Parse an SVG file into flattened profiles in millimetres."""
     try:
@@ -105,37 +210,38 @@ def read_svg(path: str | Path) -> ParsedDrawing:
     scale, units, warnings = svg_scale(root)
     drawing = ParsedDrawing(profiles=[], scale=scale, source_units=units, warnings=warnings)
 
-    try:
-        paths, _ = svg2paths(str(path))
-    except Exception as exc:
-        raise ConversionError(f"could not read SVG paths: {exc}") from exc
-    if not paths:
-        raise ConversionError("SVG contains no vector paths")
-
     open_edges: list[Profile] = []
-    for index, path in enumerate(paths):
-        length = float(path.length())
-        drawing.features_mm.append(length * scale)
-        samples = min(_MAX_SAMPLES, max(_MIN_SAMPLES, math.ceil(length / 0.5) if length else _MIN_SAMPLES))
-        points = []
-        for step in range(samples):
-            point = path.point(step / samples)
-            points.append((float(point.real) * scale, float(point.imag) * scale))
-
-        # svgpathtools' isclosed() asserts that the path is continuous; a
-        # discontinuous multi-subpath can trip that assertion. Treat it as an
-        # open edge instead of crashing on a real-world drawing.
+    index = 0
+    for element in root.iter():
+        tag = element.tag.split("}")[-1]
+        if tag not in _SHAPE_TAGS:
+            continue
+        data = _element_path_data(tag, element.attrib)
+        if not data:
+            continue
         try:
-            starts_closed = bool(path.isclosed())
-        except Exception:  # pragma: no cover - depends on svgpathtools internals
-            starts_closed = False
-        try:
-            ends_closed = abs(path.point(0.0) - path.point(1.0)) < 1e-6
-        except Exception:  # pragma: no cover - defensive for degenerate paths
-            ends_closed = False
-        closed = starts_closed or ends_closed
-        target = drawing.profiles if closed else open_edges
-        target.append(Profile(points, closed, f"path[{index}]"))
+            subpaths = _subpaths(data)
+        except Exception as exc:
+            raise ConversionError(f"could not read SVG paths: {exc}") from exc
+        for segments in subpaths:
+            lengths = _lengths(segments)
+            length = float(sum(lengths))
+            drawing.features_mm.append(length * scale)
+            samples = min(
+                _MAX_SAMPLES,
+                max(_MIN_SAMPLES, math.ceil(length / 0.5) if length else _MIN_SAMPLES),
+            )
+            points = [
+                (x * scale, y * scale) for x, y in _sample(segments, lengths, samples)
+            ]
+            first = segments[1].start  # type: ignore[attr-defined]
+            last = segments[-1].end  # type: ignore[attr-defined]
+            closed = isinstance(segments[-1], Close) or abs(first - last) < 1e-6
+            target = drawing.profiles if closed else open_edges
+            target.append(Profile(points, closed, f"path[{index}]"))
+            index += 1
+    if index == 0:
+        raise ConversionError("SVG contains no vector paths")
 
     closed, unchained = chain_open_edges(open_edges)
     drawing.profiles.extend(closed)

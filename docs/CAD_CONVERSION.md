@@ -25,7 +25,7 @@ wrong model.
 ## What it does
 
 1. **Parse** — DXF: `LWPOLYLINE`, `POLYLINE`, `CIRCLE`, `ARC`, chained `LINE`
-   entities; SVG: paths via `svgpathtools`, flattened with a high sample count.
+   entities; SVG: paths and basic shapes via `svg.path`, flattened with a high sample count.
 2. **Scale to millimetres** — DXF `$INSUNITS` (inch, feet, mm, cm, m, yards,
    mils …) or an explicit `unit_override`; SVG `width`/`viewBox` with `mm`,
    `cm`, `in`, `pt`, `px` (96 dpi).

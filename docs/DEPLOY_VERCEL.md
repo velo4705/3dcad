@@ -143,6 +143,10 @@ That makes the converter itself a good fit for serverless. Keep in mind:
   the serverless Python runtime. The app frontend on Vercel can call this
   endpoint directly if those wheels are provided.
 
+**Bundle size:** a clean install of `requirements.txt` is ~366 MB unzipped.
+It was ~506 MB while `svgpathtools` pulled in `scipy` (~140 MB), which is at
+Vercel's 500 MB function limit; the SVG reader now uses `svg.path` instead.
+
 ## The honest limitation: the full Python backend
 
 The *full* FastAPI app (with assets, knowledge, copilot, work orders and history)
