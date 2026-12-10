@@ -94,16 +94,24 @@ def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
     metrics = injury_area_metrics(
         mesh, flagged_vertices, hand_reference_percent=reference
     )
-    summary = burn_colour_stats(texture, injury, region)
+    flagged = float(metrics.get("injury_surface_ratio", 0.0)) >= 0.02
+    # Grade colour only for patches that pass the same reporting floor as the
+    # photo path, so the severity never contradicts the flag.
+    summary = burn_colour_stats(
+        texture, injury if flagged else np.zeros_like(injury), region
+    )
     return {
         "textured": True,
         "texture_size": [int(width), int(height)],
+        "burn_colour": summary,
+        "injury_flag": "possible" if flagged else "none",
+        "injury_basis": "colour deviation vs the model's own skin; not a medical diagnosis",
+        "injury_confidence": "heuristic-not-validated",
         "tbsa_note": (
             None
             if reference is not None
             else "no TBSA line for an open scan: the model may be a partial surface"
         ),
-        **summary,
         **metrics,
     }
 

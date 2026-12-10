@@ -69,8 +69,9 @@ def test_textured_model_triage() -> None:
     triage = triage_textured_model(mesh)
     assert triage["textured"] is True
     assert triage["texture_size"] == [100, 100]
-    assert triage["severity"] in {"moderate", "severe"}
+    assert triage["burn_colour"]["severity"] in {"moderate", "severe"}
     assert triage["injury_area_cm2"] > 0
+    assert triage["injury_flag"] == "possible"
     assert "tbsa_illustrative_percent" not in triage  # open scan, no TBSA line
     assert triage["tbsa_note"]
 
