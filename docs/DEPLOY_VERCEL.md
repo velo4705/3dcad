@@ -47,10 +47,10 @@ Backend data paths fall back to `/tmp/visualiq` when `VERCEL` is set and no
 durable paths are configured, so the stateless `/convert/download` flow works
 without SQLite.
 
-Verified with `npx vercel@latest dev --local --listen 4326` (no auth): Vercel
-detected all three services. `/` returned 200 with the promo title
-"3DSculpt. Draw it flat, hold it in 3D."; `/app` redirected 307 to `/app/`;
-`/app/` and `/app/cad-converter` returned 200 with the app title;
+Verified with `npx vercel@latest dev --local --listen 4326 --yes` (Vercel CLI
+68.9.0, no auth): Vercel detected both services. `/` returned 200 with the
+promo title "3DSculpt. Draw it flat. Shoot it real. Hold it in 3D."; `/app/`
+and `/app/hand-3d` returned 200 with the app title;
 `/api/v1/health` returned 200 from FastAPI. A raster WEBP upload with a spec
 posted to `/api/v1/conversion/convert/download` returned a ZIP with
 `source_format: webp`, bbox `[100,60,8]`, `measurement_error_mm: 0.0`,
