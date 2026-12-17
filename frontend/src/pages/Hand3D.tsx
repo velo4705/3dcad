@@ -253,6 +253,7 @@ export function Hand3D() {
 
   const toggleAi = (enabled: boolean) => {
     setAiMode(enabled)
+    setSample(null)
     if (enabled && result) runAi(result)
   }
 
@@ -548,20 +549,27 @@ export function Hand3D() {
         >
           {result ? (
             <>
-              <GeneratedModel
-                url={modelUrl}
-                note="Reconstructed from photographed pixels · heuristic, not a validated 3D or medical model"
-                onSample={setSample}
-                overlay={
-                  sample ? (
-                    <SampleChip
-                      sample={sample}
-                      skinRgb={result.hand.burn_colour?.skin_rgb}
-                      hiddenUvBbox={result.hand.hidden_uv_bbox}
-                    />
-                  ) : undefined
-                }
-              />
+              {aiMode ? (
+                <div className="flex h-[460px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 px-6 text-center text-xs text-subtle md:h-[560px]">
+                  AI mode is on: the AI reconstruction viewer replaces this one, so only one
+                  3D view stays loaded. Untick AI mode to see the manual mesh again.
+                </div>
+              ) : (
+                <GeneratedModel
+                  url={modelUrl}
+                  note="Reconstructed from photographed pixels · heuristic, not a validated 3D or medical model"
+                  onSample={setSample}
+                  overlay={
+                    sample ? (
+                      <SampleChip
+                        sample={sample}
+                        skinRgb={result.hand.burn_colour?.skin_rgb}
+                        hiddenUvBbox={result.hand.hidden_uv_bbox}
+                      />
+                    ) : undefined
+                  }
+                />
+              )}
               <BurnTriagePanel hand={result.hand} />
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
                 <span>Watertight: {String(result.watertight)}</span>
