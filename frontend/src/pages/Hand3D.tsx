@@ -153,8 +153,8 @@ function BurnTriagePanel({ hand }: { hand: HandReconstructionResult['hand'] }) {
       </div>
       {hand.tbsa_illustrative_percent !== undefined && hand.injury_flag === 'possible' ? (
         <p className="mt-1 text-[11px] text-subtle">
-          ≈ {hand.tbsa_illustrative_percent}% TBSA (Lund-Browder hand = 2.5% total, 1.25% per surface) —
-          an illustrative convention applied to the measured fraction, not a clinical TBSA estimate.
+          ≈ {hand.tbsa_illustrative_percent}% TBSA (photographed side ≈ 1/6 of the part ×
+          Lund-Browder hand = 2.5%) — an illustrative convention, not a clinical TBSA estimate.
         </p>
       ) : null}
     </>

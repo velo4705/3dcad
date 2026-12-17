@@ -719,10 +719,12 @@ blank image: rejected
 
 The flagged texture region is accumulated over mesh faces (fractionally per
 face) into a surface area in cm², restricted to the photographed side. For
-hand input only, the measured fraction is multiplied by the Lund-Browder hand =
-2.5% total (1.25% per surface) convention and labelled illustrative; it is
-**not** a clinical TBSA estimate. Forearm-only input has no hand reference, so
-no TBSA line is shown.
+hand input only, the photographed side is treated as 1/6 of the 3D part (the
+product's cube-like assumption), so the measured fraction is multiplied by 1/6
+and then by the Lund-Browder whole-hand 2.5% convention, and labelled
+illustrative. The standard per-surface figure (fraction × 1.25%) is kept as
+`tbsa_visible_surface_percent`. Neither is a clinical TBSA estimate.
+Forearm-only input has no hand reference, so no TBSA line is shown.
 
 Reliability is reported as the real components plus one composite **Accuracy**
 (0–100): texture coverage of the observed surface × hand-detection confidence,
@@ -734,12 +736,12 @@ heuristic with no ground truth to validate against.
 Evidence (draft detail, committed samples):
 
 ```text
-burn_2nd:  possible · 6.98 cm² of 366.8 cm² visible · ratio 0.019 · illustrative 0.024%
+burn_2nd:  possible · 6.98 cm² of 366.8 cm² visible · ratio 0.019 · illustrative 0.008%
            detection 62% · texture coverage 98.6% · observed surface 49.2% · accuracy 61.3
-hand_back: none     ·  2.12 cm² of 300.82 cm² visible · ratio 0.0071 · illustrative 0.009%
+hand_back: none     ·  2.12 cm² of 300.82 cm² visible · ratio 0.0071 · illustrative 0.003%
            detection 98% · texture coverage 91.7% · observed surface 47.3% · accuracy 90.1
-unit test: 100 mm cube, all vertices flagged → 600.0 cm² · ratio 1.0 · illustrative 1.25%
-           top face only                  → 300.0 cm² · ratio 0.5 · illustrative 0.625%
+unit test: 100 mm cube, whole surface flagged → 600.0 cm² · ratio 1.0 · illustrative 2.5%
+           top view, visible side flagged → ratio 1.0 · illustrative 0.4167%
 ```
 
 The area inherits the scale assumption (hand length is user-supplied;

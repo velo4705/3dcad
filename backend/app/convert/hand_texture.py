@@ -23,6 +23,10 @@ FALLBACK_SKIN = np.array([205, 168, 145], dtype=np.uint8)
 # are clinical conventions applied to a measured fraction, never a clinical
 # measurement by this tool.
 HAND_TBSA_REFERENCE_PERCENT = 1.25
+# The photographed side is only one face of the 3D part. Following the
+# product's cube-like assumption, one side is 1/6 of the part's surface, so a
+# burn covering the whole visible side is ~16% of the part, not 50%.
+PHOTOGRAPHED_SIDE_SHARE = 1.0 / 6.0
 # Colour alone cannot establish burn depth or clinical severity, so the band
 # below is only a documented summary of redness and darkening.
 BURN_SEVERITY_BASIS = (
@@ -64,10 +68,22 @@ def injury_area_metrics(
         "estimated_surface_fraction": round(1.0 - observed_fraction, 4),
     }
     if hand_reference_percent is not None:
-        meta["tbsa_illustrative_percent"] = round(ratio * hand_reference_percent, 3)
+        # Only the photographed side was measured when ``visible`` is given;
+        # convert it to a share of the whole part before applying the hand's
+        # whole-body reference (2 x the per-surface figure).
+        part_ratio = (
+            ratio * PHOTOGRAPHED_SIDE_SHARE if visible is not None else ratio
+        )
+        meta["tbsa_illustrative_percent"] = round(
+            part_ratio * 2 * hand_reference_percent, 3
+        )
+        meta["tbsa_visible_surface_percent"] = round(
+            ratio * hand_reference_percent, 3
+        )
         meta["tbsa_note"] = (
-            f"illustrative only: measured surface fraction × {hand_reference_percent}% "
-            "(Lund-Browder hand = 2.5% total, 1.25% per surface); "
+            "illustrative only: photographed-side fraction × "
+            f"{PHOTOGRAPHED_SIDE_SHARE:.4f} of the part × "
+            f"Lund-Browder hand = {2 * hand_reference_percent}% total; "
             "not a clinical TBSA estimate"
         )
     return meta

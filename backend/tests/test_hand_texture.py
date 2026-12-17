@@ -392,7 +392,9 @@ def test_injury_area_metrics_are_measured_not_claimed() -> None:
     assert metrics["injury_area_cm2"] == pytest.approx(600.0, abs=0.01)
     assert metrics["injury_visible_area_cm2"] == pytest.approx(600.0, abs=0.01)
     assert metrics["injury_surface_ratio"] == pytest.approx(1.0)
-    assert metrics["tbsa_illustrative_percent"] == pytest.approx(1.25)
+    # Whole surface measured: the full hand reference, 2 x 1.25%.
+    assert metrics["tbsa_illustrative_percent"] == pytest.approx(2.5)
+    assert metrics["tbsa_visible_surface_percent"] == pytest.approx(1.25)
     assert "not a clinical TBSA" in metrics["tbsa_note"]
     assert metrics["observed_surface_fraction"] == pytest.approx(1.0)
     assert metrics["estimated_surface_fraction"] == pytest.approx(0.0)
@@ -402,7 +404,18 @@ def test_injury_area_metrics_are_measured_not_claimed() -> None:
     # Top face fully flagged (10,000 mm²) + half of each side face (20,000 mm²).
     assert half["injury_area_cm2"] == pytest.approx(300.0, abs=0.01)
     assert half["injury_surface_ratio"] == pytest.approx(0.5, abs=1e-3)
-    assert half["tbsa_illustrative_percent"] == pytest.approx(0.625, abs=1e-3)
+    # Whole surface measured: 50% of the hand reference.
+    assert half["tbsa_illustrative_percent"] == pytest.approx(1.25)
+
+    # Photographed side only (top view): a fully burned visible side is 1/6 of
+    # the part, so 1/6 x 2.5% = 0.4167%.
+    top_visible = box.vertices[:, 2] >= 0
+    side = injury_area_metrics(
+        box, top_only, visible=top_visible, hand_reference_percent=1.25
+    )
+    assert side["injury_surface_ratio"] == pytest.approx(1.0)
+    assert side["tbsa_illustrative_percent"] == pytest.approx(0.4167, abs=1e-3)
+    assert side["tbsa_visible_surface_percent"] == pytest.approx(1.25)
 
     none = injury_area_metrics(
         box, np.zeros(len(box.vertices), dtype=bool), hand_reference_percent=1.25
