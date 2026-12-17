@@ -3,6 +3,7 @@ import {
   Suspense,
   forwardRef,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -167,8 +168,9 @@ function GeneratedMesh({
     return copy
   }, [scene, zRatio])
 
-  // Each conversion has a unique URL, so the GLTF cache needs no manual clearing.
-  // Clearing it during unmount races with React/R3F teardown in development.
+  // Each conversion has a unique URL. The parent evicts the previous URL from
+  // the GLTF cache after a delay, once this viewer has unmounted - clearing
+  // during unmount races with React/R3F teardown in development.
 
   const handleMove = (event: ThreeEvent<PointerEvent>) => {
     if (!onSample) return
@@ -216,6 +218,18 @@ export const GeneratedModel = forwardRef<GeneratedModelHandle, GeneratedModelPro
     const reset = useCallback(() => {
       controlsRef.current?.reset()
     }, [])
+
+    // Each generated GLB gets a unique data URL, and drei's GLTF cache would
+    // keep every one of them for the life of the page. Evict the previous URL
+    // once its viewer has unmounted, so repeated runs do not accumulate memory.
+    const previousUrl = useRef('')
+    useEffect(() => {
+      const old = previousUrl.current
+      previousUrl.current = resolvedUrl
+      if (!old || old === resolvedUrl) return
+      const timer = setTimeout(() => useGLTF.clear(old), 1000)
+      return () => clearTimeout(timer)
+    }, [resolvedUrl])
 
     useImperativeHandle(ref, () => ({ reset }), [reset])
 
