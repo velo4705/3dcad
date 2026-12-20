@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 from app.core.config import Settings, settings
 
 SEVERITIES = ("none", "mild", "moderate", "severe")
+BURN_DEGREES = ("first", "second", "third", "indeterminate")
 
 BASIS = (
     "optional VLM second opinion; colour and image heuristics are not a "
@@ -25,17 +26,24 @@ BASIS = (
 )
 
 _SYSTEM = """You assist a forensic examiner who is documenting a hand burn.
-You see one photograph of the hand. You cannot determine burn depth and you
-must not give treatment advice. Return ONLY a JSON object, no prose:
+You see one photograph of the hand. Return ONLY a JSON object, no prose:
 
 {"severity": "none|mild|moderate|severe",
+ "burn_degree": "first|second|third|indeterminate",
  "confidence": 0.0,
  "findings": "one or two sentences, max 40 words",
  "notable_colours": ["red"]}
 
-severity is your visual impression of burn-like tissue, not a diagnosis.
-confidence is 0..1. notable_colours lists what you actually saw, such as
-red, white, black, purple or brown."""
+severity is your visual impression of how extensive and intense the burn looks.
+burn_degree is an impression of depth:
+- first: superficial - red, dry, no blisters
+- second: partial thickness - blisters, wet, pink or white
+- third: full thickness - white, charred, leathery
+- indeterminate: the photo does not support a guess
+A photograph alone cannot reliably determine burn depth, so prefer
+indeterminate when unsure. confidence is 0..1. notable_colours lists what you
+actually saw, such as red, white, black, purple or brown. Do not give
+treatment advice."""
 
 
 def _is_local_endpoint(url: str) -> bool:
@@ -95,6 +103,9 @@ def parse_ai_response(text: str) -> dict:
     severity = str(parsed.get("severity", "")).strip().lower()
     if severity not in SEVERITIES:
         raise ValueError(f"AI reply has an invalid severity: {severity!r}")
+    degree = str(parsed.get("burn_degree", "")).strip().lower()
+    if degree not in BURN_DEGREES:
+        degree = "indeterminate"
     try:
         confidence = float(parsed.get("confidence", 0.0))
     except (TypeError, ValueError):
@@ -109,6 +120,7 @@ def parse_ai_response(text: str) -> dict:
     )
     return {
         "severity": severity,
+        "burn_degree": degree,
         "confidence": round(confidence, 2),
         "findings": findings,
         "notable_colours": colours,

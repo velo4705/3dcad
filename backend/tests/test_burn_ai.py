@@ -17,7 +17,7 @@ from app.providers.burn_ai import (
 )
 
 REPLY = (
-    '```json\n{"severity": "severe", "confidence": 1.4, '
+    '```json\n{"severity": "severe", "burn_degree": "third", "confidence": 1.4, '
     '"findings": "deep red tissue with pale areas", '
     '"notable_colours": ["red", "white", 7]}\n```'
 )
@@ -60,6 +60,7 @@ def test_provider_status_flags_localhost_on_a_hosted_deployment(
 def test_parse_ai_response_accepts_fenced_json_and_clamps() -> None:
     parsed = parse_ai_response(REPLY)
     assert parsed["severity"] == "severe"
+    assert parsed["burn_degree"] == "third"
     assert parsed["confidence"] == 1.0
     assert parsed["findings"] == "deep red tissue with pale areas"
     assert parsed["notable_colours"] == ["red", "white", "7"]
@@ -70,6 +71,10 @@ def test_parse_ai_response_rejects_unknown_severity() -> None:
         parse_ai_response('{"severity": "catastrophic"}')
     with pytest.raises(ValueError):
         parse_ai_response("not json at all")
+    # An unknown degree is reported as indeterminate, never invented.
+    assert parse_ai_response('{"severity": "mild", "burn_degree": "fourth"}')[
+        "burn_degree"
+    ] == "indeterminate"
 
 
 def test_compare_with_manual_positions_the_bands() -> None:

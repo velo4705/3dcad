@@ -388,6 +388,7 @@ export interface BurnAiResult {
   provider: string
   model: string | null
   severity: 'none' | 'mild' | 'moderate' | 'severe'
+  burn_degree: 'first' | 'second' | 'third' | 'indeterminate'
   confidence: number
   findings: string
   notable_colours: string[]

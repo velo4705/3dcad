@@ -230,25 +230,32 @@ export function Hand3D() {
 
   const runAi = (data: HandReconstructionResult) => {
     if (!photos.length) return
-    if (aiConfigured) {
-      ai.mutate({
-        file: photos[0].file,
-        manual: {
-          severity: data.hand.burn_colour?.severity ?? 'none',
-          roi_ratio: data.hand.injury_roi_ratio,
-          skin_rgb: data.hand.burn_colour?.skin_rgb,
-          flagged_rgb: data.hand.burn_colour?.flagged_rgb,
-          redness_delta: data.hand.burn_colour?.redness_delta,
-        },
-      })
+    const manual = {
+      severity: data.hand.burn_colour?.severity ?? 'none',
+      roi_ratio: data.hand.injury_roi_ratio,
+      skin_rgb: data.hand.burn_colour?.skin_rgb,
+      flagged_rgb: data.hand.burn_colour?.flagged_rgb,
+      redness_delta: data.hand.burn_colour?.redness_delta,
     }
-    aiReconstruct.mutate({
-      files: photos.map((photo) => photo.file),
-      detail,
-      targetLengthMm: Number.parseFloat(targetLength),
-      cleanup,
-      cleanupEngine: 'auto',
-    })
+    ai.reset()
+    // One CPU-heavy step at a time: build the AI model first, then let the
+    // vision model scan the burn. Running both together lags the machine.
+    aiReconstruct.mutate(
+      {
+        files: photos.map((photo) => photo.file),
+        detail,
+        targetLengthMm: Number.parseFloat(targetLength),
+        cleanup,
+        cleanupEngine: 'auto',
+      },
+      {
+        onSettled: () => {
+          if (aiConfigured && photos.length) {
+            ai.mutate({ file: photos[0].file, manual })
+          }
+        },
+      },
+    )
   }
 
   const toggleAi = (enabled: boolean) => {
@@ -766,7 +773,8 @@ export function Hand3D() {
                   {ai.data ? (
                     <>
                       <p className="mt-1 text-[11px]">
-                        Severity: {ai.data.severity} ·{' '}
+                        Severity: {ai.data.severity} · degree impression:{' '}
+                        {ai.data.burn_degree} ·{' '}
                         {ai.data.agreement === 'agrees'
                           ? 'agrees with manual'
                           : ai.data.agreement === 'higher'
