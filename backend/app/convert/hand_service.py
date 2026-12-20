@@ -148,6 +148,9 @@ def reconstruct_forearm(
                 vertex_uv=vertex_uv,
                 source_mask=mask,
                 roi_mask=mask,
+                hand_reference_percent=(
+                    HAND_TBSA_REFERENCE_PERCENT if subject == "hand" else None
+                ),
             )
             subject_fields = (
                 {
