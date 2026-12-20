@@ -84,25 +84,34 @@ def test_compare_with_manual_positions_the_bands() -> None:
     assert compare_with_manual("mild", None) == "no-manual-result"
 
 
+class FakeCompletions:
+    def __init__(self, calls: list[dict]) -> None:
+        self.calls = calls
+
+    def create(self, **kwargs: object) -> object:
+        self.calls.append(kwargs)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=REPLY))]
+        )
+
+
+class FakeClient:
+    def __init__(self, calls: list[dict]) -> None:
+        self.chat = SimpleNamespace(completions=FakeCompletions(calls))
+
+
+def _fake_openai(client_kwargs: list[dict], calls: list[dict]):
+    def fake(**kwargs: object) -> FakeClient:
+        client_kwargs.append(kwargs)
+        return FakeClient(calls)
+
+    return fake
+
+
 def test_analyse_burn_uses_the_configured_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     client_kwargs: list[dict] = []
     calls: list[dict] = []
-
-    class FakeCompletions:
-        def create(self, **kwargs: object) -> object:
-            calls.append(kwargs)
-            return SimpleNamespace(
-                choices=[SimpleNamespace(message=SimpleNamespace(content=REPLY))]
-            )
-
-    class FakeClient:
-        chat = SimpleNamespace(completions=FakeCompletions())
-
-    def fake_openai(**kwargs: object) -> FakeClient:
-        client_kwargs.append(kwargs)
-        return FakeClient()
-
-    monkeypatch.setattr("openai.OpenAI", fake_openai)
+    monkeypatch.setattr("openai.OpenAI", _fake_openai(client_kwargs, calls))
     result = analyse_burn(
         b"\xff\xd8fake-jpeg",
         "image/jpeg",
@@ -161,3 +170,33 @@ def test_ai_routes_report_status_and_map_errors(monkeypatch: pytest.MonkeyPatch)
         files={"file": ("notes.txt", b"text", "text/plain")},
     )
     assert bad.status_code == 400
+
+
+def test_analyse_burn_unloads_a_local_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    posts: list[dict] = []
+    monkeypatch.setattr("openai.OpenAI", _fake_openai([], []))
+    monkeypatch.setattr(
+        "httpx.post",
+        lambda url, **kwargs: posts.append({"url": url, **kwargs}),
+    )
+
+    analyse_burn(b"x", "image/jpeg", {}, Settings(ai_vision_model="medgemma:latest"))
+    assert posts and posts[0]["url"] == "http://127.0.0.1:11434/api/generate"
+    assert posts[0]["json"] == {"model": "medgemma:latest", "keep_alive": 0}
+
+    posts.clear()
+    analyse_burn(
+        b"x",
+        "image/jpeg",
+        {},
+        Settings(ai_vision_model="m", ai_vision_base_url="https://models.example/v1"),
+    )
+    assert posts == []
+
+
+def test_release_sam_drops_the_cached_predictor() -> None:
+    from app.convert import ai_segment
+
+    ai_segment._predictor = object()
+    ai_segment.release_sam()
+    assert ai_segment._predictor is None

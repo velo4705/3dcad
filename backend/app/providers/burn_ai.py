@@ -154,6 +154,28 @@ def _client(config: Settings) -> Any:
     )
 
 
+def _unload_local_model(config: Settings) -> None:
+    """Best-effort: ask a local Ollama server to unload the model now.
+
+    Only for localhost endpoints - a hosted provider manages its own memory.
+    """
+    parsed = urlparse(config.ai_vision_base_url)
+    if (parsed.hostname or "").lower() not in {"localhost", "127.0.0.1", "::1"}:
+        return
+    if not config.ai_vision_model:
+        return
+    try:
+        import httpx
+
+        httpx.post(
+            f"{parsed.scheme or 'http'}://{parsed.netloc}/api/generate",
+            json={"model": config.ai_vision_model, "keep_alive": 0},
+            timeout=5.0,
+        )
+    except Exception:  # noqa: BLE001 - best effort only
+        pass
+
+
 def analyse_burn(
     image_bytes: bytes,
     mime_type: str,
@@ -197,16 +219,21 @@ def analyse_burn(
             },
         ],
     )
-    text = completion.choices[0].message.content or ""
-    parsed = parse_ai_response(text)
-    return {
-        "mode": "ai",
-        "provider": "openai-compatible",
-        "model": config.ai_vision_model,
-        "agreement": compare_with_manual(
-            parsed["severity"], manual.get("severity")
-        ),
-        "manual_severity": manual.get("severity"),
-        "basis": BASIS,
-        **parsed,
-    }
+    try:
+        text = completion.choices[0].message.content or ""
+        parsed = parse_ai_response(text)
+        return {
+            "mode": "ai",
+            "provider": "openai-compatible",
+            "model": config.ai_vision_model,
+            "agreement": compare_with_manual(
+                parsed["severity"], manual.get("severity")
+            ),
+            "manual_severity": manual.get("severity"),
+            "basis": BASIS,
+            **parsed,
+        }
+    finally:
+        # Give the RAM back on a local model server instead of holding it for
+        # the server's keep-alive window.
+        _unload_local_model(config)

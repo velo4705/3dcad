@@ -8,6 +8,8 @@ checkpoint is downloaded on first use and never committed.
 
 from __future__ import annotations
 
+import gc
+import os
 import threading
 import urllib.request
 from pathlib import Path
@@ -17,9 +19,34 @@ import numpy as np
 
 MODEL_URL = "https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth"
 MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "sam_vit_b_01ec64.pth"
+# Seconds of idle time before the cached model is released. The checkpoint
+# stays on disk, so a later call only pays the load time again.
+IDLE_RELEASE_SECONDS = float(os.environ.get("SAM_IDLE_RELEASE_SECONDS", "120"))
 
 _lock = threading.Lock()
 _predictor: object | None = None
+_idle_timer: threading.Timer | None = None
+
+
+def release_sam() -> None:
+    """Drop the cached predictor so torch's memory can be reclaimed."""
+    global _predictor, _idle_timer
+    with _lock:
+        _predictor = None
+        _idle_timer = None
+    gc.collect()
+
+
+def schedule_sam_release() -> None:
+    """Release the model after an idle period, cancelling earlier timers."""
+    global _idle_timer
+    with _lock:
+        if _idle_timer is not None:
+            _idle_timer.cancel()
+        timer = threading.Timer(max(1.0, IDLE_RELEASE_SECONDS), release_sam)
+        timer.daemon = True
+        timer.start()
+        _idle_timer = timer
 
 
 def sam_available() -> bool:
@@ -160,4 +187,7 @@ def segment_with_sam(image_bgr: np.ndarray) -> np.ndarray:
     if not plausible:
         raise ValueError("SAM returned no plausible hand mask")
     best = max(plausible, key=lambda index: float(scores[index]))
-    return refine_sam_mask(masks[best], image_bgr)
+    result = refine_sam_mask(masks[best], image_bgr)
+    # Free the model once idle so memory goes back down between runs.
+    schedule_sam_release()
+    return result
