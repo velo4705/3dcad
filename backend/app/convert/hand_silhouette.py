@@ -327,14 +327,12 @@ def fill_enclosed_holes(mask: np.ndarray) -> np.ndarray:
     return filled
 
 
-def segment_hand_silhouette(image_bgr: np.ndarray) -> np.ndarray:
-    """Segment a hand photo without landmarks, including side-on poses.
+def _segment_hand_grabcut(image_bgr: np.ndarray) -> np.ndarray:
+    """Segment a hand photo without landmarks using a skin-coloured seed.
 
-    A hand seen edge-on may not be detected by the landmark model, yet its
-    outline still carries curvature. GrabCut is seeded from skin/burn-tissue
-    colour instead of landmarks, so the silhouette alone can drive the
-    volumetric reconstruction. Close-up skin photos (most of the frame, or
-    three or more frame edges) are rejected: they are not a whole hand.
+    GrabCut is seeded from skin/burn-tissue colour instead of landmarks.
+    Close-up skin photos (most of the frame, or three or more frame edges) are
+    rejected: they have no usable outline to inflate.
     """
     height, width = image_bgr.shape[:2]
     if min(height, width) < 32:
@@ -402,6 +400,25 @@ def segment_hand_silhouette(image_bgr: np.ndarray) -> np.ndarray:
     if scale < 1.0:
         result = cv2.resize(result, (width, height), interpolation=cv2.INTER_NEAREST)
     return result
+
+
+def segment_hand_silhouette(image_bgr: np.ndarray) -> np.ndarray:
+    """Segment a hand photo without landmarks, including side-on poses.
+
+    A hand seen edge-on may not be detected by the landmark model, yet its
+    outline still carries curvature. The skin-seeded GrabCut outline is tried
+    first; when it cannot isolate a usable outline (for example a close-up that
+    fills the frame) and the SAM runtime is installed, SAM proposes the mask
+    instead. Both are AI/colour heuristics, never a detected hand.
+    """
+    try:
+        return _segment_hand_grabcut(image_bgr)
+    except ValueError:
+        from app.convert.ai_segment import sam_available, segment_with_sam
+
+        if not sam_available():
+            raise
+        return segment_with_sam(image_bgr)
 
 
 def measure_forearm(

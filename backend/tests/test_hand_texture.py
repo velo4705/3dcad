@@ -290,6 +290,26 @@ def test_closeup_skin_photo_is_not_a_hand() -> None:
         segment_hand_silhouette(image)
 
 
+def test_silhouette_falls_back_to_sam_when_grabcut_rejects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    image = np.full((200, 200, 3), 128, np.uint8)
+    mask = np.zeros((200, 200), np.uint8)
+    mask[50:150, 50:150] = 1
+
+    def reject(_image: np.ndarray) -> np.ndarray:
+        raise ValueError("image is a close-up, not a whole hand")
+
+    monkeypatch.setattr("app.convert.hand_silhouette._segment_hand_grabcut", reject)
+    monkeypatch.setattr("app.convert.ai_segment.sam_available", lambda: False)
+    with pytest.raises(ValueError, match="close-up"):
+        segment_hand_silhouette(image)
+
+    monkeypatch.setattr("app.convert.ai_segment.sam_available", lambda: True)
+    monkeypatch.setattr("app.convert.ai_segment.segment_with_sam", lambda _image: mask)
+    assert np.array_equal(segment_hand_silhouette(image), mask)
+
+
 def test_unsegmentable_photo_reports_the_reasons() -> None:
     image = np.full((300, 400, 3), 255, np.uint8)
     cv2.rectangle(image, (140, 100), (260, 220), (200, 60, 30), -1)
