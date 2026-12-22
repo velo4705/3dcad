@@ -15,7 +15,11 @@ from trimesh.visual.texture import TextureVisuals
 
 from app.convert.hand_service import reconstruct_hand_panorama
 from app.convert.model_import import import_model, load_model, triage_textured_model
-from app.convert.panorama import panorama_tiles
+from app.convert.panorama import (
+    equirectangular_views,
+    is_equirectangular,
+    panorama_tiles,
+)
 from worker.app import app as worker_app
 
 
@@ -132,6 +136,42 @@ def test_panorama_reconstruction_picks_the_hand_tile(monkeypatch: pytest.MonkeyP
     assert meta["panorama"]["detection_score"] == 0.9
     offset = meta["panorama"]["tile_offset_px"]
     assert offset <= 600 < offset + meta["panorama"]["tile_size_px"][0]
+
+
+def test_equirectangular_views_unwrap_the_right_longitude() -> None:
+    equirect = np.zeros((400, 800, 3), np.uint8)
+    equirect[180:220, 380:420] = (0, 0, 255)  # red at longitude 0 (centre)
+    equirect[180:220, 580:620] = (0, 255, 0)  # green at x=600 -> longitude 90
+    assert is_equirectangular(equirect)
+    assert not is_equirectangular(np.zeros((400, 500, 3), np.uint8))
+
+    views = dict(
+        equirectangular_views(equirect, yaws_deg=(0, 90, 180), fov_deg=90, out_size=101)
+    )
+    centre = lambda view: view[50, 50].tolist()  # noqa: E731
+    assert centre(views[0])[2] > 200  # red straight ahead
+    assert centre(views[90])[1] > 200  # green a quarter turn right
+    assert max(centre(views[180])) < 10  # nothing behind
+
+
+def test_panorama_reconstruction_unwraps_an_equirectangular_photo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    equirect = np.zeros((200, 400, 3), np.uint8)
+    equirect[95:105, 262:272] = 255  # marker at longitude 60
+
+    def fake_detect(tile: np.ndarray) -> list[dict]:
+        centre = tile[tile.shape[0] // 2, tile.shape[1] // 2]
+        return [{"score": 0.9}] if int(centre.max()) > 200 else []
+
+    def fake_reconstruct(*_args: object, **_kwargs: object) -> tuple[trimesh.Trimesh, dict]:
+        return trimesh.creation.box(), {"source": "photo", "landmarks": 21}
+
+    monkeypatch.setattr("app.convert.hand_service.detect_hands", fake_detect)
+    monkeypatch.setattr("app.convert.hand_service.reconstruct_hand", fake_reconstruct)
+    _, meta = reconstruct_hand_panorama(equirect, detail="draft")
+    assert meta["panorama"]["mode"] == "equirectangular-views"
+    assert meta["panorama"]["view_yaw_deg"] == 60
 
 
 def test_worker_import_route_returns_a_glb() -> None:

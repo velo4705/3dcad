@@ -215,12 +215,23 @@ def reconstruct_hand_panorama(
     only that tile is reconstructed, so the result is a normal photo-volume
     hand labelled with where it came from.
     """
-    from app.convert.panorama import panorama_tiles
+    from app.convert.panorama import (
+        equirectangular_views,
+        is_equirectangular,
+        panorama_tiles,
+    )
 
     source = _as_bgr(image)
-    tiles = panorama_tiles(source)
-    best: tuple[int, np.ndarray, float] | None = None
-    for offset, tile in tiles:
+    if is_equirectangular(source):
+        # A 360 panorama needs unwrapping, not slicing: extract perspective
+        # views around the horizon and let the detector pick the hand.
+        candidates: list[tuple[float, np.ndarray]] = list(equirectangular_views(source))
+        mode = "equirectangular-views"
+    else:
+        candidates = [(float(offset), tile) for offset, tile in panorama_tiles(source)]
+        mode = "wide-image-tiles"
+    best: tuple[float, np.ndarray, float] | None = None
+    for offset, tile in candidates:
         for hand in detect_hands(tile):
             score = float(hand.get("score", 0.0))
             if best is None or score > best[2]:
@@ -235,8 +246,10 @@ def reconstruct_hand_panorama(
     )
     meta["source"] = "panorama"
     meta["panorama"] = {
-        "tiles_scanned": len(tiles),
-        "tile_offset_px": best[0],
+        "mode": mode,
+        "tiles_scanned": len(candidates),
+        "tile_offset_px": int(best[0]) if mode == "wide-image-tiles" else 0,
+        "view_yaw_deg": best[0] if mode == "equirectangular-views" else None,
         "tile_size_px": [int(best[1].shape[1]), int(best[1].shape[0])],
         "detection_score": round(best[2], 4),
     }
