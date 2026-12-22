@@ -802,8 +802,16 @@ export function Hand3D() {
       {inputMode === '3d' ? (
         <SectionCard
           className="xl:col-start-2"
-          title="3D input result"
-          description="Imported 3D model, or the hand found in a panorama"
+          title={
+            input3dFile && !isModelFile(input3dFile)
+              ? 'Panorama reconstruction'
+              : 'Burn estimation (3D model)'
+          }
+          description={
+            input3dFile && !isModelFile(input3dFile)
+              ? 'The hand found in the panorama, reconstructed'
+              : 'Find and estimate burns on an imported 3D model - flagged tissue glows'
+          }
           action={
             modelImport.isPending || panorama.isPending ? (
               <Badge tone="accent" dot>processing…</Badge>
@@ -834,32 +842,41 @@ export function Hand3D() {
                 note="Imported or panorama-derived 3D · units assumed millimetres unless set"
                 url={`data:model/gltf-binary;base64,${input3dResult.artifacts_base64.glb}`}
               />
-              <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
-                <span>Watertight: {String(input3dResult.watertight)}</span>
-                <span>Faces: {input3dResult.faces}</span>
-                <span>Source: {input3dResult.hand.source ?? 'uploaded-3d'}</span>
-                {input3dResult.hand.source_format ? (
-                  <span>Format: {input3dResult.hand.source_format}</span>
-                ) : null}
-                {input3dResult.hand.extents_mm ? (
-                  <span>Extents: {input3dResult.hand.extents_mm.join(' × ')} mm</span>
-                ) : null}
-                {input3dResult.hand.unit_scale_mm !== undefined ? (
-                  <span>Unit scale: {input3dResult.hand.unit_scale_mm}×</span>
-                ) : null}
-                {typeof input3dResult.hand.accuracy_percent === 'number' ? (
-                  <span>Accuracy: {input3dResult.hand.accuracy_percent}%</span>
-                ) : null}
-                {input3dResult.hand.panorama ? (
-                  <span>
-                    Panorama: {input3dResult.hand.panorama.tiles_scanned} tiles · hand at x=
-                    {input3dResult.hand.panorama.tile_offset_px}px · detection{' '}
-                    {Math.round(input3dResult.hand.panorama.detection_score * 100)}%
-                  </span>
-                ) : null}
-              </div>
-              <BurnTriagePanel hand={input3dResult.hand} />
-              <p className="mt-2 text-[11px] text-subtle">{input3dResult.hand.side_note}</p>
+              {input3dResult.hand.source === 'panorama' ? (
+                <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
+                  <span>Watertight: {String(input3dResult.watertight)}</span>
+                  <span>Faces: {input3dResult.faces}</span>
+                  <span>Source: panorama</span>
+                  {typeof input3dResult.hand.accuracy_percent === 'number' ? (
+                    <span>Accuracy: {input3dResult.hand.accuracy_percent}%</span>
+                  ) : null}
+                  {input3dResult.hand.panorama ? (
+                    <span>
+                      Panorama: {input3dResult.hand.panorama.tiles_scanned} tiles · hand at x=
+                      {input3dResult.hand.panorama.tile_offset_px}px · detection{' '}
+                      {Math.round(input3dResult.hand.panorama.detection_score * 100)}%
+                    </span>
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  <BurnTriagePanel hand={input3dResult.hand} />
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
+                    <span>Watertight: {String(input3dResult.watertight)}</span>
+                    <span>Faces: {input3dResult.faces}</span>
+                    {input3dResult.hand.source_format ? (
+                      <span>Format: {input3dResult.hand.source_format}</span>
+                    ) : null}
+                    {input3dResult.hand.extents_mm ? (
+                      <span>Extents: {input3dResult.hand.extents_mm.join(' × ')} mm</span>
+                    ) : null}
+                    {input3dResult.hand.unit_scale_mm !== undefined ? (
+                      <span>Unit scale: {input3dResult.hand.unit_scale_mm}×</span>
+                    ) : null}
+                  </div>
+                  <p className="mt-2 text-[11px] text-subtle">{input3dResult.hand.side_note}</p>
+                </>
+              )}
             </>
           ) : (
             <div className="flex h-[300px] items-center justify-center rounded-xl border border-dashed border-line bg-surface/40 text-xs text-subtle">
