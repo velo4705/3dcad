@@ -416,7 +416,7 @@ export function Hand3D() {
                 <input
                   ref={input3dRef}
                   type="file"
-                  accept=".glb,.gltf,.obj,.ply,.stl,.off,image/*"
+                  accept=".glb,.gltf,.obj,.ply,.stl,.off,.zip,image/*"
                   className="sr-only"
                   onChange={(event) => {
                     setInput3dFile(event.target.files?.[0] ?? null)
@@ -431,7 +431,7 @@ export function Hand3D() {
                   <Box className="h-6 w-6 text-accent" />
                   <span className="text-sm text-ink">Choose a 3D model or panorama photo</span>
                   <span className="text-[11px] text-subtle">
-                    GLB, GLTF, OBJ, PLY, STL, OFF · or a JPG/PNG/WEBP panorama
+                    GLB, GLTF, OBJ, PLY, STL, OFF, ZIP · or a JPG/PNG/WEBP panorama
                   </span>
                 </button>
                 {input3dFile ? (

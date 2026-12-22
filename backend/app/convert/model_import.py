@@ -23,11 +23,16 @@ from app.convert.hand_texture import (
     injury_mask,
 )
 
-SUPPORTED_SUFFIXES = {".glb", ".gltf", ".obj", ".ply", ".stl", ".off"}
+SUPPORTED_SUFFIXES = {".glb", ".gltf", ".obj", ".ply", ".stl", ".off", ".zip"}
 
 
 def load_model(data: bytes, filename: str) -> trimesh.Trimesh:
-    """Load one uploaded 3D file into a single mesh."""
+    """Load one uploaded 3D file into a single mesh.
+
+    A ``.zip`` archive is accepted so multi-file exports (for example
+    Meshroom's OBJ + MTL + texture) can be uploaded as one file; trimesh
+    resolves the companions inside the archive.
+    """
     suffix = Path(filename).suffix.lower()
     if suffix not in SUPPORTED_SUFFIXES:
         supported = ", ".join(sorted(SUPPORTED_SUFFIXES))

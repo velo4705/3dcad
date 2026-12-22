@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -77,6 +78,24 @@ def test_textured_model_triage() -> None:
 
     plain = trimesh.creation.box()
     assert triage_textured_model(plain)["textured"] is False
+
+
+def test_zip_export_with_texture_imports(tmp_path: Path) -> None:
+    import zipfile
+
+    mesh = _textured_grid(size=12)
+    obj = tmp_path / "model.obj"
+    mesh.export(obj)
+    archive = tmp_path / "meshroom_export.zip"
+    with zipfile.ZipFile(archive, "w") as bundle:
+        for companion in tmp_path.iterdir():
+            if companion.name != archive.name:
+                bundle.write(companion, companion.name)
+
+    loaded, meta = import_model(archive.read_bytes(), "meshroom_export.zip")
+    assert meta["source_format"] == "zip"
+    assert len(loaded.faces) > 0
+    assert meta["textured"] is True
 
 
 def test_panorama_tiles_cover_a_wide_image() -> None:
