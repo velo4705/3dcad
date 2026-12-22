@@ -14,6 +14,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 import trimesh
+from PIL import Image
+from trimesh.visual.material import PBRMaterial
 from trimesh.visual.texture import TextureVisuals
 
 from app.convert.hand_texture import (
@@ -95,6 +97,18 @@ def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
 
     injury = injury_mask(texture, region)
     flagged_vertices = injury[rows, columns]
+
+    # Same emissive glow as the photo reconstruction: flagged texels light up,
+    # the rest stays dark. Only PBR materials can carry it.
+    glow = np.zeros_like(texture)
+    if injury.any():
+        halo = cv2.GaussianBlur(injury.astype(np.float32), (0, 0), 3.0)
+        halo = np.clip(halo * 1.8, 0.0, 1.0)
+        glow = (halo[:, :, None] * np.array([255.0, 90.0, 20.0])).astype(np.uint8)
+    material = getattr(mesh.visual, "material", None)
+    if isinstance(material, PBRMaterial):
+        material.emissiveTexture = Image.fromarray(glow)
+        material.emissiveFactor = [1.0, 1.0, 1.0]
     reference = HAND_TBSA_REFERENCE_PERCENT * 2.0 if mesh.is_watertight else None
     metrics = injury_area_metrics(
         mesh, flagged_vertices, hand_reference_percent=reference

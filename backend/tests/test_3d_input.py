@@ -75,6 +75,9 @@ def test_textured_model_triage() -> None:
     assert triage["injury_flag"] == "possible"
     assert "tbsa_illustrative_percent" not in triage  # open scan, no TBSA line
     assert triage["tbsa_note"]
+    emissive = np.asarray(mesh.visual.material.emissiveTexture)
+    assert emissive.any()  # flagged texels glow
+    assert int(emissive[0:5, 0:5].max()) == 0  # untouched atlas corner stays dark
 
     plain = trimesh.creation.box()
     assert triage_textured_model(plain)["textured"] is False
