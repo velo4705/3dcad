@@ -358,6 +358,28 @@ def test_hidden_side_is_white_not_mirrored() -> None:
     assert not np.allclose(front_uv, hidden_uv[0])
 
 
+def test_flagged_burn_gets_an_emissive_overlay() -> None:
+    image = _forearm_photo()
+    mask = segment_forearm(image)
+    mesh, _, uv = build_forearm_mesh(
+        image, mask, detail="draft", target_length_mm=250.0
+    )
+    rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    rgb[280:360, 380:500] = [212, 68, 58]  # red patch on the limb
+
+    mesh, meta = colourise_hand(
+        mesh,
+        image_rgb=rgb,
+        target_length_mm=250.0,
+        vertex_uv=uv,
+        source_mask=mask.astype(bool),
+    )
+    assert meta["injury_vertex_ratio"] > 0
+    glow = np.asarray(mesh.visual.material.emissiveTexture)
+    assert glow.any()  # the flagged tissue glows
+    assert int(glow[:20, :20].max()) == 0  # hidden-side pad and padding stay dark
+
+
 def test_burn_colour_stats_reports_pixel_values_and_severity() -> None:
     image = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
     image[40:60, 40:60] = [225, 85, 70]

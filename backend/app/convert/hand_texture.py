@@ -459,12 +459,24 @@ def colourise_hand(
     v = np.clip(1.0 - (pixel_y + padding) / max(canvas_height - 1, 1), 0.0, 1.0)
     uv = np.column_stack((u, v))
 
+    # Emissive overlay: only flagged tissue glows, with a soft halo. It shares
+    # the photo's UV space, so the viewer highlights the burn without any
+    # extra 3D code, and the hidden side (mapped to the white pad) stays dark.
+    glow = np.zeros_like(canvas)
+    if image_injury.any():
+        halo = cv2.GaussianBlur(image_injury.astype(np.float32), (0, 0), 3.0)
+        halo = np.clip(halo * 1.8, 0.0, 1.0)
+        glow_patch = (halo[:, :, None] * np.array([255.0, 90.0, 20.0])).astype(np.uint8)
+        glow[padding:padding + height, padding:padding + width] = glow_patch
+
     material = PBRMaterial(
         name="source-photo",
         baseColorFactor=[1.0, 1.0, 1.0, 1.0],
         metallicFactor=0.0,
         roughnessFactor=0.9,
         baseColorTexture=Image.fromarray(canvas),
+        emissiveTexture=Image.fromarray(glow),
+        emissiveFactor=[1.0, 1.0, 1.0],
         doubleSided=True,
     )
     mesh.visual = TextureVisuals(uv=uv, material=material)
