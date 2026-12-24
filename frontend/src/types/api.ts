@@ -330,6 +330,7 @@ export interface HandReconstructionResult {
       value_ratio?: number
       saturation_ratio?: number
       hue_shift?: number
+      severity_deviation_p85?: number
       flagged_pixels?: number
     }
     textured?: boolean

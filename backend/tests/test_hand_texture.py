@@ -402,6 +402,16 @@ def test_burn_colour_stats_reports_pixel_values_and_severity() -> None:
     assert dark_stats["value_ratio"] < 0.55
 
     uniform = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
+    # A mixed burn keeps its worst tissue: char + grey must not average to mild.
+    mixed = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
+    mixed[40:60, 40:60] = [35, 30, 28]
+    mixed[40:60, 60:80] = [220, 90, 80]
+    mixed_flag = np.zeros((100, 100), dtype=bool)
+    mixed_flag[40:60, 40:80] = True
+    mixed_stats = burn_colour_stats(mixed, mixed_flag)
+    assert mixed_stats["severity"] == "severe"
+    assert mixed_stats["severity_deviation_p85"] >= 1.0
+
     empty = burn_colour_stats(uniform, np.zeros((100, 100), dtype=bool))
     assert empty["severity"] == "none"
     assert empty["skin_rgb"] == pytest.approx([180.0, 124.0, 96.0], abs=0.5)

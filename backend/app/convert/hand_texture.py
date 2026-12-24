@@ -283,24 +283,37 @@ def burn_colour_stats(
 
     redness = rgb[:, :, 0] - (rgb[:, :, 1] + rgb[:, :, 2]) / 2
     skin_redness = float(redness[skin].mean())
+    skin_value = float(hsv[:, :, 2][skin].mean())
+    skin_saturation = float(hsv[:, :, 1][skin].mean())
+    skin_hue = float(hsv[:, :, 0][skin].mean())
     flagged_redness = float(redness[flagged].mean())
     redness_delta = flagged_redness - skin_redness
     value_ratio = float(
-        hsv[:, :, 2][flagged].mean() / max(float(hsv[:, :, 2][skin].mean()), 1e-9)
+        hsv[:, :, 2][flagged].mean() / max(skin_value, 1e-9)
     )
     saturation_ratio = float(
-        hsv[:, :, 1][flagged].mean() / max(float(hsv[:, :, 1][skin].mean()), 1e-9)
+        hsv[:, :, 1][flagged].mean() / max(skin_saturation, 1e-9)
     )
-    hue_shift = abs(float(hsv[:, :, 0][flagged].mean()) - float(hsv[:, :, 0][skin].mean()))
+    hue_shift = abs(float(hsv[:, :, 0][flagged].mean()) - skin_hue)
     hue_shift = min(hue_shift, 180.0 - hue_shift)
     # One documented deviation score across the burn colour families; the band
-    # is a summary, not a burn-depth judgement.
-    deviation = max(
-        max(redness_delta, 0.0) / 45.0,
-        max(0.0, 1.0 - value_ratio) / 0.45,
-        max(0.0, 1.0 - saturation_ratio) / 0.5,
-        hue_shift / 25.0,
+    # is a summary, not a burn-depth judgement. Severity follows the worst
+    # tissue present (85th percentile per-pixel deviation), not the mean: a
+    # mixed burn must not average its charred centre away.
+    flagged_hue_shift = np.abs(hsv[:, :, 0][flagged] - skin_hue)
+    flagged_hue_shift = np.minimum(flagged_hue_shift, 180.0 - flagged_hue_shift)
+    deviation_pixels = np.maximum.reduce(
+        [
+            np.maximum(redness[flagged] - skin_redness, 0.0) / 45.0,
+            np.maximum(0.0, 1.0 - hsv[:, :, 2][flagged] / max(skin_value, 1e-9)) / 0.45,
+            np.maximum(
+                0.0, 1.0 - hsv[:, :, 1][flagged] / max(skin_saturation, 1e-9)
+            )
+            / 0.5,
+            flagged_hue_shift / 25.0,
+        ]
     )
+    deviation = float(np.percentile(deviation_pixels, 85)) if deviation_pixels.size else 0.0
     if deviation >= 1.0:
         severity = "severe"
     elif deviation >= 0.45:
@@ -318,6 +331,7 @@ def burn_colour_stats(
         "value_ratio": round(value_ratio, 3),
         "saturation_ratio": round(saturation_ratio, 3),
         "hue_shift": round(hue_shift, 1),
+        "severity_deviation_p85": round(deviation, 3),
         "flagged_pixels": int(flagged.sum()),
     }
 
