@@ -392,6 +392,9 @@ def test_burn_colour_stats_reports_pixel_values_and_severity() -> None:
     assert stats["flagged_rgb"] == pytest.approx([225.0, 85.0, 70.0], abs=0.5)
     assert len(stats["skin_hsv"]) == len(stats["flagged_hsv"]) == 3
     assert stats["redness_delta"] > 20
+    # Core colour: the most-deviant flagged tissue, reported separately.
+    assert len(stats["core_rgb"]) == 3
+    assert stats["severity_core_deviation"] >= 0.9
     assert stats["flagged_pixels"] == 400
     assert "cannot be determined from colour" in stats["severity_basis"]
 

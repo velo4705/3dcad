@@ -331,6 +331,8 @@ export interface HandReconstructionResult {
       saturation_ratio?: number
       hue_shift?: number
       severity_deviation_p85?: number
+      severity_core_deviation?: number
+      core_rgb?: number[]
       flagged_pixels?: number
     }
     textured?: boolean

@@ -144,6 +144,15 @@ function BurnTriagePanel({ hand }: { hand: HandReconstructionResult['hand'] }) {
               />
               flagged
             </span>
+            {burn.core_rgb?.length === 3 ? (
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="h-3 w-3 rounded-sm border border-black/20"
+                  style={{ background: rgbCss(burn.core_rgb) }}
+                />
+                core RGB {burn.core_rgb.join(', ')}
+              </span>
+            ) : null}
             <span>
               redness {burn.redness_delta !== undefined && burn.redness_delta > 0 ? '+' : ''}
               {burn.redness_delta} · brightness {burn.value_ratio}×

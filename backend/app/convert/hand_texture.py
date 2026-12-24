@@ -30,8 +30,8 @@ PHOTOGRAPHED_SIDE_SHARE = 1.0 / 6.0
 # Colour alone cannot establish burn depth or clinical severity, so the band
 # below is only a documented summary of redness and darkening.
 BURN_SEVERITY_BASIS = (
-    "colour heuristic: deviation from the hand's own skin (redness, darkness, "
-    "pallor, hue); burn depth and clinical severity cannot be determined from colour"
+    "colour heuristic: severity from the core (most-deviant) colour versus the "
+    "hand's own skin; burn depth and clinical severity cannot be determined from colour"
 )
 
 
@@ -296,10 +296,10 @@ def burn_colour_stats(
     )
     hue_shift = abs(float(hsv[:, :, 0][flagged].mean()) - skin_hue)
     hue_shift = min(hue_shift, 180.0 - hue_shift)
-    # One documented deviation score across the burn colour families; the band
-    # is a summary, not a burn-depth judgement. Severity follows the worst
-    # tissue present (85th percentile per-pixel deviation), not the mean: a
-    # mixed burn must not average its charred centre away.
+    # Severity keys off the core colour: the most-deviant tissue present
+    # (97.5th percentile per-pixel deviation), not the average - a mixed burn
+    # must not average its charred centre away, and a plain red flesh burn
+    # (core ~1.0-1.2 on real samples) stays moderate instead of severe.
     flagged_hue_shift = np.abs(hsv[:, :, 0][flagged] - skin_hue)
     flagged_hue_shift = np.minimum(flagged_hue_shift, 180.0 - flagged_hue_shift)
     deviation_pixels = np.maximum.reduce(
@@ -314,9 +314,20 @@ def burn_colour_stats(
         ]
     )
     deviation = float(np.percentile(deviation_pixels, 85)) if deviation_pixels.size else 0.0
-    if deviation >= 1.0:
+    core_deviation = (
+        float(np.percentile(deviation_pixels, 97.5)) if deviation_pixels.size else 0.0
+    )
+    # Core colour: median RGB of the top 5% most-deviant flagged pixels.
+    if deviation_pixels.size:
+        cutoff = float(np.percentile(deviation_pixels, 95))
+        core_rgb = np.round(
+            np.median(rgb[flagged][deviation_pixels >= cutoff], axis=0), 1
+        ).tolist()
+    else:
+        core_rgb = []
+    if core_deviation >= 1.5:
         severity = "severe"
-    elif deviation >= 0.45:
+    elif core_deviation >= 0.9:
         severity = "moderate"
     else:
         severity = "mild"
@@ -332,6 +343,8 @@ def burn_colour_stats(
         "saturation_ratio": round(saturation_ratio, 3),
         "hue_shift": round(hue_shift, 1),
         "severity_deviation_p85": round(deviation, 3),
+        "severity_core_deviation": round(core_deviation, 3),
+        "core_rgb": [round(float(value), 1) for value in core_rgb],
         "flagged_pixels": int(flagged.sum()),
     }
 

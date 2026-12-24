@@ -513,9 +513,12 @@ unit test     skin [180,124,96] + red patch [225,85,70] → moderate/severe
               white, charred and purple patches are all flagged
 ```
 
-The severity band is a documented colour heuristic (redness, darkness, pallor
-and hue deviation combined); colour cannot establish burn depth or clinical
-severity.
+The severity band is a documented colour heuristic and keys off the core
+colour (the most-deviant flagged tissue, 97.5th percentile deviation, with the
+core RGB reported): core deviation <0.9 is `mild`, 0.9-1.5 is `moderate`, and
+>=1.5 is `severe`. Calibrated on real samples (a plain red/blister burn scores
+~1.0-1.2, i.e. moderate; char/pale cores score >=1.8). Colour cannot establish
+burn depth or clinical severity.
 
 ### AI second opinion (optional)
 
