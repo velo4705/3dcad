@@ -830,7 +830,7 @@ export function Hand3D() {
           description={
             input3dFile && !isModelFile(input3dFile)
               ? 'The hand found in the panorama, reconstructed'
-              : 'Find and estimate burns on an imported 3D model - flagged tissue glows'
+              : 'MedGemma estimates burns on an imported 3D model from rendered views'
           }
           action={
             modelImport.isPending || panorama.isPending ? (
@@ -942,7 +942,7 @@ export function Hand3D() {
                           </p>
                         ) : null}
                         <p className="mt-1 text-[10px] opacity-70">
-                          {modelAiEstimate.data.basis} Rendered views:{' '}
+                          {modelAiEstimate.data.basis}. Rendered view:{' '}
                           {modelAiEstimate.data.views?.join(', ')} via{' '}
                           {modelAiEstimate.data.renderer ?? 'blender'}.
                         </p>

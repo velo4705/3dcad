@@ -303,3 +303,4 @@ slot print_timing: id  0 | task 0 |    graphs reused =         68
 slot      release: id  0 | task 0 | stop processing: n_tokens = 561, truncated = 0
 srv  update_slots: all slots are idle
 [GIN] 2026/12/18 - 16:11:04 | 200 |         1m52s |       127.0.0.1 | POST     "/v1/chat/completions"
+Error: listen tcp 127.0.0.1:11434: bind: address already in use
