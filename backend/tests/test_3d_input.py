@@ -188,3 +188,98 @@ def test_worker_import_route_returns_a_glb() -> None:
     assert body["status"] == "completed"
     assert body["hand"]["engine"] == "imported-model"
     assert body["artifacts_base64"]["glb"]
+
+
+def test_import_does_not_bake_manual_glow() -> None:
+    mesh = _textured_grid(size=12)
+    buffer = io.BytesIO()
+    mesh.export(buffer, file_type="glb")
+    loaded, meta = import_model(buffer.getvalue(), "hand.glb")
+    assert meta["analysis_mode"] == "ai"
+    assert meta["textured"] is True
+    assert loaded.visual.material.emissiveTexture is None
+
+
+def test_worker_ai_estimate_renders_and_assesses(monkeypatch: pytest.MonkeyPatch) -> None:
+    import worker.app as worker_module
+
+    seen: dict = {}
+
+    def fake_render(glb_bytes: bytes) -> tuple[bytes, dict]:
+        seen["glb_len"] = len(glb_bytes)
+        return b"\x89PNG-fake", {
+            "renderer": "blender-cycles",
+            "views": ["front"],
+            "selected_view": "front",
+        }
+
+    def fake_analyse(data: bytes, mime: str, manual: dict) -> dict:
+        seen["mime"] = mime
+        seen["manual"] = manual
+        return {
+            "mode": "ai",
+            "provider": "openai-compatible",
+            "model": "medgemma:latest",
+            "severity": "moderate",
+            "burn_degree": "second",
+            "confidence": 0.7,
+            "findings": "blistering visible",
+            "notable_colours": ["red"],
+            "agreement": "no-manual-result",
+            "manual_severity": None,
+            "basis": "test",
+        }
+
+    monkeypatch.setattr(worker_module, "render_best_view", fake_render)
+    monkeypatch.setattr(worker_module, "analyse_burn", fake_analyse)
+
+    buffer = io.BytesIO()
+    _textured_grid(size=12).export(buffer, file_type="glb")
+    response = TestClient(worker_app).post(
+        "/hand/import/ai-estimate",
+        files={"file": ("hand.glb", buffer.getvalue(), "model/gltf-binary")},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["available"] is True
+    assert body["severity"] == "moderate"
+    assert body["burn_degree"] == "second"
+    assert body["renderer"] == "blender-cycles"
+    assert seen["mime"] == "image/png"
+    assert seen["manual"] == {}  # AI-only: no manual summary is sent
+
+
+def test_worker_ai_estimate_unavailable_without_texture(monkeypatch: pytest.MonkeyPatch) -> None:
+    import worker.app as worker_module
+
+    def boom(*_args: object, **_kwargs: object) -> dict:
+        raise AssertionError("AI must not be called for an untextured model")
+
+    monkeypatch.setattr(worker_module, "analyse_burn", boom)
+    buffer = io.BytesIO()
+    trimesh.creation.box().export(buffer, file_type="glb")
+    response = TestClient(worker_app).post(
+        "/hand/import/ai-estimate",
+        files={"file": ("box.glb", buffer.getvalue(), "model/gltf-binary")},
+    )
+    body = response.json()
+    assert body["available"] is False
+    assert "no texture" in body["reason"]
+
+
+def test_render_best_view_produces_a_png() -> None:
+    from app.convert.mesh_cleanup import _find_blender
+    from app.convert.model_render import render_best_view
+
+    if _find_blender() is None:
+        pytest.skip("Blender is not installed")
+    buffer = io.BytesIO()
+    _textured_grid(size=12).export(buffer, file_type="glb")
+    png, meta = render_best_view(buffer.getvalue())
+    assert png.startswith(b"\x89PNG")
+    assert meta["selected_view"] in {"front", "back", "front-left", "front-right"}
+    assert meta["views"] == [meta["selected_view"]]
+    from PIL import Image as PILImage
+
+    with PILImage.open(io.BytesIO(png)) as view:
+        assert view.size == (384, 384)

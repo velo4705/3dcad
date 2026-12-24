@@ -15,6 +15,7 @@ import {
   useBurnAiAnalysis,
   useHandAiReconstruction,
   useHandReconstruction,
+  useModelAiEstimate,
   useModelImport,
   usePanoramaReconstruction,
 } from '../hooks/useConversion'
@@ -187,6 +188,7 @@ export function Hand3D() {
   const input3dRef = useRef<HTMLInputElement>(null)
   const reconstruct = useHandReconstruction()
   const modelImport = useModelImport()
+  const modelAiEstimate = useModelAiEstimate()
   const panorama = usePanoramaReconstruction()
   const ai = useBurnAiAnalysis()
   const aiReconstruct = useHandAiReconstruction()
@@ -278,10 +280,18 @@ export function Hand3D() {
     if (inputMode === '3d') {
       if (!input3dFile) return
       setInput3dResult(null)
+      modelAiEstimate.reset()
       if (isModelFile(input3dFile)) {
+        const file = input3dFile
         modelImport.mutate(
-          { file: input3dFile, unitScaleMm: Number.parseFloat(unitScale) },
-          { onSuccess: setInput3dResult },
+          { file, unitScaleMm: Number.parseFloat(unitScale) },
+          {
+            onSuccess: (data) => {
+              setInput3dResult(data)
+              // Sequential: mesh first, then the AI burn scan.
+              if (aiConfigured) modelAiEstimate.mutate({ file })
+            },
+          },
         )
       } else {
         panorama.mutate(
@@ -430,6 +440,7 @@ export function Hand3D() {
                   onChange={(event) => {
                     setInput3dFile(event.target.files?.[0] ?? null)
                     setInput3dResult(null)
+                    modelAiEstimate.reset()
                   }}
                 />
                 <button
@@ -869,7 +880,75 @@ export function Hand3D() {
                 </div>
               ) : (
                 <>
-                  <BurnTriagePanel hand={input3dResult.hand} />
+                  <div
+                    className="mt-3 rounded-lg border border-violet-400/25 bg-violet-400/[0.06] px-3 py-2.5 text-violet-300"
+                    role="note"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold">Burn estimation (AI)</span>
+                      {modelAiEstimate.isPending ? (
+                        <Badge tone="violet">rendering + scanning…</Badge>
+                      ) : null}
+                      {modelAiEstimate.data?.model ? (
+                        <Badge tone="violet">{modelAiEstimate.data.model}</Badge>
+                      ) : null}
+                    </div>
+                    {!aiConfigured ? (
+                      <p className="mt-1 text-[11px] opacity-90">
+                        MedGemma is not configured. Set{' '}
+                        <code className="font-mono">AI_VISION_MODEL</code> (for example{' '}
+                        <code className="font-mono">medgemma:latest</code>) to enable AI burn
+                        estimation for 3D models. This path uses AI only.
+                      </p>
+                    ) : null}
+                    {aiConfigured && modelAiEstimate.isPending ? (
+                      <p className="mt-1 text-[11px] opacity-90">
+                        Rendering the model, then MedGemma is scanning the clearest view for
+                        burn depth… (CPU-heavy: expect 1–3 minutes)
+                      </p>
+                    ) : null}
+                    {modelAiEstimate.error ? (
+                      <p className="mt-1 text-[11px]">
+                        {describeError(modelAiEstimate.error)}{' '}
+                        {input3dFile ? (
+                          <button
+                            type="button"
+                            onClick={() => modelAiEstimate.mutate({ file: input3dFile })}
+                            className="underline"
+                          >
+                            Retry
+                          </button>
+                        ) : null}
+                      </p>
+                    ) : null}
+                    {modelAiEstimate.data?.available === false ? (
+                      <p className="mt-1 text-[11px] opacity-90">
+                        AI estimation unavailable: {modelAiEstimate.data.reason}
+                      </p>
+                    ) : null}
+                    {modelAiEstimate.data?.available ? (
+                      <>
+                        <p className="mt-1 text-[11px]">
+                          Severity: {modelAiEstimate.data.severity} · degree impression:{' '}
+                          {modelAiEstimate.data.burn_degree} · confidence{' '}
+                          {Math.round(modelAiEstimate.data.confidence * 100)}%
+                        </p>
+                        <p className="mt-1 text-[11px] opacity-90">
+                          {modelAiEstimate.data.findings}
+                        </p>
+                        {modelAiEstimate.data.notable_colours?.length ? (
+                          <p className="mt-1 text-[11px] opacity-80">
+                            Colours seen: {modelAiEstimate.data.notable_colours.join(', ')}
+                          </p>
+                        ) : null}
+                        <p className="mt-1 text-[10px] opacity-70">
+                          {modelAiEstimate.data.basis} Rendered views:{' '}
+                          {modelAiEstimate.data.views?.join(', ')} via{' '}
+                          {modelAiEstimate.data.renderer ?? 'blender'}.
+                        </p>
+                      </>
+                    ) : null}
+                  </div>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
                     <span>Watertight: {String(input3dResult.watertight)}</span>
                     <span>Faces: {input3dResult.faces}</span>

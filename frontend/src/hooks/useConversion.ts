@@ -150,6 +150,16 @@ export function useModelImport() {
   })
 }
 
+export function useModelAiEstimate() {
+  return useMutation({
+    mutationFn: (input: { file: File }) => {
+      const form = new FormData()
+      form.append('file', input.file)
+      return api.postForm<BurnAiResult>('/photogrammetry/hand/import/ai-estimate', form)
+    },
+  })
+}
+
 export function usePanoramaReconstruction() {
   return useMutation({
     mutationFn: (input: {

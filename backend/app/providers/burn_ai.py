@@ -26,7 +26,14 @@ BASIS = (
 )
 
 _SYSTEM = """You assist a forensic examiner who is documenting a hand burn.
-You see one photograph of the hand. Return ONLY a JSON object, no prose:
+You see one photograph of the hand, or a labelled 2x2 contact sheet of
+rendered views of the same hand (FRONT, BACK, FRONT-LEFT, FRONT-RIGHT).
+Assess the hand across the views, not the sheet layout. A near-white,
+featureless view is an untextured side of the model, not pale burn tissue -
+ignore it. Normal skin colour varies across people and lighting; do not call
+ordinary skin tone, shadows, creases or jewellery a burn. You cannot
+determine burn depth from an image, so prefer indeterminate when unsure.
+Return ONLY a JSON object, no prose:
 
 {"severity": "none|mild|moderate|severe",
  "burn_degree": "first|second|third|indeterminate",

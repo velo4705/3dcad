@@ -35,9 +35,11 @@ from app.convert.hand_service import (
 )
 from app.convert.hand_video import reconstruct_hand_video
 from app.convert.mesh_cleanup import cleanup_glb
-from app.convert.model_import import import_model
+from app.convert.model_import import _texture_image, import_model, load_model
+from app.convert.model_render import render_best_view
 from app.convert.object_photo import reconstruct_object
 from app.convert.photogrammetry_sfm import reconstruct_known_poses
+from app.providers.burn_ai import analyse_burn
 
 DETAIL_PRESETS = {
     "low": {"resolution": 24, "target_faces": 5000, "image_max_dim": 768},
@@ -453,6 +455,53 @@ async def hand_model_import(
         "vertices": int(len(mesh.vertices)),
         "hand": meta,
         "artifacts_base64": {"glb": base64.b64encode(buffer.getvalue()).decode("ascii")},
+    }
+
+
+@app.post("/hand/import/ai-estimate")
+async def hand_model_ai_estimate(
+    file: UploadFile = File(..., description="3D hand model to render and assess"),
+) -> dict:
+    """AI-only burn estimation for an imported model.
+
+    The model is rendered from four sides with Blender; the clearest view is
+    assessed by the configured vision model. No manual colour triage is used
+    in this path.
+    """
+    data = await file.read()
+    try:
+        mesh = load_model(data, file.filename or "model.glb")
+    except (ValueError, RuntimeError) as exc:
+        return {"error": str(exc)}
+    if _texture_image(mesh) is None:
+        return {
+            "status": "unavailable",
+            "available": False,
+            "mode": "ai",
+            "reason": "this model has no texture atlas, so there is no surface colour to assess",
+        }
+    buffer = io.BytesIO()
+    mesh.export(buffer, file_type="glb")
+    try:
+        sheet, render_meta = render_best_view(buffer.getvalue())
+    except (RuntimeError, subprocess.TimeoutExpired) as exc:
+        return {
+            "status": "unavailable",
+            "available": False,
+            "mode": "ai",
+            "reason": str(exc),
+        }
+    try:
+        result = analyse_burn(sheet, "image/png", {})
+    except RuntimeError as exc:
+        return {"error": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - provider errors vary
+        return {"error": f"AI burn estimation failed: {exc}"}
+    return {
+        "status": "completed",
+        "available": True,
+        **result,
+        **render_meta,
     }
 
 

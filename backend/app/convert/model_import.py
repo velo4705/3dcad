@@ -156,11 +156,24 @@ def import_model(
     if unit_scale_mm != 1.0:
         mesh.apply_scale(unit_scale_mm)
 
-    triage = triage_textured_model(mesh)
+    # 3D input is AI-only for burn estimation: no manual colour triage and no
+    # baked glow here. The estimate comes from rendered views + MedGemma.
+    texture = _texture_image(mesh)
+    triage = {
+        "textured": texture is not None,
+        "texture_size": (
+            [int(texture.shape[1]), int(texture.shape[0])] if texture is not None else None
+        ),
+        "texture_note": (
+            None
+            if texture is not None
+            else "no texture atlas: AI burn estimation needs surface colour"
+        ),
+    }
     meta = {
         "engine": "imported-model",
         "subject": "hand",
-        "analysis_mode": "manual",
+        "analysis_mode": "ai",
         "source": "uploaded-3d",
         "source_format": Path(filename).suffix.lower().lstrip("."),
         "unit_scale_mm": unit_scale_mm,

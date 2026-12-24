@@ -177,6 +177,33 @@ async def hand_import(
     return body
 
 
+@router.post("/hand/import/ai-estimate")
+async def hand_import_ai_estimate(
+    file: UploadFile = File(..., description="3D hand model to render and assess"),
+) -> dict:
+    upload = (
+        file.filename or "model.glb",
+        await file.read(),
+        file.content_type or "application/octet-stream",
+    )
+    try:
+        async with httpx.AsyncClient(timeout=600.0) as client:
+            response = await client.post(
+                f"{settings.photogrammetry_worker_url}/hand/import/ai-estimate",
+                files={"file": upload},
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=503, detail=f"AI hand worker failed: {exc}"
+        ) from exc
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail=response.text[:300])
+    body = response.json()
+    if "error" in body:
+        raise HTTPException(status_code=400, detail=body["error"])
+    return body
+
+
 @router.post("/hand/panorama/reconstruct")
 async def hand_panorama_reconstruct(
     file: UploadFile = File(..., description="Panoramic hand photo"),

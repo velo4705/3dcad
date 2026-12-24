@@ -520,6 +520,25 @@ core RGB reported): core deviation <0.9 is `mild`, 0.9-1.5 is `moderate`, and
 ~1.0-1.2, i.e. moderate; char/pale cores score >=1.8). Colour cannot establish
 burn depth or clinical severity.
 
+### AI burn estimation for imported 3D models
+
+For 3D input, estimation is AI-only: the model is rendered with Blender
+(Cycles on CPU, four orthogonal/oblique views) and the clearest view (largest
+subject coverage) is assessed by MedGemma. No manual triage is used in this
+path. Measured with MedGemma 4.3B:
+
+```text
+clean hand (dark skin)   front view -> mild / first-degree impression (false positive)
+clean hand (light skin)  front view -> mild / first-degree impression (false positive)
+third-degree painted     front view -> moderate / second-degree impression
+contact sheet (rejected) clean and burned both -> moderate / second (no separation)
+```
+
+A single clear view separates clean from burned ordinally; a 2x2 contact sheet
+does not (repeated tiles and a washed-out untextured side are misread as
+blistering), so it is not used. MedGemma still overcalls mild burns on some
+clean renders - treat the band as a second opinion, not a determination.
+
 ### AI second opinion (optional)
 
 AI mode posts the same photo to any OpenAI-compatible vision endpoint

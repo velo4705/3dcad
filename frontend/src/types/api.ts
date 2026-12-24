@@ -387,6 +387,11 @@ export interface BurnAiStatus {
 }
 
 export interface BurnAiResult {
+  status?: string
+  available?: boolean
+  reason?: string | null
+  renderer?: string
+  views?: string[]
   mode: 'ai'
   provider: string
   model: string | null
