@@ -123,6 +123,10 @@ def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
         "textured": True,
         "texture_size": [int(width), int(height)],
         "burn_colour": summary,
+        "injury_pixel_ratio": round(float(injury.mean()), 4),
+        "injury_roi_ratio": round(
+            float(injury.sum()) / max(int(region.sum()), 1), 4
+        ),
         "injury_flag": "possible" if flagged else "none",
         "injury_basis": "colour deviation vs the model's own skin; not a medical diagnosis",
         "injury_confidence": "heuristic-not-validated",
