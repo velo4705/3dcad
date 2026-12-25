@@ -47,6 +47,9 @@ burn_degree is an impression of depth:
 - second: partial thickness - blisters, wet, pink or white
 - third: full thickness - white, charred, leathery
 - indeterminate: the photo does not support a guess
+A flat red patch without raised, pale, fluid-filled domes is first-degree at
+most: use second-degree only when blisters are clearly visible as raised
+bumps, never from redness or surface speckle alone.
 Evidence rules (important):
 - A burn is a distinct patch whose colour differs clearly from surrounding
   skin of the same hand. Ordinary skin tone, shadows between fingers,

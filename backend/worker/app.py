@@ -36,7 +36,7 @@ from app.convert.hand_service import (
 from app.convert.hand_video import reconstruct_hand_video
 from app.convert.mesh_cleanup import cleanup_glb
 from app.convert.model_import import _texture_image, import_model, load_model
-from app.convert.model_render import render_best_view
+from app.convert.model_render import render_best_view, strip_emissive
 from app.convert.object_photo import reconstruct_object
 from app.convert.photogrammetry_sfm import reconstruct_known_poses
 from app.providers.burn_ai import analyse_burn
@@ -481,7 +481,7 @@ async def hand_model_ai_estimate(
             "reason": "this model has no texture atlas, so there is no surface colour to assess",
         }
     buffer = io.BytesIO()
-    mesh.export(buffer, file_type="glb")
+    strip_emissive(mesh).export(buffer, file_type="glb")
     try:
         sheet, render_meta = render_best_view(buffer.getvalue())
     except (RuntimeError, subprocess.TimeoutExpired) as exc:

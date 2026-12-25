@@ -15,7 +15,9 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+import trimesh
 from PIL import Image
+from trimesh.visual.material import PBRMaterial
 
 from app.convert.mesh_cleanup import _find_blender
 
@@ -25,6 +27,19 @@ VIEW_NAMES = ("front", "back", "front-left", "front-right")
 
 def blender_available() -> bool:
     return _find_blender() is not None
+
+
+def strip_emissive(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    """Remove the deviant-texel glow so renders show true surface colours.
+
+    The glow is a viewer aid; feeding it to the vision model makes flat red
+    patches look raised/blistered and inflates the degree impression.
+    """
+    material = getattr(mesh.visual, "material", None)
+    if isinstance(material, PBRMaterial):
+        material.emissiveTexture = None
+        material.emissiveFactor = [0.0, 0.0, 0.0]
+    return mesh
 
 
 def _subject_coverage(image: Image.Image) -> float:

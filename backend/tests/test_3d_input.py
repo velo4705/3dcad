@@ -210,6 +210,12 @@ def test_worker_ai_estimate_renders_and_assesses(monkeypatch: pytest.MonkeyPatch
 
     def fake_render(glb_bytes: bytes) -> tuple[bytes, dict]:
         seen["glb_len"] = len(glb_bytes)
+        import json as _json
+        import struct as _struct
+
+        doc = _json.loads(glb_bytes[20 : 20 + _struct.unpack("<I", glb_bytes[12:16])[0]])
+        materials = doc.get("materials", [{}])
+        seen["emissive"] = "emissiveTexture" in materials[0]
         return b"\x89PNG-fake", {
             "renderer": "blender-cycles",
             "views": ["front"],
@@ -249,6 +255,7 @@ def test_worker_ai_estimate_renders_and_assesses(monkeypatch: pytest.MonkeyPatch
     assert body["burn_degree"] == "second"
     assert body["renderer"] == "blender-cycles"
     assert seen["mime"] == "image/png"
+    assert seen["emissive"] is False  # AI assesses true colours, not the glow
     assert seen["manual"] == {}  # AI-only: no manual summary is sent
 
 
@@ -286,3 +293,13 @@ def test_render_best_view_produces_a_png() -> None:
 
     with PILImage.open(io.BytesIO(png)) as view:
         assert view.size == (384, 384)
+
+
+def test_strip_emissive_removes_the_glow() -> None:
+    from app.convert.model_render import strip_emissive
+
+    mesh = _textured_grid(size=40)
+    triage_textured_model(mesh)  # bakes the glow
+    assert mesh.visual.material.emissiveTexture is not None
+    strip_emissive(mesh)
+    assert mesh.visual.material.emissiveTexture is None
