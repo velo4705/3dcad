@@ -180,10 +180,10 @@ function BurnTriagePanel({
       ) : null}
       {weightKg !== undefined && weightKg > 0 &&
       hand.tbsa_illustrative_percent !== undefined &&
-      hand.tbsa_illustrative_percent > 0 &&
+      hand.tbsa_illustrative_percent >= 15 &&
       hand.injury_flag === 'possible' ? (
         <p className="mt-1 text-[11px] text-subtle">
-          Parkland guideline (informational):{' '}
+          Parkland guideline (informational, ≥15% TBSA adult range):{' '}
           {Math.round(4 * hand.tbsa_illustrative_percent * weightKg)} mL in 24 h
           (half in the first 8 h) for {weightKg} kg — titrate to urine output
           0.5–1.0 mL/kg/h in adults; not a prescription.
