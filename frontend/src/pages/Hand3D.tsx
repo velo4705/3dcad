@@ -180,6 +180,16 @@ function BurnTriagePanel({
       ) : null}
       {weightKg !== undefined && weightKg > 0 &&
       hand.tbsa_illustrative_percent !== undefined &&
+      hand.tbsa_illustrative_percent > 0 &&
+      hand.tbsa_illustrative_percent < 15 &&
+      hand.injury_flag === 'possible' ? (
+        <p className="mt-1 text-[11px] text-subtle">
+          Parkland guideline applies from 15% TBSA (adult resuscitation range) — this estimate
+          is below that range.
+        </p>
+      ) : null}
+      {weightKg !== undefined && weightKg > 0 &&
+      hand.tbsa_illustrative_percent !== undefined &&
       hand.tbsa_illustrative_percent >= 15 &&
       hand.injury_flag === 'possible' ? (
         <p className="mt-1 text-[11px] text-subtle">
