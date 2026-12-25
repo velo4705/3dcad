@@ -47,10 +47,17 @@ burn_degree is an impression of depth:
 - second: partial thickness - blisters, wet, pink or white
 - third: full thickness - white, charred, leathery
 - indeterminate: the photo does not support a guess
-A photograph alone cannot reliably determine burn depth, so prefer
-indeterminate when unsure. confidence is 0..1. notable_colours lists what you
-actually saw, such as red, white, black, purple or brown. Do not give
-treatment advice."""
+Evidence rules (important):
+- A burn is a distinct patch whose colour differs clearly from surrounding
+  skin of the same hand. Ordinary skin tone, shadows between fingers,
+  creases, nails, jewellery and texture seams are NOT burns.
+- Report only colours you can actually see. Do not infer charred or white
+  tissue from dark red alone; third-degree needs clearly blackened/charred
+  or white leathery tissue.
+- A photograph alone cannot reliably determine burn depth, so prefer
+  indeterminate when unsure.
+- Keep confidence at or below 0.7, and at or below 0.5 when the impression
+  rests only on colour. Do not give treatment advice."""
 
 
 def _is_local_endpoint(url: str) -> bool:
@@ -118,6 +125,9 @@ def parse_ai_response(text: str) -> dict:
     except (TypeError, ValueError):
         confidence = 0.0
     confidence = min(1.0, max(0.0, confidence))
+    # A 4B vision model is not calibrated enough to justify near-certainty;
+    # cap reported confidence so downstream readers do not over-trust it.
+    confidence = min(confidence, 0.8)
     findings = str(parsed.get("findings", "")).strip()[:400]
     raw_colours = parsed.get("notable_colours")
     colours = (
@@ -125,6 +135,20 @@ def parse_ai_response(text: str) -> dict:
         if isinstance(raw_colours, list)
         else []
     )
+    # Consistency guardrails: the degree must be supported by the model's own
+    # reported evidence, and "no burn" can never carry a degree.
+    evidence = f"{findings} {' '.join(colours)}".lower()
+    if severity == "none":
+        degree = "indeterminate"
+    elif degree == "third" and not any(
+        token in evidence for token in ("char", "black", "eschar", "leathery")
+    ):
+        degree = "second" if severity in {"moderate", "severe"} else "indeterminate"
+    elif degree == "second" and not any(
+        token in evidence
+        for token in ("blister", "pale", "white", "pink", "wet", "broken")
+    ):
+        degree = "indeterminate"
     return {
         "severity": severity,
         "burn_degree": degree,

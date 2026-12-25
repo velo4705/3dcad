@@ -18,7 +18,7 @@ from app.providers.burn_ai import (
 
 REPLY = (
     '```json\n{"severity": "severe", "burn_degree": "third", "confidence": 1.4, '
-    '"findings": "deep red tissue with pale areas", '
+    '"findings": "charred black centre with pale eschar", '
     '"notable_colours": ["red", "white", 7]}\n```'
 )
 
@@ -61,8 +61,8 @@ def test_parse_ai_response_accepts_fenced_json_and_clamps() -> None:
     parsed = parse_ai_response(REPLY)
     assert parsed["severity"] == "severe"
     assert parsed["burn_degree"] == "third"
-    assert parsed["confidence"] == 1.0
-    assert parsed["findings"] == "deep red tissue with pale areas"
+    assert parsed["confidence"] == 0.8  # capped: a 4B model is not near-certain
+    assert parsed["findings"] == "charred black centre with pale eschar"
     assert parsed["notable_colours"] == ["red", "white", "7"]
 
 
@@ -75,6 +75,16 @@ def test_parse_ai_response_rejects_unknown_severity() -> None:
     assert parse_ai_response('{"severity": "mild", "burn_degree": "fourth"}')[
         "burn_degree"
     ] == "indeterminate"
+    # Consistency guardrails on the model's own evidence.
+    assert parse_ai_response(
+        '{"severity": "none", "burn_degree": "third", "findings": "charred"}'
+    )["burn_degree"] == "indeterminate"
+    assert parse_ai_response(
+        '{"severity": "severe", "burn_degree": "third", "findings": "deep red only"}'
+    )["burn_degree"] == "second"
+    assert parse_ai_response(
+        '{"severity": "moderate", "burn_degree": "second", "findings": "red area"}'
+    )["burn_degree"] == "indeterminate"
 
 
 def test_compare_with_manual_positions_the_bands() -> None:

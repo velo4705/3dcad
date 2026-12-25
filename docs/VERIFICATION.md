@@ -528,16 +528,21 @@ subject coverage) is assessed by MedGemma. No manual triage is used in this
 path. Measured with MedGemma 4.3B:
 
 ```text
-clean hand (dark skin)   front view -> mild / first-degree impression (false positive)
-clean hand (light skin)  front view -> mild / first-degree impression (false positive)
-third-degree painted     front view -> moderate / second-degree impression
+clean hand (dark skin)   best view -> moderate / indeterminate (60%)
+                         false positive driven by a salmon texture artifact
+                         on the thumb tip of this generated fixture
+clean hand (light skin)  front view -> mild / first-degree impression (pre-fix prompt)
+third-degree painted     best view -> moderate / second-degree impression (60%)
 contact sheet (rejected) clean and burned both -> moderate / second (no separation)
 ```
 
 A single clear view separates clean from burned ordinally; a 2x2 contact sheet
 does not (repeated tiles and a washed-out untextured side are misread as
-blistering), so it is not used. MedGemma still overcalls mild burns on some
-clean renders - treat the band as a second opinion, not a determination.
+blistering), so it is not used. Post-processing guardrails cap confidence at
+0.8, force degree `indeterminate` when severity is `none`, and downgrade
+`third`/`second` claims that cite no supporting evidence in the model's own
+findings. MedGemma still overcalls severity on some clean renders - treat the
+band as a second opinion, not a determination.
 
 ### AI second opinion (optional)
 
