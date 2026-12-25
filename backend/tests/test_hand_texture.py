@@ -398,14 +398,27 @@ def test_burn_colour_stats_reports_pixel_values_and_severity() -> None:
     # CIELAB core distance and erythema index against this hand's own skin.
     assert stats["core_delta_e"] >= 15
     assert stats["erythema_index_core"] > stats["erythema_index_skin"]
+    # Red-only patch: degree is indeterminate by colour alone (BMJ: depth
+    # needs blanching/sensation, which a photo does not contain).
+    assert stats["degree_impression"] == "indeterminate"
+    assert stats["dark_neutral_share"] == 0.0
     assert stats["flagged_pixels"] == 400
     assert "cannot be determined from colour" in stats["severity_basis"]
 
     dark = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
-    dark[40:60, 40:60] = [40, 28, 24]
+    dark[40:60, 40:60] = [32, 30, 28]
     dark_stats = burn_colour_stats(dark, flagged)
     assert dark_stats["severity"] == "severe"
     assert dark_stats["value_ratio"] < 0.55
+    assert dark_stats["degree_impression"] == "third"
+
+    pale = np.full((100, 160, 3), [180, 124, 96], dtype=np.uint8)
+    pale[40:60, 40:80] = [242, 212, 182]  # pale blister domes
+    pale_flag = np.zeros((100, 160), dtype=bool)
+    pale_flag[40:60, 40:80] = True
+    pale_stats = burn_colour_stats(pale, pale_flag)
+    assert pale_stats["degree_impression"] == "second"
+    assert pale_stats["pale_blister_share"] > 0.01
 
     uniform = np.full((100, 100, 3), [180, 124, 96], dtype=np.uint8)
     # A mixed burn keeps its worst tissue: char + grey must not average to mild.

@@ -124,6 +124,9 @@ function BurnTriagePanel({
             {burn.severity === 'none' ? 'no burn-like colour above the floor' : burn.severity}
           </span>
           <Badge tone={severityTone(burn.severity)}>colour heuristic</Badge>
+          {hand.injury_flag === 'possible' && burn.degree_impression ? (
+            <Badge tone="neutral">degree: {burn.degree_impression} (appearance only)</Badge>
+          ) : null}
         </div>
         <p className="mt-1 text-[11px] leading-relaxed opacity-90">
           {hand.injury_flag === 'possible'

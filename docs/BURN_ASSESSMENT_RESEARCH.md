@@ -51,6 +51,13 @@ darker skin tones, the fairness failure mode the heuristics were built around.
   third-degree sample, 0.000 otherwise) and pale-blister texels
   (`pale_blister_share`: 0.023 blistered vs 0.000 flat red). These gate the
   AI's degree claims (see below).
+- **Degree impression (appearance only, ours):** from evidence shares inside
+  the flagged region relative to the hand's own skin — near-black neutral
+  texels (`dark_neutral_share` ≥ 0.15 → third), pale blister texels
+  (`pale_blister_share` ≥ 0.01 → second), faint red-only (`first`), otherwise
+  `indeterminate`. Measured: synthetic third 0.497 dark / second 0.023 pale;
+  a real second-degree sample is red-only in pixels (shares 0.000), hence
+  indeterminate — colour cannot separate it from superficial erythema.
 - **TBSA (illustrative):**
   `TBSA% = (burned area / photographed area) × photographed-side share × segment%`
   with segment% = Lund–Browder hand 2.5% total (1.25% per surface) and our

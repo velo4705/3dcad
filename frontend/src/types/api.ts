@@ -321,6 +321,10 @@ export interface HandReconstructionResult {
     analysis_mode?: 'manual'
     burn_colour?: {
       severity: 'none' | 'mild' | 'moderate' | 'severe'
+      degree_impression?: 'none' | 'first' | 'second' | 'third' | 'indeterminate'
+      degree_basis?: string
+      dark_neutral_share?: number
+      pale_blister_share?: number
       severity_basis: string
       skin_rgb?: number[]
       skin_hsv?: number[]

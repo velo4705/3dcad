@@ -33,6 +33,15 @@ BURN_SEVERITY_BASIS = (
     "colour heuristic: severity from the core (most-deviant) colour versus the "
     "hand's own skin; burn depth and clinical severity cannot be determined from colour"
 )
+# Appearance-only degree impression (BMJ ABC of burns): depth in clinic also
+# needs blanching, sensation and pin-prick bleeding, none of which a photo
+# contains. Red-only patches are therefore reported indeterminate unless the
+# deviation is faint (< 0.9), where superficial erythema is the best fit.
+DEGREE_BASIS = (
+    "appearance-only degree impression from colour evidence shares "
+    "(char/pale/red-only); blanching, sensation and bleeding are not in a "
+    "photo, so red-only patches are indeterminate unless faint"
+)
 
 
 def injury_area_metrics(
@@ -305,6 +314,8 @@ def burn_colour_stats(
     if not skin.any():
         return {
             "severity": "none",
+            "degree_impression": "none",
+            "degree_basis": DEGREE_BASIS,
             "severity_basis": BURN_SEVERITY_BASIS,
             "flagged_pixels": int(flagged.sum()),
         }
@@ -312,9 +323,13 @@ def burn_colour_stats(
         # Keep the skin baseline so a pointer readout can still compare colours.
         return {
             "severity": "none",
+            "degree_impression": "none",
+            "degree_basis": DEGREE_BASIS,
             "severity_basis": BURN_SEVERITY_BASIS,
             "skin_rgb": rgb_mean(skin),
             "skin_hsv": hsv_mean(skin),
+            "dark_neutral_share": 0.0,
+            "pale_blister_share": 0.0,
             "flagged_pixels": 0,
         }
 
@@ -368,10 +383,35 @@ def burn_colour_stats(
         severity = "moderate"
     else:
         severity = "mild"
+    # Degree impression from evidence shares inside the flagged region,
+    # relative to this hand's own skin medians (same definitions as the
+    # imported-model triage).
+    skin_value_median = float(np.median(hsv[:, :, 2][skin]))
+    skin_saturation_median = float(np.median(hsv[:, :, 1][skin]))
+    dark_texels = flagged & (hsv[:, :, 2] < 0.45 * skin_value_median) & (
+        hsv[:, :, 1] < 0.8 * skin_saturation_median
+    )
+    pale_texels = flagged & (hsv[:, :, 1] < 0.65 * skin_saturation_median) & (
+        hsv[:, :, 2] > 1.15 * skin_value_median
+    )
+    dark_share = float(dark_texels.sum()) / max(int(flagged.sum()), 1)
+    pale_share = float(pale_texels.sum()) / max(int(flagged.sum()), 1)
+    if dark_share >= 0.15:
+        degree = "third"
+    elif pale_share >= 0.01:
+        degree = "second"
+    elif core_deviation < 0.9:
+        degree = "first"
+    else:
+        degree = "indeterminate"
     skin_lab = _rgb_to_lab(np.array(rgb_mean(skin)))
     core_lab = _rgb_to_lab(np.array(core_rgb)) if core_rgb else skin_lab
     return {
         "severity": severity,
+        "degree_impression": degree,
+        "degree_basis": DEGREE_BASIS,
+        "dark_neutral_share": round(dark_share, 4),
+        "pale_blister_share": round(pale_share, 4),
         "severity_basis": BURN_SEVERITY_BASIS,
         "skin_rgb": rgb_mean(skin),
         "skin_hsv": hsv_mean(skin),

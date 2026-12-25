@@ -522,6 +522,10 @@ burn depth or clinical severity. Core-colour CIELAB ΔE\*ab and erythema index
 (`log10(R/G)`) are reported alongside: on `burn_2nd.jpg`, core ΔE is 16.0 and
 EI is 0.303 vs skin 0.154. Equations and sources:
 `docs/BURN_ASSESSMENT_RESEARCH.md`.
+Manual degree impression (appearance only) uses texel evidence shares: char
+≥15% → third, pale blister ≥1% → second, faint red-only → first, otherwise
+indeterminate (real `burn_2nd` and the synthetic first-degree sample are both
+red-only in pixels, hence indeterminate).
 
 ### AI burn estimation for imported 3D models
 
