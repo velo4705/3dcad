@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3DSculpt. Draw it flat. Shoot it real. Hold it in 3D.</title>
-<meta name="description" content="3DSculpt turns engineering drawings into measured solids, and photos into textured 3D hands, forearms and objects. Local, offline-capable and honest about what is estimated.">
+<title>3DSculpt. Burn assessment in 3D.</title>
+<meta name="description" content="3DSculpt is a forensic triage aid for hand and forearm burns: reconstruct the injured part in 3D from a photo, then estimate burn colour severity and surface area with manual analysis and a MedGemma second opinion.">
 <link rel="preconnect" href="https://api.fontshare.com">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500&display=swap" rel="stylesheet">
@@ -19,47 +19,47 @@
   <a class="wordmark" href="#top">3DSculpt</a>
   <nav class="nav-links" aria-label="Main">
     <a href="#how">How it works</a>
-    <a href="#workspace">The workspace</a>
+    <a href="#assessment">Assessment</a>
     <a href="#limits">What is real</a>
   </nav>
-  <a class="btn btn-primary" href="/app">Open the workspace</a>
+  <a class="btn btn-primary" href="/app/hand-3d">Open burn assessment</a>
 </header>
 
 <main id="top">
   <section class="hero">
     <div class="container hero-grid">
       <div class="hero-copy">
-        <h1>Draw it flat. Shoot it real. Hold it in 3D.</h1>
-        <p class="lead">Engineering drawings become measured solids. Photos become textured 3D hands, forearms and objects. Everything runs locally.</p>
+        <h1>See the burn. Measure the burn.</h1>
+        <p class="lead">A forensic triage aid for hand and forearm burns. Photos and 3D models become a textured surface with burn-like colour flagged, core-colour severity, and surface-area estimates — manually and with AI.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="/app">Open the workspace</a>
-          <a class="btn btn-quiet" href="/app/cad-converter">Convert a drawing</a>
+          <a class="btn btn-primary" href="/app/hand-3d">Open burn assessment</a>
+          <a class="btn btn-quiet" href="/app/hand-3d">Import a 3D model</a>
         </div>
       </div>
       <figure class="hero-view ticks" id="viewer-figure">
-        <div class="viewer" id="viewer" role="img" aria-label="Live 3D view of a measured bracket model"></div>
+        <div class="viewer" id="viewer" role="img" aria-label="Live 3D view of a reconstructed hand model"></div>
         <figcaption class="viewer-caption">
-          <span class="measure">60 × 60 × 10 mm</span>
+          <span class="measure">Hand · reconstructed from a photograph</span>
           <button class="pause" id="pause" type="button" aria-pressed="false">Pause rotation</button>
         </figcaption>
-        <p class="viewer-fallback" id="viewer-fallback">The 3D preview needs JavaScript. The measured model is available as a download below.</p>
+        <p class="viewer-fallback" id="viewer-fallback">The 3D preview needs JavaScript. Generate a hand in the workspace to see it reconstructed.</p>
       </figure>
     </div>
   </section>
 
-  <section class="figures" aria-label="What the workspace delivers">
+  <section class="figures" aria-label="What the assessment delivers">
     <div class="container figures-grid">
       <div class="figure-cell">
-        <span class="figure-num measure">0.01<span class="unit">mm</span></span>
-        <span class="figure-label">Dimensional tolerance on measured drawings</span>
+        <span class="figure-num measure">ΔE<span class="unit">core</span></span>
+        <span class="figure-label">Core-colour distance from this hand's own skin, in CIELAB</span>
       </div>
       <div class="figure-cell">
-        <span class="figure-num measure">1<span class="unit">photo</span></span>
-        <span class="figure-label">Enough for a textured hand, forearm or object</span>
+        <span class="figure-num measure">1.25<span class="unit">%</span></span>
+        <span class="figure-label">Lund-Browder TBSA reference for one hand surface (illustrative)</span>
       </div>
       <div class="figure-cell">
-        <span class="figure-num figure-formats measure">OBJ, GLB, STL</span>
-        <span class="figure-label">Real files you can open anywhere</span>
+        <span class="figure-num figure-formats measure">Manual + AI</span>
+        <span class="figure-label">Deterministic colour analysis and a MedGemma second opinion</span>
       </div>
     </div>
   </section>
@@ -67,43 +67,42 @@
   <section class="section" id="how">
     <div class="container">
       <div class="head-block">
-        <h2>Three ways in. One kind of output.</h2>
-        <p class="lead">A drawing or a photo becomes a solid you can orbit, inspect and export.</p>
+        <h2>Colour deviation is the signal.</h2>
+        <p class="lead">Burn tissue departs from the patient's own skin — redder, paler, darker or purple. The tool measures that departure on the reconstructed surface, core colour first.</p>
       </div>
       <div class="rows">
-        <div class="row"><h3>Drawing → measured solid</h3><p>DXF and SVG coordinates become an exact part. Annotated images go through a spec whose numbers you can check.</p></div>
-        <div class="row"><h3>Photo → textured surface</h3><p>The subject is segmented from the frame and inflated into a closed surface. The photo itself becomes the texture.</p></div>
-        <div class="row"><h3>Forearm → read from the photo</h3><p>A photographed forearm is measured along the wrist axis, capped at the length you set, and trimmed where a sleeve begins.</p></div>
+        <div class="row"><h3>Photo → textured hand</h3><p>The hand is segmented from the photo and inflated into a closed surface. The photo itself is the texture; flagged tissue glows.</p></div>
+        <div class="row"><h3>Core-colour severity</h3><p>Severity keys off the most-deviant tissue (core colour), calibrated so a plain red flesh burn reads moderate and char/pale cores read severe.</p></div>
+        <div class="row"><h3>Surface area → TBSA estimate</h3><p>Flagged area is measured on the mesh in cm² and converted with the Lund-Browder hand convention. Superficial erythema exclusion is noted, per BMJ guidance.</p></div>
       </div>
       <figure class="showcase">
-        <img src="./assets/model-front.png" alt="Rendered 3D bracket with two holes and rounded corners" width="900" height="700">
-        <figcaption>A bracket authored from a drawing annotated with 60 mm width, 30 mm to the upper hole and R10 corners.</figcaption>
+        <img src="./assets/hand-burn-front.png" alt="Rendered hand with a dark charred burn patch on the palm" width="640" height="640">
+        <figcaption>A reconstructed hand with a charred burn patch — the same surface the estimator measures.</figcaption>
       </figure>
       <div class="pair">
         <figure>
-          <img src="./assets/drawing.png" alt="2D bracket drawing with 60, 30 and R10 annotations" width="900" height="900">
-          <figcaption>The drawing, with its annotations.</figcaption>
+          <img src="./assets/hand-front.png" alt="Rendered hand without a burn" width="640" height="640">
+          <figcaption>Uninjured reference: the patient's own skin is the baseline.</figcaption>
         </figure>
         <figure>
-          <img src="./assets/model-side.png" alt="The same bracket viewed from the opposite angle" width="900" height="700">
-          <figcaption>The same solid, seen from behind.</figcaption>
+          <img src="./assets/hand-burn-front.png" alt="The same hand with a charred burn patch" width="640" height="640">
+          <figcaption>Same hand, burn added: deviation from that baseline is the measurement.</figcaption>
         </figure>
       </div>
     </div>
   </section>
 
-  <section class="section" id="workspace">
+  <section class="section" id="assessment">
     <div class="container split-head">
       <div>
-        <h2>The model is the entry point.</h2>
-        <p class="lead">Not the whole job: the workspace keeps the asset, its documents and its actions connected.</p>
+        <h2>Two independent assessments.</h2>
+        <p class="lead">Manual analysis is deterministic and offline. AI is an independent second opinion. Disagreement is shown, not hidden.</p>
       </div>
       <div class="rows">
-        <div class="row"><h3>3D Studio</h3><p>Drawing and photo reconstruction in one place.</p></div>
-        <div class="row"><h3>Asset Explorer</h3><p>Select a component in 3D and carry that context forward.</p></div>
-        <div class="row"><h3>Knowledge Hub</h3><p>Manuals and procedures, retrieved with their sources.</p></div>
-        <div class="row"><h3>Copilot</h3><p>Answers backed by the documents you uploaded.</p></div>
-        <div class="row"><h3>Maintenance</h3><p>A draft you can edit, submit and approve.</p></div>
+        <div class="row"><h3>Manual mode</h3><p>Colour families (red, pale, charred, purple) vs the hand's own skin, core ΔE, erythema index, flagged area and illustrative TBSA.</p></div>
+        <div class="row"><h3>AI mode</h3><p>MedGemma reads the photo or a rendered model view and gives severity, degree impression and confidence — evidence-gated, never a diagnosis.</p></div>
+        <div class="row"><h3>3D input</h3><p>Import a textured model (Meshroom, scanner, panorama). AI-only estimation from rendered views of your model.</p></div>
+        <div class="row"><h3>Parkland guideline</h3><p>Optional weight input turns the TBSA estimate into the Parkland fluid guideline (4 mL × %TBSA × kg), for information only.</p></div>
       </div>
     </div>
   </section>
@@ -111,19 +110,17 @@
   <section class="section" id="limits">
     <div class="container">
       <div class="head-block">
-        <h2>Honest about what is real.</h2>
-        <p class="lead">This is a working proof of concept. Every estimate is labelled, and nothing here pretends to be a live plant system.</p>
+        <h2>Honest about what a photo cannot prove.</h2>
+        <p class="lead">Burn depth depends on blanching, sensation and bleeding — none of which a photograph captures. This is a triage aid for measurement and documentation, never a diagnosis.</p>
       </div>
       <table>
         <thead><tr><th scope="col">Capability</th><th scope="col">Status</th><th scope="col">What it means</th></tr></thead>
         <tbody>
-          <tr><th scope="row">DXF and SVG drawings</th><td>Real</td><td>Measured from coordinates in the drawing.</td></tr>
-          <tr><th scope="row">PNG, JPG and WEBP drawings</th><td>Needs a spec</td><td>Measured from numbers you read and supply, never from pixels alone.</td></tr>
-          <tr><th scope="row">Hand and forearm 3D</th><td>Real, heuristic</td><td>Segmented from the photo, inflated and textured. The hidden side is estimated.</td></tr>
-          <tr><th scope="row">Photo-to-3D objects</th><td>Real, assumed depth</td><td>One photo is one view: depth and absolute scale are estimates.</td></tr>
-          <tr><th scope="row">Burn flags and TBSA</th><td>Illustrative</td><td>Colour triage only; the TBSA line follows a Lund-Browder convention, not clinical practice.</td></tr>
-          <tr><th scope="row">Demo pump workspace</th><td>Simulated</td><td>Illustrative geometry, not engineering CAD.</td></tr>
-          <tr><th scope="row">Enterprise systems</th><td>Optional</td><td>Mock adapters only, no live connections.</td></tr>
+          <tr><th scope="row">Hand/forearm from photos</th><td>Real, heuristic</td><td>Segmented, inflated and textured. The hidden side is estimated in shape and left untextured.</td></tr>
+          <tr><th scope="row">Manual burn colour analysis</th><td>Real, unvalidated</td><td>Core-colour deviation vs the patient's own skin. Simple red burns read moderate; char/pale cores read severe.</td></tr>
+          <tr><th scope="row">AI burn estimation (MedGemma)</th><td>Optional</td><td>Second opinion with evidence guardrails. Can overcall on clean renders; not validated.</td></tr>
+          <tr><th scope="row">Imported 3D model estimation</th><td>Real, AI-only</td><td>Rendered views assessed by MedGemma. Needs a textured model; untextured scans cannot be assessed.</td></tr>
+          <tr><th scope="row">TBSA estimate</th><td>Illustrative</td><td>Lund-Browder convention applied to the measured fraction. Exclude superficial erythema. Not a clinical TBSA.</td></tr>
         </tbody>
       </table>
     </div>
@@ -131,8 +128,8 @@
 
   <section class="close">
     <div class="container close-grid">
-      <p class="statement">Measured where it can be. Estimated where it must be. Labelled either way.</p>
-      <div><a class="btn btn-primary" href="/app">Open the workspace</a></div>
+      <p class="statement">Measure the deviation. Let the clinician judge the depth.</p>
+      <div><a class="btn btn-primary" href="/app/hand-3d">Open burn assessment</a></div>
     </div>
   </section>
 </main>
@@ -141,13 +138,11 @@
   <div class="container footer-grid">
     <p class="footer-mark">3DSculpt</p>
     <nav aria-label="Footer">
-      <a href="/app/cad-converter">CAD converter</a>
-      <a href="/app/hand-3d">Hand and forearm 3D</a>
-      <a href="/app/photo-to-3d">Photo to 3D</a>
-      <a href="https://github.com/velo4705/3DSculpt/blob/main/docs/CAD_CONVERSION.md">How conversion works</a>
+      <a href="/app/hand-3d">Hand / forearm burn assessment</a>
+      <a href="https://github.com/velo4705/3DSculpt/blob/main/docs/BURN_ASSESSMENT_RESEARCH.md">Research basis</a>
       <a href="https://github.com/velo4705/3DSculpt/blob/main/docs/POC_LIMITATIONS_AND_PRODUCTION_BACKLOG.md">Limits and backlog</a>
     </nav>
-    <p class="legal">Working concept. No machine control and no live plant connection.</p>
+    <p class="legal">Forensic triage aid. Not a medical device. No machine control and no live hospital connection.</p>
   </div>
 </footer>
 <script type="module" src="./app.js"></script>

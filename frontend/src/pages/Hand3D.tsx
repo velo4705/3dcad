@@ -106,7 +106,13 @@ function SampleChip({
 }
 
 /** Burn triage summary shared by the manual and AI result cards. */
-function BurnTriagePanel({ hand }: { hand: HandReconstructionResult['hand'] }) {
+function BurnTriagePanel({
+  hand,
+  weightKg,
+}: {
+  hand: HandReconstructionResult['hand']
+  weightKg?: number
+}) {
   const burn = hand.burn_colour
   if (!burn) return null
   return (
@@ -157,6 +163,7 @@ function BurnTriagePanel({ hand }: { hand: HandReconstructionResult['hand'] }) {
             <span>
               redness {burn.redness_delta !== undefined && burn.redness_delta > 0 ? '+' : ''}
               {burn.redness_delta} · brightness {burn.value_ratio}×
+              {burn.core_delta_e !== undefined ? ` · core ΔE ${burn.core_delta_e}` : ''}
             </span>
           </div>
         ) : null}
@@ -165,6 +172,18 @@ function BurnTriagePanel({ hand }: { hand: HandReconstructionResult['hand'] }) {
         <p className="mt-1 text-[11px] text-subtle">
           ≈ {hand.tbsa_illustrative_percent}% TBSA (photographed side ≈ 1/6 of the part ×
           Lund-Browder hand = 2.5%) — an illustrative convention, not a clinical TBSA estimate.
+          Exclude superficial erythema from TBSA per BMJ guidance.
+        </p>
+      ) : null}
+      {weightKg !== undefined && weightKg > 0 &&
+      hand.tbsa_illustrative_percent !== undefined &&
+      hand.tbsa_illustrative_percent > 0 &&
+      hand.injury_flag === 'possible' ? (
+        <p className="mt-1 text-[11px] text-subtle">
+          Parkland guideline (informational):{' '}
+          {Math.round(4 * hand.tbsa_illustrative_percent * weightKg)} mL in 24 h
+          (half in the first 8 h) for {weightKg} kg — titrate to urine output
+          0.5–1.0 mL/kg/h in adults; not a prescription.
         </p>
       ) : null}
     </>
@@ -180,6 +199,7 @@ export function Hand3D() {
   const [result, setResult] = useState<HandReconstructionResult | null>(null)
   const [aiMode, setAiMode] = useState(false)
   const [cleanup, setCleanup] = useState(false)
+  const [weightKg, setWeightKg] = useState('')
   const [inputMode, setInputMode] = useState<'photos' | '3d'>('photos')
   const [input3dFile, setInput3dFile] = useState<File | null>(null)
   const [unitScale, setUnitScale] = useState('1')
@@ -335,8 +355,8 @@ export function Hand3D() {
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        eyebrow="Workspace · Hand reconstruction"
-        title="Hand 3D"
+        eyebrow="Medical · Forensics · Burn assessment"
+        title="Hand / Forearm Burn Assessment"
         description="Build a smooth textured 3D hand or forearm surface from photos. A forensic triage aid for burn-like colour on the photographed surface. Local segmentation and landmarks — no paid API."
       />
       <DemoBanner
@@ -516,6 +536,19 @@ export function Hand3D() {
                 </label>
               </div>
             </Field>
+            <Field
+              label="Patient weight (kg)"
+              hint="Optional, for the Parkland fluid guideline only"
+            >
+              <Input
+                type="number"
+                min="1"
+                step="0.5"
+                value={weightKg}
+                onChange={(event) => setWeightKg(event.target.value)}
+                placeholder="e.g. 70"
+              />
+            </Field>
             <label className="flex items-center gap-2 text-xs text-ink">
               <input
                 type="checkbox"
@@ -597,7 +630,10 @@ export function Hand3D() {
                   }
                 />
               )}
-              <BurnTriagePanel hand={result.hand} />
+              <BurnTriagePanel
+                hand={result.hand}
+                weightKg={Number.parseFloat(weightKg) || undefined}
+              />
               <div className="mt-3 grid grid-cols-2 gap-2 text-[11px] text-muted sm:grid-cols-4">
                 <span>Watertight: {String(result.watertight)}</span>
                 <span>Faces: {result.faces}</span>

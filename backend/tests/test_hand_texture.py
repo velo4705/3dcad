@@ -395,6 +395,9 @@ def test_burn_colour_stats_reports_pixel_values_and_severity() -> None:
     # Core colour: the most-deviant flagged tissue, reported separately.
     assert len(stats["core_rgb"]) == 3
     assert stats["severity_core_deviation"] >= 0.9
+    # CIELAB core distance and erythema index against this hand's own skin.
+    assert stats["core_delta_e"] >= 15
+    assert stats["erythema_index_core"] > stats["erythema_index_skin"]
     assert stats["flagged_pixels"] == 400
     assert "cannot be determined from colour" in stats["severity_basis"]
 

@@ -1,7 +1,21 @@
-# MFG VisualIQ
+# 3DSculpt — AI-Based 3D Hand/Forearm Reconstruction & Burn Area Estimation
+
+**Medical/forensics proof of concept.** Reconstruct a hand or forearm in 3D
+from photos (or import a 3D model), then estimate burn-like colour severity
+and surface area — with deterministic Manual colour analysis and an optional
+MedGemma AI second opinion. Research basis:
+[`docs/BURN_ASSESSMENT_RESEARCH.md`](docs/BURN_ASSESSMENT_RESEARCH.md).
+Not a medical device; not a diagnosis.
+
+> Measure the deviation. Let the clinician judge the depth.
+
+## Historical: MFG VisualIQ (manufacturing POC origin)
 
 **Manufacturing Visual Intelligence Accelerator** — a local, offline-capable
 proof of concept for a visual, knowledge-aware manufacturing workspace.
+Its modules (CAD converter, demo pump, knowledge hub, copilot, maintenance)
+are deprecated and unlinked from the UI as of the medical refocus; see the
+limitations doc.
 
 > See the asset. Understand the asset. Act with context and control.
 

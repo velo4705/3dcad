@@ -332,6 +332,9 @@ export interface HandReconstructionResult {
       hue_shift?: number
       severity_deviation_p85?: number
       severity_core_deviation?: number
+      core_delta_e?: number
+      erythema_index_core?: number
+      erythema_index_skin?: number
       core_rgb?: number[]
       flagged_pixels?: number
     }

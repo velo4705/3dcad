@@ -75,7 +75,7 @@ new ResizeObserver(resize).observe(host);
 resize();
 
 const assetBase = new URL('./assets/', import.meta.url).href;
-new GLTFLoader().load(`${assetBase}part.glb`, (gltf) => {
+new GLTFLoader().load(`${assetBase}hand.glb`, (gltf) => {
   const model = gltf.scene;
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());

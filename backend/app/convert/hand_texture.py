@@ -84,6 +84,9 @@ def injury_area_metrics(
             "illustrative only: photographed-side fraction × "
             f"{PHOTOGRAPHED_SIDE_SHARE:.4f} of the part × "
             f"Lund-Browder hand = {2 * hand_reference_percent}% total; "
+            "exclude superficial erythema (first-degree redness) from TBSA per "
+            "BMJ ABC of burns; colour triage cannot reliably separate it from "
+            "superficial partial-thickness burns; "
             "not a clinical TBSA estimate"
         )
     return meta
@@ -238,6 +241,40 @@ def landmark_roi(screen_landmarks: list[object], width: int, height: int) -> np.
     return cv2.dilate(roi, kernel, iterations=1).astype(bool)
 
 
+def _rgb_to_lab(rgb: np.ndarray) -> np.ndarray:
+    """Convert an RGB triple (0-255) to CIELAB (D65), one pixel."""
+    rgb = np.asarray(rgb, dtype=np.float64).reshape(1, 3) / 255.0
+    linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    matrix = np.array(
+        [
+            [0.4124, 0.3576, 0.1805],
+            [0.2126, 0.7152, 0.0722],
+            [0.0193, 0.1192, 0.9505],
+        ]
+    )
+    xyz = linear @ matrix.T
+    white = np.array([0.95047, 1.0, 1.08883])
+    ratio = xyz / white
+
+    def f(values: np.ndarray) -> np.ndarray:
+        return np.where(values > 0.008856, np.cbrt(values), 7.787 * values + 16 / 116)
+
+    lab = f(ratio) * np.array([116.0, 500.0, 200.0])
+    lab[:, 0] -= 16.0
+    return lab[0]
+
+
+def _delta_e(lab_a: np.ndarray, lab_b: np.ndarray) -> float:
+    """CIE76 colour difference between two Lab colours."""
+    return float(np.linalg.norm(np.asarray(lab_a) - np.asarray(lab_b)))
+
+
+def _erythema_index(rgb: np.ndarray) -> float:
+    """Log red/green reflectance ratio (Dawson-style erythema proxy)."""
+    red, green = float(rgb[0]), float(rgb[1])
+    return round(float(np.log10((red + 1.0) / (green + 1.0))), 3)
+
+
 def burn_colour_stats(
     image_rgb: np.ndarray,
     flagged: np.ndarray,
@@ -331,6 +368,8 @@ def burn_colour_stats(
         severity = "moderate"
     else:
         severity = "mild"
+    skin_lab = _rgb_to_lab(np.array(rgb_mean(skin)))
+    core_lab = _rgb_to_lab(np.array(core_rgb)) if core_rgb else skin_lab
     return {
         "severity": severity,
         "severity_basis": BURN_SEVERITY_BASIS,
@@ -338,6 +377,11 @@ def burn_colour_stats(
         "skin_hsv": hsv_mean(skin),
         "flagged_rgb": rgb_mean(flagged),
         "flagged_hsv": hsv_mean(flagged),
+        "core_delta_e": round(_delta_e(core_lab, skin_lab), 1),
+        "erythema_index_core": _erythema_index(np.array(core_rgb, dtype=float))
+        if core_rgb
+        else _erythema_index(np.array(rgb_mean(skin), dtype=float)),
+        "erythema_index_skin": _erythema_index(np.array(rgb_mean(skin), dtype=float)),
         "redness_delta": round(redness_delta, 1),
         "value_ratio": round(value_ratio, 3),
         "saturation_ratio": round(saturation_ratio, 3),

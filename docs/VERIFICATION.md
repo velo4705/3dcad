@@ -518,7 +518,10 @@ colour (the most-deviant flagged tissue, 97.5th percentile deviation, with the
 core RGB reported): core deviation <0.9 is `mild`, 0.9-1.5 is `moderate`, and
 >=1.5 is `severe`. Calibrated on real samples (a plain red/blister burn scores
 ~1.0-1.2, i.e. moderate; char/pale cores score >=1.8). Colour cannot establish
-burn depth or clinical severity.
+burn depth or clinical severity. Core-colour CIELAB ΔE\*ab and erythema index
+(`log10(R/G)`) are reported alongside: on `burn_2nd.jpg`, core ΔE is 16.0 and
+EI is 0.303 vs skin 0.154. Equations and sources:
+`docs/BURN_ASSESSMENT_RESEARCH.md`.
 
 ### AI burn estimation for imported 3D models
 

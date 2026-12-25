@@ -1,5 +1,14 @@
 # POC Limitations & Production Backlog
 
+**Current scope (medical/forensics refocus):** the product is now solely the
+hand/forearm burn assessment system — Manual colour analysis and AI
+(MedGemma) estimation, for both photo input and imported 3D models. The
+manufacturing modules (CAD converter surface, demo pump, knowledge hub,
+copilot, maintenance, integrations) are **deprecated and unlinked from the
+UI**; see `docs/BURN_ASSESSMENT_RESEARCH.md` for the research basis and the
+phase-2 backend removal list. Rows below that describe those modules are
+historical capability records, not current product surface.
+
 This project is a **proof of concept**. It is deliberately local, offline-capable
 and honest about what is real, simulated, optional and future work. Read this
 before interpreting any screen or metric.

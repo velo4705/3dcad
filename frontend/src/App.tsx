@@ -25,14 +25,14 @@ export default function App() {
       <BrowserRouter basename="/app">
         <Routes>
           <Route element={<AppShell />}>
-            <Route index element={<Navigate to="/cad-converter" replace />} />
+            <Route index element={<Navigate to="/hand-3d" replace />} />
             <Route path="cad-converter" element={<CadConverter />} />
             <Route path="photo-to-3d" element={<PhotoTo3D />} />
             <Route path="hand-3d" element={<Hand3D />} />
             <Route path="knowledge" element={<KnowledgeHub />} />
             <Route path="copilot" element={<Copilot />} />
             <Route path="settings" element={<Settings />} />
-            <Route path="*" element={<Navigate to="/cad-converter" replace />} />
+            <Route path="*" element={<Navigate to="/hand-3d" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>

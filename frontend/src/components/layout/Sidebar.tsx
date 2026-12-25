@@ -1,16 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import {
-  Activity,
-  BookOpen,
-  Box,
-  Camera,
-  ChevronLeft,
-  Hand,
-  PanelLeftClose,
-  Settings2,
-  Sparkles,
-  type LucideIcon,
-} from 'lucide-react'
+import { Activity, ChevronLeft, Hand, PanelLeftClose, Settings2, type LucideIcon } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { useAppStore } from '../../store/useAppStore'
 
@@ -21,21 +10,14 @@ interface NavItem {
   end?: boolean
 }
 
+// Medical/forensics scope only. Manufacturing modules (CAD converter, asset
+// explorer, knowledge, copilot, maintenance) are no longer linked here; their
+// routes remain reachable by URL pending backend removal (see
+// docs/BURN_ASSESSMENT_RESEARCH.md).
 export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
-    label: 'Workspace',
-    items: [
-      { to: '/cad-converter', label: 'CAD Converter', icon: Box },
-      { to: '/photo-to-3d', label: 'Photo to 3D', icon: Camera },
-      { to: '/hand-3d', label: 'Hand 3D', icon: Hand },
-    ],
-  },
-  {
-    label: 'Intelligence',
-    items: [
-      { to: '/knowledge', label: 'Knowledge Hub', icon: BookOpen },
-      { to: '/copilot', label: 'Copilot', icon: Sparkles },
-    ],
+    label: 'Burn assessment',
+    items: [{ to: '/hand-3d', label: 'Hand / Forearm 3D', icon: Hand }],
   },
   {
     label: 'System',
@@ -62,7 +44,7 @@ export function Sidebar() {
           <div className="min-w-0">
             <p className="truncate text-[13px] font-semibold tracking-tight text-ink">3DSculpt</p>
             <p className="truncate text-[10px] uppercase tracking-wider text-subtle">
-              Visual Intelligence
+              Medical · Forensics
             </p>
           </div>
         ) : null}

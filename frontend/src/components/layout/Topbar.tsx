@@ -8,7 +8,7 @@ import { NAV_GROUPS } from './Sidebar'
 
 const ROUTE_TITLES: Array<{ match: (path: string) => boolean; label: string; section: string }> = [
   { match: (p) => p === '/', label: 'Overview', section: 'Workspace' },
-  { match: (p) => p.startsWith('/assets/'), label: 'Asset Detail', section: 'Asset Explorer' },
+  { match: (p) => p.startsWith('/hand-3d'), label: 'Hand / Forearm Burn Assessment', section: 'Burn assessment' },
   { match: (p) => p === '/assets', label: 'Asset Explorer', section: 'Workspace' },
   { match: (p) => p === '/asset-studio', label: 'Asset Studio', section: 'Workspace' },
   { match: (p) => p === '/knowledge', label: 'Knowledge Hub', section: 'Intelligence' },
