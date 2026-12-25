@@ -90,7 +90,7 @@ def test_textured_model_triage() -> None:
 def test_zip_export_with_texture_imports(tmp_path: Path) -> None:
     import zipfile
 
-    mesh = _textured_grid(size=12)
+    mesh = _textured_grid(size=40)
     obj = tmp_path / "model.obj"
     mesh.export(obj)
     archive = tmp_path / "meshroom_export.zip"
@@ -190,14 +190,17 @@ def test_worker_import_route_returns_a_glb() -> None:
     assert body["artifacts_base64"]["glb"]
 
 
-def test_import_does_not_bake_manual_glow() -> None:
-    mesh = _textured_grid(size=12)
+def test_import_bakes_deviant_texel_glow() -> None:
+    mesh = _textured_grid(size=40)
     buffer = io.BytesIO()
     mesh.export(buffer, file_type="glb")
     loaded, meta = import_model(buffer.getvalue(), "hand.glb")
     assert meta["analysis_mode"] == "ai"
     assert meta["textured"] is True
-    assert loaded.visual.material.emissiveTexture is None
+    # The estimation is AI-only, but deviant texels still glow as a visual aid.
+    emissive = loaded.visual.material.emissiveTexture
+    assert emissive is not None
+    assert np.asarray(emissive).any()
 
 
 def test_worker_ai_estimate_renders_and_assesses(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -97,11 +97,17 @@ def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
 
     injury = injury_mask(texture, region)
     flagged_vertices = injury[rows, columns]
+    reference = HAND_TBSA_REFERENCE_PERCENT * 2.0 if mesh.is_watertight else None
+    metrics = injury_area_metrics(
+        mesh, flagged_vertices, hand_reference_percent=reference
+    )
+    flagged = float(metrics.get("injury_surface_ratio", 0.0)) >= 0.02
 
     # Same emissive glow as the photo reconstruction: flagged texels light up,
-    # the rest stays dark. Only PBR materials can carry it.
+    # the rest stays dark. Only PBR materials can carry it, and only patches
+    # passing the reporting floor glow.
     glow = np.zeros_like(texture)
-    if injury.any():
+    if flagged:
         halo = cv2.GaussianBlur(injury.astype(np.float32), (0, 0), 3.0)
         halo = np.clip(halo * 1.8, 0.0, 1.0)
         glow = (halo[:, :, None] * np.array([255.0, 90.0, 20.0])).astype(np.uint8)
@@ -109,11 +115,6 @@ def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
     if isinstance(material, PBRMaterial):
         material.emissiveTexture = Image.fromarray(glow)
         material.emissiveFactor = [1.0, 1.0, 1.0]
-    reference = HAND_TBSA_REFERENCE_PERCENT * 2.0 if mesh.is_watertight else None
-    metrics = injury_area_metrics(
-        mesh, flagged_vertices, hand_reference_percent=reference
-    )
-    flagged = float(metrics.get("injury_surface_ratio", 0.0)) >= 0.02
     # Grade colour only for patches that pass the same reporting floor as the
     # photo path, so the severity never contradicts the flag.
     summary = burn_colour_stats(
@@ -156,20 +157,11 @@ def import_model(
     if unit_scale_mm != 1.0:
         mesh.apply_scale(unit_scale_mm)
 
-    # 3D input is AI-only for burn estimation: no manual colour triage and no
-    # baked glow here. The estimate comes from rendered views + MedGemma.
-    texture = _texture_image(mesh)
-    triage = {
-        "textured": texture is not None,
-        "texture_size": (
-            [int(texture.shape[1]), int(texture.shape[0])] if texture is not None else None
-        ),
-        "texture_note": (
-            None
-            if texture is not None
-            else "no texture atlas: AI burn estimation needs surface colour"
-        ),
-    }
+    # Estimation is AI-only (rendered view + MedGemma, see the ai-estimate
+    # endpoint). The texture triage is still computed here only to bake the
+    # deviant-texel glow highlight into the model; its numbers are not
+    # presented as the estimate.
+    triage = triage_textured_model(mesh)
     meta = {
         "engine": "imported-model",
         "subject": "hand",

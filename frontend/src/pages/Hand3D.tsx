@@ -830,7 +830,7 @@ export function Hand3D() {
           description={
             input3dFile && !isModelFile(input3dFile)
               ? 'The hand found in the panorama, reconstructed'
-              : 'MedGemma estimates burns on an imported 3D model from rendered views'
+              : 'MedGemma estimates burns on an imported 3D model from rendered views · deviant texels glow'
           }
           action={
             modelImport.isPending || panorama.isPending ? (
