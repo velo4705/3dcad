@@ -104,6 +104,12 @@ Kept (medical core): hand/forearm reconstruction (photo, silhouette, SAM AI,
 panorama), 3D model import + AI estimation, burn triage (Manual + AI),
 TBSA/Parkland, Blender cleanup (optional), hover colour readout, glow.
 
+## References
+
+Full bibliography in [`ref.bib`](ref.bib): `lund1944`, `hettiaratchy2004`,
+`wallace1951`, `osullivan2007`, `sharma2005`, `herndon2002` — each entry's
+note field states how it is used above.
+
 ## Validation gaps (honest)
 
 - No clinical ground-truth dataset: thresholds are calibrated on a handful of
