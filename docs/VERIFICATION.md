@@ -532,8 +532,11 @@ clean hand (dark skin)   best view -> moderate / indeterminate (60%)
                          false positive driven by a salmon texture artifact
                          on the thumb tip of this generated fixture
 clean hand (light skin)  front view -> mild / first-degree impression (pre-fix prompt)
-first-degree painted     best view -> mild / first-degree (60%)
-third-degree painted     best view -> moderate / second-degree impression (60%)
+first-degree painted     best view -> moderate / first-degree (pale-blister
+                         evidence gate: pale share 0.000, so a "second" claim
+                         is downgraded to first)
+third-degree painted     best view -> moderate / third-degree (char-evidence
+                         gate: dark-neutral share 0.497 upgrades "second")
 contact sheet (rejected) clean and burned both -> moderate / second (no separation)
 ```
 

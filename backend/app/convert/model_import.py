@@ -102,6 +102,27 @@ def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
         mesh, flagged_vertices, hand_reference_percent=reference
     )
     flagged = float(metrics.get("injury_surface_ratio", 0.0)) >= 0.02
+    # Char evidence inside the flagged region, relative to this model's own
+    # skin baseline: near-black neutral texels. Measured separation on the
+    # synthetic samples is ~0.50 for a charred patch vs 0.00 for red/pale ones.
+    hsv = cv2.cvtColor(texture, cv2.COLOR_RGB2HSV).astype(float)
+    skin_texels = region & ~injury & (hsv[:, :, 2] > 30) & (hsv[:, :, 1] > 15)
+    if skin_texels.any() and injury.any():
+        skin_value = float(np.median(hsv[:, :, 2][skin_texels]))
+        skin_saturation = float(np.median(hsv[:, :, 1][skin_texels]))
+        dark_texels = injury & (hsv[:, :, 2] < 0.45 * skin_value) & (
+            hsv[:, :, 1] < 0.8 * skin_saturation
+        )
+        dark_neutral_share = float(dark_texels.sum()) / max(int(injury.sum()), 1)
+        # Pale blister evidence: lighter and less saturated than this model's
+        # own skin. Measured: ~0.02 on the blistered sample, 0.00 on flat red.
+        pale_texels = injury & (hsv[:, :, 1] < 0.65 * skin_saturation) & (
+            hsv[:, :, 2] > 1.15 * skin_value
+        )
+        pale_blister_share = float(pale_texels.sum()) / max(int(injury.sum()), 1)
+    else:
+        dark_neutral_share = 0.0
+        pale_blister_share = 0.0
 
     # Same emissive glow as the photo reconstruction: flagged texels light up,
     # the rest stays dark. Only PBR materials can carry it, and only patches
@@ -124,6 +145,8 @@ def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
         "textured": True,
         "texture_size": [int(width), int(height)],
         "burn_colour": summary,
+        "dark_neutral_share": round(dark_neutral_share, 4),
+        "pale_blister_share": round(pale_blister_share, 4),
         "injury_pixel_ratio": round(float(injury.mean()), 4),
         "injury_roi_ratio": round(
             float(injury.sum()) / max(int(region.sum()), 1), 4

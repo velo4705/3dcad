@@ -51,8 +51,8 @@ def main() -> None:
     scene.cycles.samples = 16
     scene.cycles.use_denoising = False
     scene.cycles.max_bounces = 2
-    scene.render.resolution_x = 384
-    scene.render.resolution_y = 384
+    scene.render.resolution_x = 640
+    scene.render.resolution_y = 640
     scene.render.film_transparent = False
     if scene.world is None:
         scene.world = bpy.data.worlds.new("W")

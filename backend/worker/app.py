@@ -35,7 +35,12 @@ from app.convert.hand_service import (
 )
 from app.convert.hand_video import reconstruct_hand_video
 from app.convert.mesh_cleanup import cleanup_glb
-from app.convert.model_import import _texture_image, import_model, load_model
+from app.convert.model_import import (
+    _texture_image,
+    import_model,
+    load_model,
+    triage_textured_model,
+)
 from app.convert.model_render import render_best_view, strip_emissive
 from app.convert.object_photo import reconstruct_object
 from app.convert.photogrammetry_sfm import reconstruct_known_poses
@@ -480,6 +485,9 @@ async def hand_model_ai_estimate(
             "mode": "ai",
             "reason": "this model has no texture atlas, so there is no surface colour to assess",
         }
+    # Char evidence from the model's own texture gates the degree claim: a
+    # "second" with a large near-black neutral share is really charred.
+    triage = triage_textured_model(mesh)
     buffer = io.BytesIO()
     strip_emissive(mesh).export(buffer, file_type="glb")
     try:
@@ -497,9 +505,26 @@ async def hand_model_ai_estimate(
         return {"error": str(exc)}
     except Exception as exc:  # noqa: BLE001 - provider errors vary
         return {"error": f"AI burn estimation failed: {exc}"}
+    dark_share = float(triage.get("dark_neutral_share", 0.0))
+    pale_share = float(triage.get("pale_blister_share", 0.0))
+    if (
+        result.get("burn_degree") == "second"
+        and result.get("severity") in {"moderate", "severe"}
+        and dark_share >= 0.15
+    ):
+        result = {**result, "burn_degree": "third"}
+    elif result.get("burn_degree") == "second" and pale_share < 0.01:
+        # No pale blister texels in the model's own texture: a flat red patch
+        # is first-degree at most, whatever the render suggested.
+        degree = (
+            "first" if result.get("severity") in {"mild", "moderate"} else "indeterminate"
+        )
+        result = {**result, "burn_degree": degree}
     return {
         "status": "completed",
         "available": True,
+        "dark_neutral_share": round(dark_share, 4),
+        "pale_blister_share": round(pale_share, 4),
         **result,
         **render_meta,
     }

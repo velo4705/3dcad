@@ -241,6 +241,15 @@ def test_worker_ai_estimate_renders_and_assesses(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(worker_module, "render_best_view", fake_render)
     monkeypatch.setattr(worker_module, "analyse_burn", fake_analyse)
+    monkeypatch.setattr(
+        worker_module,
+        "triage_textured_model",
+        lambda _mesh: {
+            "textured": True,
+            "dark_neutral_share": 0.0,
+            "pale_blister_share": 0.023,
+        },
+    )
 
     buffer = io.BytesIO()
     _textured_grid(size=12).export(buffer, file_type="glb")
@@ -292,7 +301,7 @@ def test_render_best_view_produces_a_png() -> None:
     from PIL import Image as PILImage
 
     with PILImage.open(io.BytesIO(png)) as view:
-        assert view.size == (384, 384)
+        assert view.size == (640, 640)
 
 
 def test_strip_emissive_removes_the_glow() -> None:
@@ -303,3 +312,104 @@ def test_strip_emissive_removes_the_glow() -> None:
     assert mesh.visual.material.emissiveTexture is not None
     strip_emissive(mesh)
     assert mesh.visual.material.emissiveTexture is None
+
+
+def test_dark_neutral_share_separates_char_from_red() -> None:
+    mesh = _textured_grid(size=40)
+    texture = np.asarray(mesh.visual.material.baseColorTexture.convert("RGB")).copy()
+    texture[35:65, 35:65] = [30, 26, 24]  # charred centre replaces the red patch
+    from PIL import Image as PILImage
+
+    mesh.visual.material.baseColorTexture = PILImage.fromarray(texture)
+    triage = triage_textured_model(mesh)
+    assert triage["dark_neutral_share"] > 0.15
+
+
+def test_worker_ai_estimate_upgrades_second_on_char_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import worker.app as worker_module
+
+    monkeypatch.setattr(
+        worker_module,
+        "render_best_view",
+        lambda _b: (b"\x89PNG-fake", {"renderer": "blender-cycles", "views": ["front"]}),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "analyse_burn",
+        lambda *_a, **_k: {
+            "mode": "ai",
+            "provider": "openai-compatible",
+            "model": "medgemma:latest",
+            "severity": "moderate",
+            "burn_degree": "second",
+            "confidence": 0.6,
+            "findings": "red area with white spots",
+            "notable_colours": ["red", "white"],
+            "agreement": "no-manual-result",
+            "manual_severity": None,
+            "basis": "test",
+        },
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "triage_textured_model",
+        lambda _mesh: {"textured": True, "dark_neutral_share": 0.42},
+    )
+    buffer = io.BytesIO()
+    _textured_grid(size=40).export(buffer, file_type="glb")
+    response = TestClient(worker_app).post(
+        "/hand/import/ai-estimate",
+        files={"file": ("hand.glb", buffer.getvalue(), "model/gltf-binary")},
+    )
+    body = response.json()
+    assert body["burn_degree"] == "third"
+    assert body["dark_neutral_share"] == 0.42
+
+
+def test_worker_ai_estimate_downgrades_second_without_blister_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import worker.app as worker_module
+
+    monkeypatch.setattr(
+        worker_module,
+        "render_best_view",
+        lambda _b: (b"\x89PNG-fake", {"renderer": "blender-cycles", "views": ["front"]}),
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "analyse_burn",
+        lambda *_a, **_k: {
+            "mode": "ai",
+            "provider": "openai-compatible",
+            "model": "medgemma:latest",
+            "severity": "moderate",
+            "burn_degree": "second",
+            "confidence": 0.6,
+            "findings": "red, blistered area",
+            "notable_colours": ["red"],
+            "agreement": "no-manual-result",
+            "manual_severity": None,
+            "basis": "test",
+        },
+    )
+    monkeypatch.setattr(
+        worker_module,
+        "triage_textured_model",
+        lambda _mesh: {
+            "textured": True,
+            "dark_neutral_share": 0.0,
+            "pale_blister_share": 0.0,
+        },
+    )
+    buffer = io.BytesIO()
+    _textured_grid(size=40).export(buffer, file_type="glb")
+    response = TestClient(worker_app).post(
+        "/hand/import/ai-estimate",
+        files={"file": ("hand.glb", buffer.getvalue(), "model/gltf-binary")},
+    )
+    body = response.json()
+    assert body["burn_degree"] == "first"
+    assert body["pale_blister_share"] == 0.0

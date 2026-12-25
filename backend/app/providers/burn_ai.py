@@ -47,6 +47,9 @@ burn_degree is an impression of depth:
 - second: partial thickness - blisters, wet, pink or white
 - third: full thickness - white, charred, leathery
 - indeterminate: the photo does not support a guess
+Black, brown-black or dry grey-white leathery areas that replace normal skin
+texture indicate third-degree, even with a red rim. Pale spots inside a black
+area are eschar, not blisters.
 A flat red patch without raised, pale, fluid-filled domes is first-degree at
 most: use second-degree only when blisters are clearly visible as raised
 bumps, never from redness or surface speckle alone.
