@@ -83,11 +83,13 @@ def injury_area_metrics(
         part_ratio = (
             ratio * PHOTOGRAPHED_SIDE_SHARE if visible is not None else ratio
         )
+        # Hand-only burns are small percentages by design (max ~0.42%), so
+        # round to 4 decimals: 3 would collapse real values to 0.000%.
         meta["tbsa_illustrative_percent"] = round(
-            part_ratio * 2 * hand_reference_percent, 3
+            part_ratio * 2 * hand_reference_percent, 4
         )
         meta["tbsa_visible_surface_percent"] = round(
-            ratio * hand_reference_percent, 3
+            ratio * hand_reference_percent, 4
         )
         meta["tbsa_note"] = (
             "illustrative only: photographed-side fraction × "

@@ -45,6 +45,14 @@ function percent(value?: number): string {
   return value === undefined ? 'n/a' : `${Math.round(value * 100)}%`
 }
 
+/** TBSA percentages are tiny for hand burns; never collapse them to 0.000%. */
+function formatTbsa(value: number): string {
+  if (value === 0) return '0'
+  if (value < 0.1) return `${Number(value.toFixed(4))}`
+  if (value < 10) return `${Number(value.toFixed(2))}`
+  return `${Number(value.toFixed(1))}`
+}
+
 function rgbCss(values?: number[]): string {
   return values?.length === 3 ? `rgb(${values.map((v) => Math.round(v)).join(' ')})` : 'transparent'
 }
@@ -132,7 +140,7 @@ function BurnTriagePanel({
           {hand.injury_flag === 'possible'
             ? `${Math.round((hand.injury_roi_ratio ?? 0) * 100)}% of the hand region shows burn-like colour · ${hand.injury_area_cm2 ?? 0} cm² on the surface${
                 hand.tbsa_illustrative_percent !== undefined
-                  ? ` · ≈${hand.tbsa_illustrative_percent}% illustrative TBSA`
+                  ? ` · ≈${formatTbsa(hand.tbsa_illustrative_percent)}% illustrative TBSA`
                   : ''
               }.`
             : 'No coherent burn-like colour region passed the 2% reporting floor.'}{' '}
@@ -173,7 +181,7 @@ function BurnTriagePanel({
       </div>
       {hand.tbsa_illustrative_percent !== undefined && hand.injury_flag === 'possible' ? (
         <p className="mt-1 text-[11px] text-subtle">
-          ≈ {hand.tbsa_illustrative_percent}% TBSA (photographed side ≈ 1/6 of the part ×
+          ≈ {formatTbsa(hand.tbsa_illustrative_percent)}% TBSA (photographed side ≈ 1/6 of the part ×
           Lund-Browder hand = 2.5%) — an illustrative convention, not a clinical TBSA estimate.
           Exclude superficial erythema from TBSA per BMJ guidance.
         </p>
