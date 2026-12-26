@@ -579,7 +579,7 @@ def colourise_hand(
     if image_injury.any():
         halo = cv2.GaussianBlur(image_injury.astype(np.float32), (0, 0), 3.0)
         halo = np.clip(halo * 1.8, 0.0, 1.0)
-        glow_patch = (halo[:, :, None] * np.array([255.0, 90.0, 20.0])).astype(np.uint8)
+        glow_patch = (halo[:, :, None] * np.array([255.0, 255.0, 255.0])).astype(np.uint8)
         glow[padding:padding + height, padding:padding + width] = glow_patch
 
     material = PBRMaterial(
@@ -589,7 +589,7 @@ def colourise_hand(
         roughnessFactor=0.9,
         baseColorTexture=Image.fromarray(canvas),
         emissiveTexture=Image.fromarray(glow),
-        emissiveFactor=[1.0, 1.0, 1.0],
+        emissiveFactor=[0.45, 0.45, 0.45],
         doubleSided=True,
     )
     mesh.visual = TextureVisuals(uv=uv, material=material)

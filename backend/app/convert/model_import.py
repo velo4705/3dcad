@@ -131,11 +131,11 @@ def triage_textured_model(mesh: trimesh.Trimesh) -> dict:
     if flagged:
         halo = cv2.GaussianBlur(injury.astype(np.float32), (0, 0), 3.0)
         halo = np.clip(halo * 1.8, 0.0, 1.0)
-        glow = (halo[:, :, None] * np.array([255.0, 90.0, 20.0])).astype(np.uint8)
+        glow = (halo[:, :, None] * np.array([255.0, 255.0, 255.0])).astype(np.uint8)
     material = getattr(mesh.visual, "material", None)
     if isinstance(material, PBRMaterial):
         material.emissiveTexture = Image.fromarray(glow)
-        material.emissiveFactor = [1.0, 1.0, 1.0]
+        material.emissiveFactor = [0.45, 0.45, 0.45]
     # Grade colour only for patches that pass the same reporting floor as the
     # photo path, so the severity never contradicts the flag.
     summary = burn_colour_stats(
