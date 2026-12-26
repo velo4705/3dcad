@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
 import trimesh
 
+from app.convert import hand_service
 from app.convert.body_segments import list_segments, surface_percent
 from app.convert.hand_service import reconstruct_hand
 from app.convert.hand_texture import injury_area_metrics
@@ -78,3 +81,61 @@ def test_body_segment_reconstruction_uses_segment_tbsa() -> None:
     assert meta["tbsa_illustrative_percent"] is not None
     assert "trunk_anterior" in meta["tbsa_note"]
     assert mesh.is_watertight
+
+
+def _frame_filling_torso_photo() -> np.ndarray:
+    """Skin fills the whole frame and touches every edge (a trunk close-up)."""
+    image = np.full((480, 640, 3), (140, 170, 205), np.uint8)
+    cv2.circle(image, (320, 240), 60, (60, 70, 200), -1, cv2.LINE_AA)
+    return image
+
+
+def test_frame_filling_body_segment_is_not_rejected_as_close_up() -> None:
+    # The hand silhouette path rejects frame-filling skin as a close-up; a
+    # trunk legitimately fills the frame, so segment reconstruction must not.
+    mesh, meta = reconstruct_hand(
+        [_frame_filling_torso_photo()],
+        detail="draft",
+        target_length_mm=500.0,
+        body_segment="trunk_anterior",
+    )
+    assert meta["subject"] == "trunk_anterior"
+    assert meta["hands_excluded"] == 0
+    assert mesh.is_watertight
+
+
+def _fake_hand_detection() -> dict:
+    points = [
+        SimpleNamespace(x=0.45 + 0.1 * np.sin(i), y=0.45 + 0.1 * np.cos(i))
+        for i in range(21)
+    ]
+    return {"screen": points}
+
+
+def test_overlapping_hand_is_excluded_from_body_segment(monkeypatch) -> None:
+    # A hand resting on the torso is skin-connected to it; when the trunk is
+    # requested the hand must be cut out instead of failing or merging in.
+    monkeypatch.setattr(
+        hand_service, "detect_hands", lambda _image: [_fake_hand_detection()]
+    )
+    mesh, meta = reconstruct_hand(
+        [_frame_filling_torso_photo()],
+        detail="draft",
+        target_length_mm=500.0,
+        body_segment="trunk_anterior",
+    )
+    assert meta["hands_excluded"] == 1
+    assert "excluded" in meta["side_note"]
+    assert mesh.is_watertight
+
+
+def test_exclude_detected_hands_cuts_the_hull(monkeypatch) -> None:
+    monkeypatch.setattr(
+        hand_service, "detect_hands", lambda _image: [_fake_hand_detection()]
+    )
+    mask = np.ones((200, 200), np.uint8)
+    source = np.zeros((200, 200, 3), np.uint8)
+    remaining, removed = hand_service._exclude_detected_hands(mask, source)
+    assert removed == 1
+    assert remaining[100, 100] == 0  # hand hull centre cut out
+    assert remaining[5, 5] == 1  # torso remainder kept

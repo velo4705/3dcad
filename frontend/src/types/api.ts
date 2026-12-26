@@ -305,6 +305,7 @@ export interface HandReconstructionResult {
     body_segment?: string
     age_band?: string
     segment_surface_percent?: number
+    hands_excluded?: number
     scale_source?: string
     geometry_fallback?: string | null
     thickness_mm?: number

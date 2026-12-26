@@ -327,12 +327,17 @@ def fill_enclosed_holes(mask: np.ndarray) -> np.ndarray:
     return filled
 
 
-def _segment_hand_grabcut(image_bgr: np.ndarray) -> np.ndarray:
+def _segment_hand_grabcut(
+    image_bgr: np.ndarray, *, allow_frame_filling: bool = False
+) -> np.ndarray:
     """Segment a hand photo without landmarks using a skin-coloured seed.
 
     GrabCut is seeded from skin/burn-tissue colour instead of landmarks.
     Close-up skin photos (most of the frame, or three or more frame edges) are
-    rejected: they have no usable outline to inflate.
+    rejected: they have no usable outline to inflate. Body segments (trunk,
+    thigh, ...) legitimately fill the frame and touch its edges, so callers
+    reconstructing those pass ``allow_frame_filling=True`` to skip the
+    hand-specific close-up rejection.
     """
     height, width = image_bgr.shape[:2]
     if min(height, width) < 32:
@@ -363,11 +368,23 @@ def _segment_hand_grabcut(image_bgr: np.ndarray) -> np.ndarray:
     mask[:, -border:] = cv2.GC_BGD
     mask[seed_u8.astype(bool)] = cv2.GC_PR_FGD
     mask[core] = cv2.GC_FGD
+    if allow_frame_filling:
+        # Skin reaching every frame edge overwrites the sure-background
+        # border above, leaving GrabCut without background samples (it
+        # asserts). Re-assert the border; the silhouette loses only that
+        # frame margin, which the inflated mesh never observed anyway.
+        mask[:border, :] = cv2.GC_BGD
+        mask[-border:, :] = cv2.GC_BGD
+        mask[:, :border] = cv2.GC_BGD
+        mask[:, -border:] = cv2.GC_BGD
 
     background = np.zeros((1, 65), dtype=np.float64)
     foreground = np.zeros((1, 65), dtype=np.float64)
     cv2.setRNGSeed(0)
-    cv2.grabCut(small, mask, None, background, foreground, 3, cv2.GC_INIT_WITH_MASK)
+    try:
+        cv2.grabCut(small, mask, None, background, foreground, 3, cv2.GC_INIT_WITH_MASK)
+    except cv2.error as exc:
+        raise ValueError(f"skin segmentation failed: {exc}") from exc
     binary = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
 
     count, labels, stats, _ = cv2.connectedComponentsWithStats(binary, 8)
@@ -381,7 +398,7 @@ def _segment_hand_grabcut(image_bgr: np.ndarray) -> np.ndarray:
     result = fill_enclosed_holes(result)
 
     area = int(result.sum())
-    if area > 0.70 * h * w:
+    if not allow_frame_filling and area > 0.70 * h * w:
         raise ValueError("image is a close-up, not a whole hand")
     touches = (
         bool(result[0, :].any()),
@@ -389,7 +406,7 @@ def _segment_hand_grabcut(image_bgr: np.ndarray) -> np.ndarray:
         bool(result[:, 0].any()),
         bool(result[:, -1].any()),
     )
-    if sum(touches) >= 3:
+    if not allow_frame_filling and sum(touches) >= 3:
         raise ValueError("image is a close-up, not a whole hand")
 
     ys, xs = np.nonzero(result)
@@ -402,7 +419,9 @@ def _segment_hand_grabcut(image_bgr: np.ndarray) -> np.ndarray:
     return result
 
 
-def segment_hand_silhouette(image_bgr: np.ndarray) -> np.ndarray:
+def segment_hand_silhouette(
+    image_bgr: np.ndarray, *, allow_frame_filling: bool = False
+) -> np.ndarray:
     """Segment a hand photo without landmarks, including side-on poses.
 
     A hand seen edge-on may not be detected by the landmark model, yet its
@@ -410,9 +429,15 @@ def segment_hand_silhouette(image_bgr: np.ndarray) -> np.ndarray:
     first; when it cannot isolate a usable outline (for example a close-up that
     fills the frame) and the SAM runtime is installed, SAM proposes the mask
     instead. Both are AI/colour heuristics, never a detected hand.
+
+    ``allow_frame_filling`` is for body-segment reconstruction (trunk, thigh,
+    ...), whose subject legitimately fills the frame; it disables the
+    hand close-up rejection in the GrabCut attempt.
     """
     try:
-        return _segment_hand_grabcut(image_bgr)
+        return _segment_hand_grabcut(
+            image_bgr, allow_frame_filling=allow_frame_filling
+        )
     except ValueError:
         from app.convert.ai_segment import sam_available, segment_with_sam
 

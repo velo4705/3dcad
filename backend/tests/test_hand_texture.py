@@ -297,7 +297,7 @@ def test_silhouette_falls_back_to_sam_when_grabcut_rejects(
     mask = np.zeros((200, 200), np.uint8)
     mask[50:150, 50:150] = 1
 
-    def reject(_image: np.ndarray) -> np.ndarray:
+    def reject(_image: np.ndarray, **_kwargs: object) -> np.ndarray:
         raise ValueError("image is a close-up, not a whole hand")
 
     monkeypatch.setattr("app.convert.hand_silhouette._segment_hand_grabcut", reject)

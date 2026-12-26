@@ -746,6 +746,9 @@ export function Hand3D() {
                     Segment: {result.hand.body_segment} ({result.hand.age_band ?? 'adult'})
                   </span>
                 ) : null}
+                {result.hand.hands_excluded ? (
+                  <span>Overlapping hands excluded: {result.hand.hands_excluded}</span>
+                ) : null}
                 <span>
                   Texture:{' '}
                   {result.hand.texture_preserves_source_pixels

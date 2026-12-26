@@ -73,7 +73,11 @@ darker skin tones, the fairness failure mode the heuristics were built around.
   e.g. head surface 9.5% under 1 yr → 3.5% adult; trunk 13% per surface;
   forearm 1.5% per surface). For a selected anatomical surface segment,
   `TBSA% = photographed-surface fraction × segment surface %` (no 1/6
-  share, which remains only the legacy hand/forearm part model).
+  share, which remains only the legacy hand/forearm part model). Overlapping
+  subjects do not fail the reconstruction: landmark-bounded hand segmentation
+  ignores the body behind the hand, and for other segments detected hands are
+  cut out of the mask (`hands_excluded`, occluded area reported unobserved);
+  frame-filling body photos bypass the hand close-up rejection.
 - **Parkland (informational, optional weight input):**
   `V24 = 4 × TBSA% × weight(kg)` mL, half in the first 8 hours; titrate to
   urine output. Displayed as a guideline calculation only.
