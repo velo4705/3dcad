@@ -21,6 +21,30 @@ import {
 } from '../hooks/useConversion'
 import type { BurnAiStatus, HandReconstructionResult } from '../types/api'
 
+// Lund--Browder surface segments (mirrors backend body_segments.py).
+// Empty value = established hand/forearm model (photographed side = 1/6 of part).
+const BODY_SEGMENTS: Array<{ id: string; label: string }> = [
+  { id: '', label: 'Hand / forearm (default)' },
+  { id: 'head_anterior', label: 'Head — anterior' },
+  { id: 'head_posterior', label: 'Head — posterior' },
+  { id: 'neck_anterior', label: 'Neck — anterior' },
+  { id: 'neck_posterior', label: 'Neck — posterior' },
+  { id: 'trunk_anterior', label: 'Trunk — anterior' },
+  { id: 'trunk_posterior', label: 'Trunk — posterior' },
+  { id: 'buttock', label: 'Buttock (one side)' },
+  { id: 'upper_arm_anterior', label: 'Upper arm — anterior' },
+  { id: 'upper_arm_posterior', label: 'Upper arm — posterior' },
+  { id: 'forearm_anterior', label: 'Forearm — anterior' },
+  { id: 'forearm_posterior', label: 'Forearm — posterior' },
+  { id: 'thigh_anterior', label: 'Thigh — anterior' },
+  { id: 'thigh_posterior', label: 'Thigh — posterior' },
+  { id: 'lower_leg_anterior', label: 'Lower leg — anterior' },
+  { id: 'lower_leg_posterior', label: 'Lower leg — posterior' },
+  { id: 'foot_dorsal', label: 'Foot — dorsal' },
+  { id: 'foot_plantar', label: 'Foot — plantar' },
+  { id: 'genitalia', label: 'Genitalia / perineum' },
+]
+
 /** Percent of the photographed hand/forearm surface flagged as burned. */
 function partBurnPercent(hand: HandReconstructionResult['hand']): number | undefined {
   if (hand.injury_surface_ratio !== undefined) {
@@ -192,9 +216,9 @@ function BurnTriagePanel({
       </div>
       {hand.tbsa_illustrative_percent !== undefined && hand.injury_flag === 'possible' ? (
         <p className="mt-1 text-[11px] text-subtle">
-          ≈ {formatTbsa(hand.tbsa_illustrative_percent)}% TBSA (photographed side ≈ 1/6 of the part ×
-          Lund-Browder hand = 2.5%) — an illustrative convention, not a clinical TBSA estimate.
-          Exclude superficial erythema from TBSA per BMJ guidance.
+          ≈ {formatTbsa(hand.tbsa_illustrative_percent)}% TBSA —{' '}
+          {hand.tbsa_note ??
+            'an illustrative convention, not a clinical TBSA estimate. Exclude superficial erythema from TBSA per BMJ guidance.'}
         </p>
       ) : null}
       {weightKg !== undefined && weightKg > 0 &&
@@ -226,6 +250,8 @@ export function Hand3D() {
   const [photos, setPhotos] = useState<Array<{ file: File; url: string }>>([])
   const [detail, setDetail] = useState('balanced')
   const [forearmMode, setForearmMode] = useState<'wrist' | 'full'>('wrist')
+  const [bodySegment, setBodySegment] = useState('')
+  const [ageBand, setAgeBand] = useState('adult')
   const [targetLength, setTargetLength] = useState('180')
   const [sample, setSample] = useState<ModelSample | null>(null)
   const [result, setResult] = useState<HandReconstructionResult | null>(null)
@@ -369,6 +395,8 @@ export function Hand3D() {
         forearmMm: forearmMode === 'wrist' ? 0 : 500,
         cleanup,
         cleanupEngine: 'auto',
+        bodySegment,
+        ageBand,
       },
       {
         onSuccess: (data) => {
@@ -581,6 +609,33 @@ export function Hand3D() {
                 placeholder="e.g. 70"
               />
             </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label="Body part"
+                hint="Lund–Browder surface for TBSA; hand stays the default model"
+              >
+                <Select value={bodySegment} onChange={(event) => setBodySegment(event.target.value)}>
+                  {BODY_SEGMENTS.map((segment) => (
+                    <option key={segment.id || 'default'} value={segment.id}>
+                      {segment.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label="Age band"
+                hint="Affects head, thigh and lower-leg percentages (Lund–Browder)"
+              >
+                <Select value={ageBand} onChange={(event) => setAgeBand(event.target.value)}>
+                  <option value="adult">Adult</option>
+                  <option value="15">15 years</option>
+                  <option value="10">10 years</option>
+                  <option value="5">5 years</option>
+                  <option value="1">1 year</option>
+                  <option value="0">&lt; 1 year</option>
+                </Select>
+              </Field>
+            </div>
             <label className="flex items-center gap-2 text-xs text-ink">
               <input
                 type="checkbox"
@@ -676,14 +731,21 @@ export function Hand3D() {
                   </span>
                 ) : null}
                 <span>
-                  {result.hand.subject === 'forearm'
-                    ? 'Forearm only (no hand detected)'
-                    : result.hand.landmarks === 0
-                      ? 'Hand (silhouette only, no landmarks)'
-                      : `Hand: ${result.hand.handedness}`}
+                  {result.hand.body_segment
+                    ? `${result.hand.body_segment} (silhouette only)`
+                    : result.hand.subject === 'forearm'
+                      ? 'Forearm only (no hand detected)'
+                      : result.hand.landmarks === 0
+                        ? 'Hand (silhouette only, no landmarks)'
+                        : `Hand: ${result.hand.handedness}`}
                 </span>
                 {result.hand.sub ? <span>Sub: {result.hand.sub}</span> : null}
                 <span>Source: {result.hand.source ?? 'photo'}</span>
+                {result.hand.body_segment ? (
+                  <span>
+                    Segment: {result.hand.body_segment} ({result.hand.age_band ?? 'adult'})
+                  </span>
+                ) : null}
                 <span>
                   Texture:{' '}
                   {result.hand.texture_preserves_source_pixels

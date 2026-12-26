@@ -50,6 +50,8 @@ def injury_area_metrics(
     *,
     visible: np.ndarray | None = None,
     hand_reference_percent: float | None = None,
+    segment_surface_percent: float | None = None,
+    segment_id: str | None = None,
 ) -> dict:
     """Flagged surface area and an explicitly illustrative TBSA fraction.
 
@@ -76,7 +78,24 @@ def injury_area_metrics(
         "observed_surface_fraction": round(observed_fraction, 4),
         "estimated_surface_fraction": round(1.0 - observed_fraction, 4),
     }
-    if hand_reference_percent is not None:
+    if segment_surface_percent is not None:
+        # Anatomical surface segment (Lund--Browder): the photographed surface
+        # is the segment surface itself, so TBSA = fraction x surface %.
+        # With no declared visible side the whole part was measured, which is
+        # two surfaces.
+        factor = segment_surface_percent if visible is not None else 2 * segment_surface_percent
+        meta["tbsa_illustrative_percent"] = round(ratio * factor, 4)
+        meta["tbsa_visible_surface_percent"] = round(
+            ratio * segment_surface_percent, 4
+        )
+        meta["tbsa_note"] = (
+            "illustrative only: photographed-surface fraction × "
+            f"Lund-Browder segment {segment_id or 'surface'} = "
+            f"{segment_surface_percent}% TBSA for this surface; "
+            "exclude superficial erythema (first-degree redness) from TBSA per "
+            "BMJ ABC of burns; not a clinical TBSA estimate"
+        )
+    elif hand_reference_percent is not None:
         # Only the photographed side was measured when ``visible`` is given;
         # convert it to a share of the whole part before applying the hand's
         # whole-body reference (2 x the per-surface figure).
@@ -447,6 +466,8 @@ def colourise_hand(
     source_mask: np.ndarray | None = None,
     roi_mask: np.ndarray | None = None,
     hand_reference_percent: float | None = None,
+    segment_surface_percent: float | None = None,
+    segment_id: str | None = None,
 ) -> tuple[trimesh.Trimesh, dict]:
     """Embed the source photo as a UV base-colour texture on the hand mesh.
 
@@ -659,6 +680,8 @@ def colourise_hand(
             injury_vertices,
             visible=mesh.vertices[:, 2] >= 0,
             hand_reference_percent=hand_reference_percent,
+            segment_surface_percent=segment_surface_percent,
+            segment_id=segment_id,
         ),
     }
     return mesh, meta

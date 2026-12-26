@@ -73,6 +73,8 @@ async def hand_reconstruct(
     forearm_mm: float = Form(120.0, ge=0, le=500),
     cleanup: bool = Form(False),
     cleanup_engine: str = Form("auto"),
+    body_segment: str = Form(""),
+    age_band: str = Form("adult"),
 ) -> dict:
     upload_files: list[tuple[str, tuple[str, bytes, str]]] = []
     for index, upload in enumerate(files):
@@ -90,6 +92,8 @@ async def hand_reconstruct(
                     "forearm_mm": str(forearm_mm),
                     "cleanup": "true" if cleanup else "false",
                     "cleanup_engine": cleanup_engine,
+                    "body_segment": body_segment,
+                    "age_band": age_band,
                 },
             )
     except httpx.HTTPError as exc:
@@ -100,6 +104,14 @@ async def hand_reconstruct(
     if "error" in body:
         raise HTTPException(status_code=400, detail=body["error"])
     return body
+
+
+@router.get("/body-segments")
+def body_segments() -> dict:
+    """Lund--Browder surface segment catalogue for TBSA estimation."""
+    from app.convert.body_segments import AGE_BANDS, list_segments
+
+    return {"age_bands": list(AGE_BANDS), "segments": list_segments()}
 
 
 @router.get("/hand/ai/status")

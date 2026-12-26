@@ -342,6 +342,8 @@ async def hand_reconstruct(
     forearm_mm: float = Form(120.0, ge=0, le=500),
     cleanup: bool = Form(False, description="Run mesh cleanup before export"),
     cleanup_engine: str = Form("auto", description="auto, blender or trimesh"),
+    body_segment: str = Form("", description="Lund-Browder surface segment id (empty = hand)"),
+    age_band: str = Form("adult"),
 ) -> dict:
     images: list[np.ndarray] = []
     for upload in files:
@@ -363,6 +365,8 @@ async def hand_reconstruct(
             detail=detail,
             target_length_mm=target_length_mm,
             forearm_mm=forearm_mm,
+            body_segment=body_segment or None,
+            age_band=age_band,
         )
     except (ValueError, RuntimeError) as exc:
         return {"error": str(exc)}

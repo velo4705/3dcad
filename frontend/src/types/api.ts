@@ -301,7 +301,10 @@ export interface HandReconstructionResult {
     forearm_max_mm?: number
     forearm_source?: 'photo' | 'estimated' | 'not_visible'
     forearm_cap_ignored?: boolean
-    subject?: 'hand' | 'forearm'
+    subject?: 'hand' | 'forearm' | string
+    body_segment?: string
+    age_band?: string
+    segment_surface_percent?: number
     scale_source?: string
     geometry_fallback?: string | null
     thickness_mm?: number

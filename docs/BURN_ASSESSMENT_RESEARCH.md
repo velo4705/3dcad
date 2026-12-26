@@ -68,6 +68,12 @@ darker skin tones, the fairness failure mode the heuristics were built around.
   (measured: the real second-degree sample is red-only by pixel evidence), so
   the numeric line is labelled illustrative with that exclusion noted rather
   than auto-zeroed.
+  Whole-body support: `body_segments.py` encodes the Lund–Browder diagram
+  surfaces (per-surface % with age bands for half-head, thigh and lower leg —
+  e.g. head surface 9.5% under 1 yr → 3.5% adult; trunk 13% per surface;
+  forearm 1.5% per surface). For a selected anatomical surface segment,
+  `TBSA% = photographed-surface fraction × segment surface %` (no 1/6
+  share, which remains only the legacy hand/forearm part model).
 - **Parkland (informational, optional weight input):**
   `V24 = 4 × TBSA% × weight(kg)` mL, half in the first 8 hours; titrate to
   urine output. Displayed as a guideline calculation only.

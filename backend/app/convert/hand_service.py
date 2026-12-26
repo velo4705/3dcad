@@ -325,14 +325,102 @@ def reconstruct_hand_ai(
     raise ValueError("AI segmentation found no hand in the uploaded photos")
 
 
+def reconstruct_body_segment(
+    images: list[np.ndarray],
+    *,
+    segment_id: str,
+    age_band: str = "adult",
+    detail: str = "balanced",
+    target_length_mm: float = 180.0,
+) -> tuple[trimesh.Trimesh, dict]:
+    """Reconstruct any body segment from its photo silhouette.
+
+    Segmentation is the skin-seeded silhouette (with SAM fallback); scale is
+    assumed from the target length and depth from apparent width, both
+    reported as assumed. TBSA uses the Lund--Browder surface percentage for
+    the segment and age band.
+    """
+    from app.convert.body_segments import surface_percent
+
+    percent = surface_percent(segment_id, age_band)
+    reasons: list[str] = []
+    for image_index, image in enumerate(images):
+        source = _as_bgr(image)
+        try:
+            mask = segment_hand_silhouette(source)
+            mesh, meta, vertex_uv = build_forearm_mesh(
+                source, mask, detail=detail, target_length_mm=target_length_mm
+            )
+        except (ValueError, RuntimeError) as exc:
+            reasons.append(str(exc))
+            continue
+        source_rgb = cv2.cvtColor(source, cv2.COLOR_BGR2RGB)
+        mesh, texture_meta = colourise_hand(
+            mesh,
+            image_rgb=source_rgb,
+            target_length_mm=target_length_mm,
+            vertex_uv=vertex_uv,
+            source_mask=mask,
+            roi_mask=mask,
+            segment_surface_percent=percent,
+            segment_id=segment_id,
+        )
+        meta.update({
+            "subject": segment_id,
+            "body_segment": segment_id,
+            "age_band": age_band,
+            "segment_surface_percent": percent,
+            "handedness": "Unknown",
+            "detections": 0,
+            "input_images": len(images),
+            "source_image": image_index,
+            "geometry_fallback": None,
+            "visible_side": "unknown",
+            "side_confidence": "silhouette-only",
+            "opposite_side": "estimated",
+            "side_note": (
+                f"Body-segment reconstruction ({segment_id}): silhouette only, "
+                "scale assumed from the target length; hidden surface estimated."
+            ),
+            "forearm_mm": 0.0,
+            "forearm_source": "not_visible",
+            "accuracy_percent": round(
+                100.0 * float(texture_meta.get("texture_coverage", 0.0)), 1
+            ),
+            "accuracy_basis": (
+                "texture coverage; heuristic, not a validated 3D accuracy metric"
+            ),
+            **texture_meta,
+        })
+        return mesh, meta
+    raise ValueError(
+        "no body segment found in the uploaded photos"
+        + (f" ({'; '.join(reasons[:3])})" if reasons else "")
+    )
+
+
 def reconstruct_hand(
     images: list[np.ndarray],
     *,
     detail: str = "balanced",
     target_length_mm: float = 180.0,
     forearm_mm: float = 0.0,
+    body_segment: str | None = None,
+    age_band: str = "adult",
 ) -> tuple[trimesh.Trimesh, dict]:
-    """Detect hands and build a silhouette mesh from the strongest detection."""
+    """Detect hands and build a silhouette mesh from the strongest detection.
+
+    With ``body_segment`` set to a Lund--Browder surface segment, reconstruct
+    that body part from its silhouette instead (whole-body support).
+    """
+    if body_segment:
+        return reconstruct_body_segment(
+            images,
+            segment_id=body_segment,
+            age_band=age_band,
+            detail=detail,
+            target_length_mm=target_length_mm,
+        )
     candidates: list[dict] = []
     for image_index, image in enumerate(images):
         for hand in detect_hands(image):

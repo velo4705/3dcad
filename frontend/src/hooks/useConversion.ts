@@ -106,6 +106,8 @@ export function useHandReconstruction() {
       forearmMm: number
       cleanup?: boolean
       cleanupEngine?: string
+      bodySegment?: string
+      ageBand?: string
     }) => {
       const form = new FormData()
       input.files.forEach((file) => form.append('files', file))
@@ -114,6 +116,8 @@ export function useHandReconstruction() {
       form.append('forearm_mm', String(input.forearmMm))
       form.append('cleanup', String(input.cleanup ?? false))
       form.append('cleanup_engine', input.cleanupEngine ?? 'auto')
+      form.append('body_segment', input.bodySegment ?? '')
+      form.append('age_band', input.ageBand ?? 'adult')
       return api.postForm<HandReconstructionResult>('/photogrammetry/hand/reconstruct', form)
     },
   })
