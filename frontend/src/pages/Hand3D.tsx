@@ -21,6 +21,17 @@ import {
 } from '../hooks/useConversion'
 import type { BurnAiStatus, HandReconstructionResult } from '../types/api'
 
+/** Percent of the photographed hand/forearm surface flagged as burned. */
+function partBurnPercent(hand: HandReconstructionResult['hand']): number | undefined {
+  if (hand.injury_surface_ratio !== undefined) {
+    return Math.round(hand.injury_surface_ratio * 100)
+  }
+  if (hand.injury_area_cm2 !== undefined && hand.injury_visible_area_cm2) {
+    return Math.round((100 * hand.injury_area_cm2) / hand.injury_visible_area_cm2)
+  }
+  return undefined
+}
+
 function rgbHsv(rgb: number[]): [number, number, number] {
   const [r, g, b] = rgb.map((value) => value / 255)
   const max = Math.max(r, g, b)
@@ -138,9 +149,9 @@ function BurnTriagePanel({
         </div>
         <p className="mt-1 text-[11px] leading-relaxed opacity-90">
           {hand.injury_flag === 'possible'
-            ? `${Math.round((hand.injury_roi_ratio ?? 0) * 100)}% of the hand region shows burn-like colour · ${hand.injury_area_cm2 ?? 0} cm² on the surface${
+            ? `${partBurnPercent(hand) ?? Math.round((hand.injury_roi_ratio ?? 0) * 100)}% of the photographed hand/forearm surface shows burn-like colour · ${hand.injury_area_cm2 ?? 0} cm² of ${hand.injury_visible_area_cm2 ?? 0} cm²${
                 hand.tbsa_illustrative_percent !== undefined
-                  ? ` · ≈${formatTbsa(hand.tbsa_illustrative_percent)}% illustrative TBSA`
+                  ? ` · ≈${formatTbsa(hand.tbsa_illustrative_percent)}% of total body surface (TBSA)`
                   : ''
               }.`
             : 'No coherent burn-like colour region passed the 2% reporting floor.'}{' '}
@@ -702,7 +713,7 @@ export function Hand3D() {
                 <span>
                   Spots flagged:{' '}
                   {result.hand.injury_flag === 'possible'
-                    ? `possible (${Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of region)`
+                    ? `possible (${partBurnPercent(result.hand) ?? Math.round((result.hand.injury_roi_ratio ?? 0) * 100)}% of surface)`
                     : 'none'}
                 </span>
                 {result.hand.burn_colour ? (
